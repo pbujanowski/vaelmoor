@@ -166,6 +166,20 @@ public sealed class MovementSystemTests
     }
 
     [Fact]
+    public void EntitiesWithAColliderAreLeftToTheCollisionSystem()
+    {
+        int entity = _entities.CreateEntity();
+        _entities.AddComponent(entity, new TransformComponent(Vector2.Zero));
+        _entities.AddComponent(entity, new VelocityComponent(new Vector2(100f, 0f), 100f));
+        _entities.AddComponent(entity, new ColliderComponent(8, 8, isSolid: true));
+
+        _input.Update();
+        _system.Update(1f);
+
+        Assert.Equal(Vector2.Zero, TransformOf(entity).Position);
+    }
+
+    [Fact]
     public void VelocityWithoutTransformIsIgnored()
     {
         int entity = _entities.CreateEntity();

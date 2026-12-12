@@ -1,0 +1,141 @@
+using Microsoft.Xna.Framework;
+
+namespace Vaelmoor.Core;
+
+/// <summary>
+/// Follows a world target with smooth <see cref="Vector2.Lerp"/> motion and adds a decaying screen-shake offset.
+/// It holds no graphics resources, so the math is unit-testable without a window.
+/// </summary>
+public sealed class Camera2D
+{
+    /// <summary>Smoothing sharpness per second. Higher values follow faster.</summary>
+    public const float DefaultSmoothing = 8f;
+
+    private Vector2 _target;
+    private Vector2 _shakeOffset;
+    private float _shakeRemaining;
+    private float _shakeDuration;
+    private float _shakeIntensity;
+    private uint _randomState = 0x9E3779B9u;
+
+    public Camera2D()
+        : this(1280, 720)
+    {
+    }
+
+    public Camera2D(int viewportWidth, int viewportHeight)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(viewportWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(viewportHeight);
+
+        ViewportWidth = viewportWidth;
+        ViewportHeight = viewportHeight;
+    }
+
+    /// <summary>Center of the view in world pixels.</summary>
+    public Vector2 Position { get; set; }
+
+    /// <summary>Zoom factor; 1 means one world pixel per screen pixel.</summary>
+    public float Zoom { get; set; } = 1f;
+
+    /// <summary>Follow sharpness per second.</summary>
+    public float Smoothing { get; set; } = DefaultSmoothing;
+
+    public int ViewportWidth { get; private set; }
+
+    public int ViewportHeight { get; private set; }
+
+    /// <summary>Current shake displacement in world pixels.</summary>
+    public Vector2 ShakeOffset => _shakeOffset;
+
+    public bool IsShaking => _shakeRemaining > 0f;
+
+    /// <summary>Center of the screen in input (unscaled) space.</summary>
+    public Vector2 ViewportCenter => new(ViewportWidth * 0.5f, ViewportHeight * 0.5f);
+
+    public void SetViewport(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+
+        ViewportWidth = width;
+        ViewportHeight = height;
+    }
+
+    /// <summary>Places the camera on the target without smoothing.</summary>
+    public void SnapTo(Vector2 targetPosition)
+    {
+        _target = targetPosition;
+        Position = targetPosition;
+    }
+
+    /// <summary>
+    /// Smooths the camera toward the target and advances the screen shake.
+    /// The smoothing step uses <see cref="Vector2.Lerp"/> with an exponential weight, so the result does not depend on the frame rate.
+    /// </summary>
+    public void Follow(Vector2 targetPosition, float dt)
+    {
+        _target = targetPosition;
+
+        float weight = Smoothing <= 0f
+            ? 1f
+            : 1f - MathF.Exp(-Smoothing * MathF.Max(dt, 0f));
+
+        Position = Vector2.Lerp(Position, _target, Math.Clamp(weight, 0f, 1f));
+        UpdateShake(dt);
+    }
+
+    /// <summary>Starts a screen shake. A new call replaces the running one.</summary>
+    public void Shake(float intensity, float duration)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(intensity);
+
+        _shakeIntensity = intensity;
+        _shakeDuration = MathF.Max(duration, 0f);
+        _shakeRemaining = _shakeDuration;
+
+        if (_shakeDuration <= 0f || intensity <= 0f)
+        {
+            _shakeOffset = Vector2.Zero;
+        }
+    }
+
+    /// <summary>Advances the shake and fades it out. Does nothing when no shake runs.</summary>
+    public void UpdateShake(float dt)
+    {
+        if (_shakeRemaining <= 0f)
+        {
+            _shakeOffset = Vector2.Zero;
+            return;
+        }
+
+        _shakeRemaining = MathF.Max(_shakeRemaining - MathF.Max(dt, 0f), 0f);
+
+        if (_shakeRemaining <= 0f)
+        {
+            _shakeOffset = Vector2.Zero;
+            return;
+        }
+
+        float fade = _shakeRemaining / _shakeDuration;
+        _shakeOffset = new Vector2(NextSignedRandom(), NextSignedRandom()) * _shakeIntensity * fade;
+    }
+
+    /// <summary>World-to-screen matrix that centers <see cref="Position"/> on the viewport.</summary>
+    public Matrix GetViewMatrix()
+    {
+        Vector2 shake = _shakeOffset;
+        Vector2 offset = Position + shake;
+
+        return Matrix.CreateTranslation(-offset.X, -offset.Y, 0f)
+            * Matrix.CreateScale(Zoom, Zoom, 1f)
+            * Matrix.CreateTranslation(ViewportWidth * 0.5f, ViewportHeight * 0.5f, 0f);
+    }
+
+    /// <summary>Deterministic pseudo-random value in <c>[-1, 1]</c>; a linear congruential generator allocates nothing.</summary>
+    private float NextSignedRandom()
+    {
+        _randomState = (_randomState * 1664525u) + 1013904223u;
+        return (((_randomState >> 8) & 0xFFFF) / 32767.5f) - 1f;
+    }
+}
