@@ -1,0 +1,153 @@
+using Vaelmoor.Services;
+
+namespace Vaelmoor.Core;
+
+/// <summary>Top-level game states. Gameplay only runs in <see cref="Playing"/>.</summary>
+public enum GameState
+{
+    /// <summary>Quick 1-2-3 class picker before the run starts.</summary>
+    ClassSelect,
+
+    /// <summary>Normal gameplay; systems update in their deterministic order.</summary>
+    Playing,
+
+    /// <summary>Gameplay is frozen. Toggle back to <see cref="Playing"/> to continue.</summary>
+    Paused,
+}
+
+/// <summary>The three rigid starting classes. The numbers match the 1-2-3 picker keys.</summary>
+public enum PlayerClass
+{
+    Vanguard = 1,
+    Stalker = 2,
+    WitchHunter = 3,
+}
+
+/// <summary>
+/// Receives the routed update and draw calls of the active state.
+/// <see cref="GameStateManager"/> owns the transitions; the router owns the per-state behavior.
+/// </summary>
+public interface IGameStateRouter
+{
+    void OnStateUpdate(GameState state, float dt);
+
+    void OnStateDraw(GameState state);
+}
+
+/// <summary>
+/// Holds the active <see cref="GameState"/>, handles the class pick and the pause toggle, and routes
+/// <see cref="Update"/> and <see cref="Draw"/> to the injected <see cref="IGameStateRouter"/>.
+/// It touches no graphics resources, so the transitions are unit-testable without a window.
+/// </summary>
+public sealed class GameStateManager
+{
+    /// <summary>Number of pickable classes: Vanguard, Stalker and WitchHunter.</summary>
+    public const int ClassCount = 3;
+
+    private readonly IGameStateRouter _router;
+    private readonly InputService _input;
+
+    public GameStateManager(IGameStateRouter router, InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(router);
+        ArgumentNullException.ThrowIfNull(input);
+
+        _router = router;
+        _input = input;
+    }
+
+    /// <summary>Active state. A new game starts at <see cref="GameState.ClassSelect"/>.</summary>
+    public GameState State { get; private set; } = GameState.ClassSelect;
+
+    /// <summary>Class chosen in the picker. Defaults to <see cref="PlayerClass.Vanguard"/>.</summary>
+    public PlayerClass SelectedClass { get; private set; } = PlayerClass.Vanguard;
+
+    public bool IsPlaying => State == GameState.Playing;
+
+    public static bool IsValidState(GameState state)
+    {
+        return state is GameState.ClassSelect or GameState.Playing or GameState.Paused;
+    }
+
+    /// <summary>A class number is valid when it is in <c>1..ClassCount</c>, matching the picker keys 1-2-3.</summary>
+    public static bool IsValidClass(int classNumber)
+    {
+        return classNumber >= 1 && classNumber <= ClassCount;
+    }
+
+    /// <summary>Handles input, then routes the frame to the active state.</summary>
+    public void Update(float dt)
+    {
+        HandleInput();
+        _router.OnStateUpdate(State, dt);
+    }
+
+    /// <summary>Routes the draw call to the active state.</summary>
+    public void Draw()
+    {
+        _router.OnStateDraw(State);
+    }
+
+    /// <summary>
+    /// Picks a class by its number. The pick starts the run when the picker is open.
+    /// Returns <see langword="false"/> for a number outside <c>1..ClassCount</c>.
+    /// </summary>
+    public bool TrySelectClass(int classNumber)
+    {
+        if (!IsValidClass(classNumber))
+        {
+            return false;
+        }
+
+        SelectedClass = (PlayerClass)classNumber;
+
+        if (State == GameState.ClassSelect)
+        {
+            SetState(GameState.Playing);
+        }
+
+        return true;
+    }
+
+    /// <summary>Changes the state directly. Throws for a value outside the enum.</summary>
+    public void SetState(GameState state)
+    {
+        if (!IsValidState(state))
+        {
+            throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown game state.");
+        }
+
+        State = state;
+    }
+
+    /// <summary>Flips <see cref="GameState.Playing"/> and <see cref="GameState.Paused"/>; other states stay unchanged.</summary>
+    public void TogglePause()
+    {
+        State = State switch
+        {
+            GameState.Playing => GameState.Paused,
+            GameState.Paused => GameState.Playing,
+            _ => State,
+        };
+    }
+
+    private void HandleInput()
+    {
+        if (State == GameState.ClassSelect)
+        {
+            int pick = _input.ClassSelectionPressed;
+
+            if (pick != 0)
+            {
+                TrySelectClass(pick);
+            }
+
+            return;
+        }
+
+        if (_input.IsPausePressed)
+        {
+            TogglePause();
+        }
+    }
+}
