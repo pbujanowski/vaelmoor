@@ -31,8 +31,8 @@ public sealed class EventBus
     }
 
     /// <summary>
-    /// Delivers <paramref name="evt"/> to every handler registered for <typeparamref name="T"/>.
-    /// Handlers added during the call run on the next publish; handlers removed during the call are skipped.
+    /// Delivers <paramref name="evt"/> to every handler registered for <typeparamref name="T"/>
+    /// at the moment the call starts. Handlers added or removed during the call take effect on the next publish.
     /// </summary>
     public void Publish<T>(T evt)
     {

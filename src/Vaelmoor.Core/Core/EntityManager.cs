@@ -133,7 +133,7 @@ public sealed class EntityManager
     public bool HasComponent<T>(int entity)
         where T : notnull
     {
-        return _poolsByType.TryGetValue(typeof(T), out IComponentPool? pool) && pool.Count > 0
+        return _poolsByType.TryGetValue(typeof(T), out IComponentPool? pool)
             && ((ComponentPool<T>)pool).Contains(entity);
     }
 
