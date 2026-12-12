@@ -17,7 +17,7 @@ public struct SpriteComponent
     /// <summary>Color multiplied over the sprite; greybox fallbacks use it as well.</summary>
     public Color Tint;
 
-    /// <summary>Frame size in pixels. Sprites are anchored at their bottom-center.</summary>
+    /// <summary>Frame size in pixels. Sprites are anchored at their geometric center (center-origin rule).</summary>
     public Point FrameSize;
 
     /// <summary>Mirrors the sprite horizontally when the entity faces left.</summary>

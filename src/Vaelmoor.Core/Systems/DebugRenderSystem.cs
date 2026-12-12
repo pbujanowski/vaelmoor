@@ -24,8 +24,8 @@ public readonly struct DebugLine
 }
 
 /// <summary>
-/// F1 debug overlay. Draws a wireframe for every <see cref="ColliderComponent"/> and the frontal melee cone of
-/// every player entity. Projectile trajectories and enemy vision cones and hearing circles are added through
+/// F1 debug overlay. Draws a wireframe for every <see cref="ColliderComponent"/> (center-origin, so the
+/// wireframe is exactly the physical AABB) and the frontal melee cone of every player entity. Projectile trajectories and enemy vision cones and hearing circles are added through
 /// <see cref="SubmitTrajectory"/>, <see cref="SubmitVisionCone"/> and <see cref="SubmitHearingCircle"/>, so the
 /// systems that own that data (T2.5, T3.4) can show it without the overlay knowing their components.
 /// Every line goes through one 1x1 pixel texture, so drawing allocates nothing after the buffer warms up.

@@ -7,7 +7,10 @@ namespace Vaelmoor.Components;
 /// </summary>
 public struct TransformComponent
 {
-    /// <summary>Position in world pixels.</summary>
+    /// <summary>
+    /// World position in pixels. This is the exact geometric center of the entity: colliders, sprites and
+    /// debug bounds are all derived from it (center-origin rule, AGENTS.md).
+    /// </summary>
     public Vector2 Position;
 
     /// <summary>
