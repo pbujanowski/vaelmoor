@@ -7,15 +7,18 @@ using Vaelmoor.Services;
 namespace Vaelmoor.Systems;
 
 /// <summary>
-/// Turns the move input of the player into a velocity and an aim direction, then moves every entity
-/// that has a <see cref="TransformComponent"/> and a <see cref="VelocityComponent"/>.
-/// Writes only the two component pools, so it allocates nothing per frame.
+/// Turns the move input of the player into a velocity and an aim direction, then integrates the position of
+/// every entity that has a <see cref="TransformComponent"/> and a <see cref="VelocityComponent"/> but no
+/// <see cref="ColliderComponent"/>. Entities with a collider are integrated by <see cref="CollisionSystem"/>
+/// so walls resolve per axis; no entity is moved twice.
+/// Writes only the component pools, so it allocates nothing per frame.
 /// </summary>
 public sealed class MovementSystem : ISystem
 {
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<ColliderComponent> _colliders;
     private readonly InputService _input;
 
     public MovementSystem(EntityManager entities, InputService input)
@@ -26,6 +29,7 @@ public sealed class MovementSystem : ISystem
         _transforms = entities.GetPool<TransformComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
+        _colliders = entities.GetPool<ColliderComponent>();
         _input = input;
     }
 
@@ -77,7 +81,7 @@ public sealed class MovementSystem : ISystem
         {
             int entity = movers[i];
 
-            if (!_transforms.Contains(entity))
+            if (!_transforms.Contains(entity) || _colliders.Contains(entity))
             {
                 continue;
             }

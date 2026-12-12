@@ -1,0 +1,295 @@
+using System.Diagnostics;
+
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+using Vaelmoor.Components;
+using Vaelmoor.Core;
+
+namespace Vaelmoor.Systems;
+
+/// <summary>
+/// Draws every <see cref="SpriteComponent"/> with its texture when the asset exists, or as a color-coded
+/// greybox silhouette with a <see cref="TransformComponent.FacingDirection"/> pointer when it does not.
+/// A missing texture never crashes the game. The camera follows the player here.
+/// </summary>
+public sealed class RenderSystem : IDisposable
+{
+    /// <summary>Windup flash toggles per second.</summary>
+    public const float WindupFlashRate = 8f;
+
+    private static readonly Color _flashColor = new(228, 44, 44);
+    private static readonly Color _facingPointerColor = new(250, 238, 200);
+    private static readonly Color _neutralGrey = new(140, 138, 148);
+
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<SpriteComponent> _sprites;
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<ActionStateComponent> _actions;
+    private readonly Camera2D _camera;
+    private readonly SpriteBatch _spriteBatch;
+    private readonly Texture2D _pixel;
+    private readonly Func<string, Texture2D?>? _textureLookup;
+    private readonly Action<string> _warningSink;
+
+    private bool _missingTextureWarned;
+    private float _flashTime;
+
+    public RenderSystem(EntityManager entities, GraphicsDevice graphicsDevice, Camera2D camera, Func<string, Texture2D?>? textureLookup = null, Action<string>? warningSink = null)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(graphicsDevice);
+        ArgumentNullException.ThrowIfNull(camera);
+
+        _transforms = entities.GetPool<TransformComponent>();
+        _sprites = entities.GetPool<SpriteComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
+        _actions = entities.GetPool<ActionStateComponent>();
+        _camera = camera;
+        _textureLookup = textureLookup;
+        _warningSink = warningSink ?? DefaultWarningSink;
+
+        _spriteBatch = new SpriteBatch(graphicsDevice);
+        _pixel = new Texture2D(graphicsDevice, 1, 1);
+        _pixel.SetData(new[] { Color.White });
+    }
+
+    /// <summary>Bottom-center anchored screen rectangle of a sprite.</summary>
+    public static Rectangle GetDestinationRectangle(Vector2 position, Point frameSize)
+    {
+        int width = frameSize.X > 0 ? frameSize.X : SpriteComponent.DefaultFrameSize.X;
+        int height = frameSize.Y > 0 ? frameSize.Y : SpriteComponent.DefaultFrameSize.Y;
+
+        return new Rectangle(
+            (int)MathF.Round(position.X - (width * 0.5f)),
+            (int)MathF.Round(position.Y - height),
+            width,
+            height);
+    }
+
+    /// <summary>End point of the facing pointer that the greybox silhouette shows.</summary>
+    public static Vector2 GetFacingPointerEnd(Vector2 anchor, Vector2 facingDirection, float length)
+    {
+        Vector2 direction = facingDirection.LengthSquared() > 0f
+            ? Vector2.Normalize(facingDirection)
+            : new Vector2(0f, 1f);
+
+        return anchor + (direction * length);
+    }
+
+    /// <summary>
+    /// Stable greybox color derived from the texture key. The same key always gives the same color,
+    /// so entities stay recognizable without an asset. An empty key gives a neutral grey.
+    /// </summary>
+    public static Color GetGreyboxColor(string? textureKey)
+    {
+        if (string.IsNullOrEmpty(textureKey))
+        {
+            return _neutralGrey;
+        }
+
+        uint hash = 2166136261u;
+
+        for (int i = 0; i < textureKey.Length; i++)
+        {
+            hash ^= textureKey[i];
+            hash *= 16777619u;
+        }
+
+        float hue = (hash % 360u) / 360f;
+        return FromHsv(hue, 0.45f, 0.8f);
+    }
+
+    /// <summary>
+    /// Flash color for the windup telegraph: white on even beats, red on odd beats.
+    /// A negative time counts as zero, so the first beat is always white.
+    /// </summary>
+    public static Color GetFlashColor(bool isWindup, float time)
+    {
+        if (!isWindup)
+        {
+            return Color.White;
+        }
+
+        int beat = (int)(MathF.Max(time, 0f) * WindupFlashRate);
+        return (beat & 1) == 0 ? Color.White : _flashColor;
+    }
+
+    /// <summary>Tint applied to the sprite texture, including the windup flash.</summary>
+    public static Color GetDisplayTint(in SpriteComponent sprite, bool isWindup, float time)
+    {
+        return MultiplyTint(sprite.Tint, GetFlashColor(isWindup, time));
+    }
+
+    /// <summary>Component-wise tint multiply; MonoGame's <see cref="Color"/> has no color-by-color operator.</summary>
+    public static Color MultiplyTint(Color first, Color second)
+    {
+        return new Color(
+            (byte)((first.R * second.R) / 255),
+            (byte)((first.G * second.G) / 255),
+            (byte)((first.B * second.B) / 255),
+            (byte)((first.A * second.A) / 255));
+    }
+
+    /// <summary>Advances the camera follow and the flash timer. Call once per frame before <see cref="Draw"/>.</summary>
+    public void Update(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+        _flashTime += step;
+
+        if (TryGetPlayerPosition(out Vector2 playerPosition))
+        {
+            _camera.Follow(playerPosition, step);
+        }
+        else
+        {
+            _camera.UpdateShake(step);
+        }
+    }
+
+    public void Draw()
+    {
+        _spriteBatch.Begin(transformMatrix: _camera.GetViewMatrix(), samplerState: SamplerState.PointClamp);
+
+        ReadOnlySpan<int> entities = _sprites.Entities;
+        ReadOnlySpan<SpriteComponent> sprites = _sprites.Components;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            int entity = entities[i];
+
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            ref readonly SpriteComponent sprite = ref sprites[i];
+            TransformComponent transform = _transforms.Get(entity);
+            bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.Phase == ActionPhase.Windup;
+            Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
+            Rectangle destination = GetDestinationRectangle(transform.Position, sprite.FrameSize);
+            Texture2D? texture = ResolveTexture(sprite.TextureKey);
+
+            if (texture is not null)
+            {
+                SpriteEffects effects = sprite.FlipX ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+                _spriteBatch.Draw(texture, destination, null, tint, 0f, Vector2.Zero, effects, 0f);
+            }
+            else
+            {
+                _spriteBatch.Draw(_pixel, destination, MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint));
+            }
+
+            DrawFacingPointer(transform, destination);
+        }
+
+        _spriteBatch.End();
+    }
+
+    private static Color FromHsv(float hue, float saturation, float value)
+    {
+        float sector = hue * 6f;
+        int index = (int)sector % 6;
+        float fraction = sector - MathF.Floor(sector);
+
+        float p = value * (1f - saturation);
+        float q = value * (1f - (saturation * fraction));
+        float t = value * (1f - (saturation * (1f - fraction)));
+
+        (float r, float g, float b) = index switch
+        {
+            0 => (value, t, p),
+            1 => (q, value, p),
+            2 => (p, value, t),
+            3 => (p, q, value),
+            4 => (t, p, value),
+            _ => (value, p, q),
+        };
+
+        return new Color(r, g, b, 1f);
+    }
+
+    private bool TryGetPlayerPosition(out Vector2 position)
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int player = players[i];
+
+            if (_transforms.Contains(player))
+            {
+                position = _transforms.Get(player).Position;
+                return true;
+            }
+        }
+
+        position = Vector2.Zero;
+        return false;
+    }
+
+    private Texture2D? ResolveTexture(string? textureKey)
+    {
+        if (_textureLookup is null || string.IsNullOrEmpty(textureKey))
+        {
+            return null;
+        }
+
+        Texture2D? texture = _textureLookup(textureKey);
+
+        if (texture is null && !_missingTextureWarned)
+        {
+            _missingTextureWarned = true;
+            _warningSink($"Sprite texture '{textureKey}' is missing; drawing greybox silhouettes.");
+        }
+
+        return texture;
+    }
+
+    private void DrawFacingPointer(in TransformComponent transform, Rectangle destination)
+    {
+        float length = MathF.Min(destination.Width, destination.Height) * 0.5f;
+
+        if (length <= 0f)
+        {
+            return;
+        }
+
+        Vector2 anchor = new(destination.Center.X, destination.Center.Y);
+        Vector2 end = GetFacingPointerEnd(anchor, transform.FacingDirection, length);
+        DrawLine(anchor, end, _facingPointerColor, 2f);
+    }
+
+    private void DrawLine(Vector2 start, Vector2 end, Color color, float thickness)
+    {
+        Vector2 edge = end - start;
+        float length = edge.Length();
+
+        if (length <= 0f)
+        {
+            return;
+        }
+
+        _spriteBatch.Draw(
+            _pixel,
+            start,
+            null,
+            color,
+            MathF.Atan2(edge.Y, edge.X),
+            new Vector2(0f, 0.5f),
+            new Vector2(length, thickness),
+            SpriteEffects.None,
+            0f);
+    }
+
+    public void Dispose()
+    {
+        _spriteBatch.Dispose();
+        _pixel.Dispose();
+    }
+
+    private static void DefaultWarningSink(string message)
+    {
+        Debug.WriteLine("[RenderSystem] " + message);
+    }
+}
