@@ -6,6 +6,9 @@
     <RootNamespace>Vaelmoor</RootNamespace>
     <AssemblyName>Vaelmoor.Core</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <!-- ECS components are pure data structs, so they expose public mutable fields for ref access. -->
+    <NoWarn>$(NoWarn);CA1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
