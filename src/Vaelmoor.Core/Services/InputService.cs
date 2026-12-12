@@ -1,0 +1,162 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+namespace Vaelmoor.Services;
+
+/// <summary>
+/// Polls keyboard, mouse and gamepad once per frame and exposes game intents.
+/// "Pressed" values are edge-triggered: they are true for one frame only.
+/// </summary>
+public sealed class InputService
+{
+    public const float StickDeadZone = 0.25f;
+
+    public const Keys AttackKey = Keys.J;
+    public const Keys DodgeKey = Keys.Space;
+    public const Keys BlockKey = Keys.K;
+    public const Keys InteractKey = Keys.E;
+    public const Keys InventoryKey = Keys.Tab;
+    public const Keys CrouchKey = Keys.C;
+    public const Keys LanternKey = Keys.F;
+    public const Keys DebugToggleKey = Keys.F1;
+
+    public const Buttons AttackButton = Buttons.X;
+    public const Buttons DodgeButton = Buttons.B;
+    public const Buttons BlockButton = Buttons.LeftShoulder;
+    public const Buttons InteractButton = Buttons.A;
+    public const Buttons InventoryButton = Buttons.Y;
+    public const Buttons CrouchButton = Buttons.RightStick;
+    public const Buttons LanternButton = Buttons.RightShoulder;
+    public const Buttons DebugToggleButton = Buttons.Back;
+
+    private readonly IInputSource _source;
+
+    private KeyboardState _previousKeyboard;
+    private MouseState _previousMouse;
+    private GamePadState _previousGamePad;
+    private bool _hasPreviousSnapshot;
+
+    public InputService()
+        : this(new MonoGameInputSource())
+    {
+    }
+
+    public InputService(IInputSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _source = source;
+    }
+
+    /// <summary>Move axis in screen space: X right, Y down. Length is at most 1.</summary>
+    public Vector2 MoveDirection { get; private set; }
+
+    public bool IsAttackPressed { get; private set; }
+
+    public bool IsDodgePressed { get; private set; }
+
+    public bool IsBlockHeld { get; private set; }
+
+    public bool IsInteractPressed { get; private set; }
+
+    public bool IsInventoryPressed { get; private set; }
+
+    public bool IsCrouchPressed { get; private set; }
+
+    public bool IsLanternPressed { get; private set; }
+
+    public bool IsDebugTogglePressed { get; private set; }
+
+    /// <summary>Reads the devices and updates every intent. Call once per frame.</summary>
+    public void Update()
+    {
+        InputSnapshot snapshot = _source.Poll();
+
+        KeyboardState keyboard = snapshot.Keyboard;
+        MouseState mouse = snapshot.Mouse;
+        GamePadState gamePad = snapshot.GamePad;
+
+        KeyboardState previousKeyboard = _hasPreviousSnapshot ? _previousKeyboard : default;
+        MouseState previousMouse = _hasPreviousSnapshot ? _previousMouse : default;
+        GamePadState previousGamePad = _hasPreviousSnapshot ? _previousGamePad : default;
+
+        MoveDirection = ReadMoveDirection(keyboard, gamePad);
+
+        IsAttackPressed = IsKeyPressed(keyboard, previousKeyboard, AttackKey)
+            || IsMouseButtonPressed(mouse, previousMouse, ButtonState.Pressed, mouseButton: MouseButton.Left)
+            || IsButtonPressed(gamePad, previousGamePad, AttackButton);
+        IsDodgePressed = IsKeyPressed(keyboard, previousKeyboard, DodgeKey)
+            || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
+        IsBlockHeld = keyboard.IsKeyDown(BlockKey)
+            || mouse.RightButton == ButtonState.Pressed
+            || gamePad.IsButtonDown(BlockButton);
+        IsInteractPressed = IsKeyPressed(keyboard, previousKeyboard, InteractKey)
+            || IsButtonPressed(gamePad, previousGamePad, InteractButton);
+        IsInventoryPressed = IsKeyPressed(keyboard, previousKeyboard, InventoryKey)
+            || IsButtonPressed(gamePad, previousGamePad, InventoryButton);
+        IsCrouchPressed = IsKeyPressed(keyboard, previousKeyboard, CrouchKey)
+            || IsButtonPressed(gamePad, previousGamePad, CrouchButton);
+        IsLanternPressed = IsKeyPressed(keyboard, previousKeyboard, LanternKey)
+            || IsButtonPressed(gamePad, previousGamePad, LanternButton);
+        IsDebugTogglePressed = IsKeyPressed(keyboard, previousKeyboard, DebugToggleKey)
+            || IsButtonPressed(gamePad, previousGamePad, DebugToggleButton);
+
+        _previousKeyboard = keyboard;
+        _previousMouse = mouse;
+        _previousGamePad = gamePad;
+        _hasPreviousSnapshot = true;
+    }
+
+    private static Vector2 ReadMoveDirection(KeyboardState keyboard, GamePadState gamePad)
+    {
+        Vector2 stick = gamePad.ThumbSticks.Left;
+        stick.Y = -stick.Y;
+
+        if (stick.LengthSquared() > StickDeadZone * StickDeadZone)
+        {
+            return ClampToUnitLength(stick);
+        }
+
+        bool left = keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left);
+        bool right = keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right);
+        bool up = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
+        bool down = keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
+
+        float x = (right ? 1f : 0f) - (left ? 1f : 0f);
+        float y = (down ? 1f : 0f) - (up ? 1f : 0f);
+
+        return ClampToUnitLength(new Vector2(x, y));
+    }
+
+    private static Vector2 ClampToUnitLength(Vector2 value)
+    {
+        if (value.LengthSquared() > 1f)
+        {
+            return Vector2.Normalize(value);
+        }
+
+        return value;
+    }
+
+    private enum MouseButton
+    {
+        Left,
+        Right,
+    }
+
+    private static bool IsKeyPressed(KeyboardState current, KeyboardState previous, Keys key)
+    {
+        return current.IsKeyDown(key) && !previous.IsKeyDown(key);
+    }
+
+    private static bool IsButtonPressed(GamePadState current, GamePadState previous, Buttons button)
+    {
+        return current.IsButtonDown(button) && !previous.IsButtonDown(button);
+    }
+
+    private static bool IsMouseButtonPressed(MouseState current, MouseState previous, ButtonState pressed, MouseButton mouseButton)
+    {
+        ButtonState currentState = mouseButton == MouseButton.Left ? current.LeftButton : current.RightButton;
+        ButtonState previousState = mouseButton == MouseButton.Left ? previous.LeftButton : previous.RightButton;
+        return currentState == pressed && previousState != pressed;
+    }
+}

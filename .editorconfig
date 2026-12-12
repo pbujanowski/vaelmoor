@@ -28,6 +28,16 @@ csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_namespace_declarations = file_scoped:warning
 dotnet_style_readonly_field = true:warning
 
+# Naming Conventions: Constants use PascalCase (checked before the private field rule)
+dotnet_naming_rule.constants_should_be_pascal_case.severity = warning
+dotnet_naming_rule.constants_should_be_pascal_case.symbols = constants
+dotnet_naming_rule.constants_should_be_pascal_case.style = PascalCase
+
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+
+dotnet_naming_style.PascalCase.capitalization = pascal_case
+
 # Naming Conventions: Private fields must start with _camelCase
 dotnet_naming_rule.private_fields_should_be_camel_case.severity = warning
 dotnet_naming_rule.private_fields_should_be_camel_case.symbols = private_fields
