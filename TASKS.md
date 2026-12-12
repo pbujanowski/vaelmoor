@@ -7,7 +7,7 @@
 ## Phase 1: Core Engine, Input & Movement
 - [x] **T1.1:** Project Initialization & Folder Structure
 - [x] **T1.2:** LocalizationService & InputService (Keyboard, Mouse, GamePad + Crouch & Lantern Toggle)
-- [ ] **T1.3:** Zero-Allocation Sparse-Set ECS (`EntityManager`, `World` System Scheduler) & `EventBus`
+- [x] **T1.3:** Zero-Allocation Sparse-Set ECS (`EntityManager`, `World` System Scheduler) & `EventBus`
 - [ ] **T1.4:** Movement Components & 8-Directional `MovementSystem` (with Block-Strafing)
 - [ ] **T1.5:** Smooth 2D Camera, AABB Wall Collisions & Sprite/Greybox Hybrid Renderer
 - [ ] **T1.6:** Game State Manager (`ClassSelect`, `Playing`, `Paused`) & Debug Overlay (`F1`)
