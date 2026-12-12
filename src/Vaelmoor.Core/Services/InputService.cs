@@ -19,6 +19,10 @@ public sealed class InputService
     public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
     public const Keys DebugToggleKey = Keys.F1;
+    public const Keys PauseKey = Keys.Escape;
+    public const Keys ClassSelectKey1 = Keys.D1;
+    public const Keys ClassSelectKey2 = Keys.D2;
+    public const Keys ClassSelectKey3 = Keys.D3;
 
     public const Buttons AttackButton = Buttons.X;
     public const Buttons DodgeButton = Buttons.B;
@@ -28,6 +32,7 @@ public sealed class InputService
     public const Buttons CrouchButton = Buttons.RightStick;
     public const Buttons LanternButton = Buttons.RightShoulder;
     public const Buttons DebugToggleButton = Buttons.Back;
+    public const Buttons PauseButton = Buttons.Start;
 
     private readonly IInputSource _source;
 
@@ -66,6 +71,11 @@ public sealed class InputService
 
     public bool IsDebugTogglePressed { get; private set; }
 
+    public bool IsPausePressed { get; private set; }
+
+    /// <summary>Class picked this frame: 1, 2 or 3; 0 when no class key was pressed.</summary>
+    public int ClassSelectionPressed { get; private set; }
+
     /// <summary>Reads the devices and updates every intent. Call once per frame.</summary>
     public void Update()
     {
@@ -99,6 +109,9 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, LanternButton);
         IsDebugTogglePressed = IsKeyPressed(keyboard, previousKeyboard, DebugToggleKey)
             || IsButtonPressed(gamePad, previousGamePad, DebugToggleButton);
+        IsPausePressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
+            || IsButtonPressed(gamePad, previousGamePad, PauseButton);
+        ClassSelectionPressed = ReadClassSelection(keyboard, previousKeyboard);
 
         _previousKeyboard = keyboard;
         _previousMouse = mouse;
@@ -125,6 +138,26 @@ public sealed class InputService
         float y = (down ? 1f : 0f) - (up ? 1f : 0f);
 
         return ClampToUnitLength(new Vector2(x, y));
+    }
+
+    private static int ReadClassSelection(KeyboardState keyboard, KeyboardState previous)
+    {
+        if (IsKeyPressed(keyboard, previous, ClassSelectKey1))
+        {
+            return 1;
+        }
+
+        if (IsKeyPressed(keyboard, previous, ClassSelectKey2))
+        {
+            return 2;
+        }
+
+        if (IsKeyPressed(keyboard, previous, ClassSelectKey3))
+        {
+            return 3;
+        }
+
+        return 0;
     }
 
     private static Vector2 ClampToUnitLength(Vector2 value)

@@ -10,9 +10,10 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> Movement -> Collision), spawns the test arena and draws it through <see cref="RenderSystem"/>.
+/// (Input -> Movement -> Collision), spawns the test arena and routes update and draw through
+/// <see cref="GameStateManager"/>: class picker, gameplay, pause, plus the F1 debug overlay.
 /// </summary>
-public sealed class VaelmoorGame : Game
+public sealed class VaelmoorGame : Game, IGameStateRouter
 {
     private const string WallTextureKey = "world/wall";
     private const string PlayerTextureKey = "player/vanguard";
@@ -26,8 +27,14 @@ public sealed class VaelmoorGame : Game
     private const int ArenaHeight = 1200;
     private const int WallThickness = 32;
 
+    private const int ClassPickerSize = 96;
+    private const int ClassPickerGap = 32;
+
     private static readonly Color _backgroundColor = new(18, 16, 22);
     private static readonly Color _wallTint = new(96, 90, 106);
+    private static readonly Color _pauseOverlayColor = new(0, 0, 0, 150);
+    private static readonly Color _classPickerSelectionColor = new(250, 238, 200);
+    private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
 
     private readonly GraphicsDeviceManager _graphics;
 
@@ -35,6 +42,10 @@ public sealed class VaelmoorGame : Game
     private InputService _input = null!;
     private Camera2D _camera = null!;
     private RenderSystem _renderer = null!;
+    private DebugRenderSystem _debugRenderer = null!;
+    private GameStateManager _states = null!;
+    private SpriteBatch _ui = null!;
+    private Texture2D _pixel = null!;
 
     public VaelmoorGame()
     {
@@ -63,6 +74,12 @@ public sealed class VaelmoorGame : Game
         _world.AddSystem(new CollisionSystem(_world.Entities));
 
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
+        _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
+        _states = new GameStateManager(this, _input);
+
+        _ui = new SpriteBatch(GraphicsDevice);
+        _pixel = new Texture2D(GraphicsDevice, 1, 1);
+        _pixel.SetData(new[] { Color.White });
 
         base.LoadContent();
     }
@@ -71,25 +88,109 @@ public sealed class VaelmoorGame : Game
     {
         _input.Update();
 
+        if (_input.IsDebugTogglePressed)
+        {
+            _debugRenderer.Toggle();
+        }
+
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
-        _world.Update(dt);
-        _renderer.Update(dt);
+        _states.Update(dt);
 
         base.Update(gameTime);
     }
 
     protected override void UnloadContent()
     {
+        _debugRenderer.Dispose();
         _renderer.Dispose();
+        _ui.Dispose();
+        _pixel.Dispose();
         base.UnloadContent();
     }
 
     protected override void Draw(GameTime gameTime)
     {
         GraphicsDevice.Clear(_backgroundColor);
-        _renderer.Draw();
+        _states.Draw();
 
         base.Draw(gameTime);
+    }
+
+    /// <summary>Only the playing state advances the world; the picker and the pause screen freeze it.</summary>
+    public void OnStateUpdate(GameState state, float dt)
+    {
+        if (state != GameState.Playing)
+        {
+            return;
+        }
+
+        _world.Update(dt);
+        _renderer.Update(dt);
+    }
+
+    /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
+    public void OnStateDraw(GameState state)
+    {
+        if (state == GameState.ClassSelect)
+        {
+            DrawClassPicker();
+            return;
+        }
+
+        _renderer.Draw();
+        _debugRenderer.Draw();
+
+        if (state == GameState.Paused)
+        {
+            DrawPauseOverlay();
+        }
+    }
+
+    /// <summary>Three class boxes with a highlight on the current pick; keys 1, 2 and 3 choose.</summary>
+    private void DrawClassPicker()
+    {
+        Viewport viewport = GraphicsDevice.Viewport;
+        int count = GameStateManager.ClassCount;
+        int totalWidth = (ClassPickerSize * count) + (ClassPickerGap * (count - 1));
+        int left = (viewport.Width - totalWidth) / 2;
+        int top = (viewport.Height - ClassPickerSize) / 2;
+
+        _ui.Begin(samplerState: SamplerState.PointClamp);
+
+        for (int i = 0; i < count; i++)
+        {
+            Rectangle box = new(
+                left + (i * (ClassPickerSize + ClassPickerGap)),
+                top,
+                ClassPickerSize,
+                ClassPickerSize);
+
+            _ui.Draw(_pixel, box, RenderSystem.GetGreyboxColor(_classPickerKeys[i]));
+
+            if (i == (int)_states.SelectedClass - 1)
+            {
+                DrawBorder(box, _classPickerSelectionColor, 3);
+            }
+        }
+
+        _ui.End();
+    }
+
+    private void DrawPauseOverlay()
+    {
+        Viewport viewport = GraphicsDevice.Viewport;
+
+        _ui.Begin(samplerState: SamplerState.PointClamp);
+        _ui.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), _pauseOverlayColor);
+        _ui.End();
+    }
+
+    private void DrawBorder(Rectangle box, Color color, int thickness)
+    {
+        _ui.Draw(_pixel, new Rectangle(box.Left, box.Top, box.Width, thickness), color);
+        _ui.Draw(_pixel, new Rectangle(box.Left, box.Bottom - thickness, box.Width, thickness), color);
+        _ui.Draw(_pixel, new Rectangle(box.Left, box.Top, thickness, box.Height), color);
+        _ui.Draw(_pixel, new Rectangle(box.Right - thickness, box.Top, thickness, box.Height), color);
     }
 
     private static int CreatePlayer(EntityManager entities, Vector2 position)
