@@ -1,0 +1,90 @@
+using Microsoft.Xna.Framework;
+
+using Vaelmoor.Components;
+using Vaelmoor.Core;
+using Vaelmoor.Services;
+
+namespace Vaelmoor.Systems;
+
+/// <summary>
+/// Turns the move input of the player into a velocity and an aim direction, then moves every entity
+/// that has a <see cref="TransformComponent"/> and a <see cref="VelocityComponent"/>.
+/// Writes only the two component pools, so it allocates nothing per frame.
+/// </summary>
+public sealed class MovementSystem : ISystem
+{
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly InputService _input;
+
+    public MovementSystem(EntityManager entities, InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(input);
+
+        _transforms = entities.GetPool<TransformComponent>();
+        _velocities = entities.GetPool<VelocityComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
+        _input = input;
+    }
+
+    public void Update(float dt)
+    {
+        ApplyPlayerInput();
+        IntegratePositions(dt);
+    }
+
+    /// <summary>
+    /// Sets the player velocity from the move input. While block is held the aim stays locked, which enables strafing.
+    /// </summary>
+    private void ApplyPlayerInput()
+    {
+        Vector2 direction = _input.MoveDirection;
+        bool isMoving = direction.LengthSquared() > 0f;
+
+        if (isMoving && direction.LengthSquared() != 1f)
+        {
+            direction = Vector2.Normalize(direction);
+        }
+
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int entity = players[i];
+
+            if (!_velocities.Contains(entity) || !_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            ref VelocityComponent velocity = ref _velocities.Get(entity);
+            velocity.Velocity = direction * velocity.BaseSpeed;
+
+            if (isMoving && !_input.IsBlockHeld)
+            {
+                _transforms.Get(entity).FacingDirection = direction;
+            }
+        }
+    }
+
+    private void IntegratePositions(float dt)
+    {
+        ReadOnlySpan<int> movers = _velocities.Entities;
+
+        for (int i = 0; i < movers.Length; i++)
+        {
+            int entity = movers[i];
+
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            Vector2 velocity = _velocities.Get(entity).Velocity;
+            ref TransformComponent transform = ref _transforms.Get(entity);
+            transform.Position += velocity * dt;
+        }
+    }
+}
