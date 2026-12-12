@@ -1,0 +1,21 @@
+{
+  "game.title": "Vaelmoor",
+  "menu.play": "Play",
+  "menu.options": "Options",
+  "menu.quit": "Quit",
+  "menu.resume": "Resume",
+  "pause.title": "Paused",
+  "hud.health": "Health",
+  "hud.stamina": "Stamina",
+  "hud.dread": "Dread",
+  "hud.lantern": "Lantern",
+  "input.move": "Move",
+  "input.attack": "Attack",
+  "input.dodge": "Dodge",
+  "input.block": "Block",
+  "input.interact": "Interact",
+  "input.inventory": "Inventory",
+  "input.crouch": "Crouch",
+  "input.lantern": "Lantern",
+  "input.debug": "Debug Overlay"
+}
