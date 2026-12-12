@@ -1,0 +1,39 @@
+# Vaelmoor - Master Task List (Complete Roadmap)
+
+## Completed
+- [x] Project architecture, naming (`Vaelmoor`), input/aiming rules & `AGENTS.md` definition.
+- [x] Architecture, Game Design & AI Asset Pipeline Audit.
+
+## Phase 1: Core Engine, Input & Movement
+- [ ] **T1.1:** Project Initialization & Folder Structure
+- [ ] **T1.2:** LocalizationService & InputService (Keyboard, Mouse, GamePad + Crouch & Lantern Toggle)
+- [ ] **T1.3:** Zero-Allocation Sparse-Set ECS (`EntityManager`, `World` System Scheduler) & `EventBus`
+- [ ] **T1.4:** Movement Components & 8-Directional `MovementSystem` (with Block-Strafing)
+- [ ] **T1.5:** Smooth 2D Camera, AABB Wall Collisions & Sprite/Greybox Hybrid Renderer
+- [ ] **T1.6:** Game State Manager (`ClassSelect`, `Playing`, `Paused`) & Debug Overlay (`F1`)
+
+## Phase 2: Classes, Attributes & Combat Core
+- [ ] **T2.1:** Rigid Character Classes (JSON) & `StatsComponent` (Attributes, Stamina & Dread/Lantern)
+- [ ] **T2.2:** Combat Action State Machine (`Windup`, `Active`, `Recovery`) & Input Buffer
+- [ ] **T2.3:** Directional Melee Combat System (Cone Hitbox, Backstab, Hitstop & Knockback)
+- [ ] **T2.4:** Class-Specific Defensive Mechanics (Vanguard Parry/Block, Stalker Shadowstep, WitchHunter Snap-Shot Dodge)
+- [ ] **T2.5:** Ranged Combat System (Bow/Crossbow Projectiles with Soft-Aim Assist & Faction Filtering)
+
+## Phase 3: Enemies, AI, Stealth, Ecology & Loot
+- [ ] **T3.1:** Enemy Data Schema (JSON: Beasts, Humans, Monsters) & `AIComponent` with Telegraphed Attacks
+- [ ] **T3.2:** Enemy AI State Machine & Inter-Faction Warfare (`Beasts` vs `Bandits` vs `Monsters`)
+- [ ] **T3.3:** Image-Based Zone Map Loader (Color-Coded PNG -> Tilemap & Spawns) & Biome Manager
+- [ ] **T3.4:** Stealth, Awareness & Lantern Darkness System (Vision Cone + Noise + Light/Dread Trade-off)
+- [ ] **T3.5:** World Loot & Pickup System (`WorldDropComponent`, Drop Tables & `ItemCollectedEvent`)
+
+## Phase 4: Progression, Inventory, Skills & Quests
+- [ ] **T4.1:** Equipment & Inventory System (Weapons, Armor, Lantern Off-Hand, Consumables)
+- [ ] **T4.2:** Experience, Leveling & Class Skill Trees (Sword, Stealth, Bow, Crossbow)
+- [ ] **T4.3:** Event-Driven Quest System & NPC Interaction (`Talk`, `Accept Quest`, `Reward`)
+- [ ] **T4.4:** Minimal HUD & Inventory Overlay (Health, Stamina, Dread, Lantern, Active Quest)
+
+## Phase 5: Core Game Loop, AI Audio-Visuals & Polish
+- [ ] **T5.1:** AI Sprite & Audio Asset Pipeline (`AssetManifest`, Sprite Animations, `AudioService` & Ambient Loops)
+- [ ] **T5.2:** Campfire Hub, Player Death & Respawn Loop (Safe Zone, Dread Reset & Death Penalty)
+- [ ] **T5.3:** Save & Load System (JSON Serialization of Player Stats, Inventory, Equipment & Quests)
+- [ ] **T5.4:** Combat Juiciness (`FloatingCombatText`, Telegraph Decals) & JSON Data Integrity Validator Tests
