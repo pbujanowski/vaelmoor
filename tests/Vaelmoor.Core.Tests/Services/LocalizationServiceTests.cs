@@ -108,6 +108,20 @@ public sealed class LocalizationServiceTests : IDisposable
     }
 
     [Fact]
+    public void LoadFallsBackToDefaultLanguageWhenRequestedFileHasInvalidJson()
+    {
+        WriteLanguageFile("en", """{ "hud.health": "Health" }""");
+        WriteLanguageFile("pl", "{ not json");
+        List<string> warnings = new();
+
+        LocalizationService service = LocalizationService.Load(_directory, "pl", warnings.Add);
+
+        Assert.Equal(LocalizationService.DefaultLanguage, service.Language);
+        Assert.Equal("Health", service.Get("hud.health"));
+        Assert.NotEmpty(warnings);
+    }
+
+    [Fact]
     public void GetEmptyValueIsReturnedAsIs()
     {
         WriteLanguageFile("en", """{ "empty": "" }""");

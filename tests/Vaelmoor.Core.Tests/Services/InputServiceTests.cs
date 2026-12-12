@@ -88,6 +88,29 @@ public sealed class InputServiceTests
         Assert.Equal(Vector2.UnitX, _service.MoveDirection);
     }
 
+    [Fact]
+    public void MoveDirectionClampsOverlongStickToUnitLength()
+    {
+        _source.GamePad = GamePad(thumbStick: new Vector2(1f, 1f));
+
+        _service.Update();
+
+        Assert.Equal(1f, _service.MoveDirection.Length(), 3);
+        Assert.True(_service.MoveDirection.X > 0f);
+        Assert.True(_service.MoveDirection.Y < 0f);
+    }
+
+    [Fact]
+    public void RightMouseButtonDoesNotPressAttack()
+    {
+        _source.Mouse = new MouseState(0, 0, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
+
+        _service.Update();
+
+        Assert.False(_service.IsAttackPressed);
+        Assert.True(_service.IsBlockHeld);
+    }
+
     [Theory]
     [InlineData(Keys.J)]
     public void IsAttackPressedIsTrueOnlyOnFirstHeldFrame(Keys key)
