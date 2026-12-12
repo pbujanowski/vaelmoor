@@ -11,6 +11,7 @@ namespace Vaelmoor.Systems;
 /// <summary>
 /// Draws every <see cref="SpriteComponent"/> with its texture when the asset exists, or as a color-coded
 /// greybox silhouette with a <see cref="TransformComponent.FacingDirection"/> pointer when it does not.
+/// Everything is centered on <see cref="TransformComponent.Position"/>, so visual edges match collider edges.
 /// A missing texture never crashes the game. The camera follows the player here.
 /// </summary>
 public sealed class RenderSystem : IDisposable
@@ -24,6 +25,7 @@ public sealed class RenderSystem : IDisposable
 
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<SpriteComponent> _sprites;
+    private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly Camera2D _camera;
@@ -43,6 +45,7 @@ public sealed class RenderSystem : IDisposable
 
         _transforms = entities.GetPool<TransformComponent>();
         _sprites = entities.GetPool<SpriteComponent>();
+        _velocities = entities.GetPool<VelocityComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
         _camera = camera;
@@ -54,7 +57,7 @@ public sealed class RenderSystem : IDisposable
         _pixel.SetData(new[] { Color.White });
     }
 
-    /// <summary>Bottom-center anchored screen rectangle of a sprite.</summary>
+    /// <summary>Centered screen rectangle of a sprite: position minus half the size.</summary>
     public static Rectangle GetDestinationRectangle(Vector2 position, Point frameSize)
     {
         int width = frameSize.X > 0 ? frameSize.X : SpriteComponent.DefaultFrameSize.X;
@@ -62,7 +65,7 @@ public sealed class RenderSystem : IDisposable
 
         return new Rectangle(
             (int)MathF.Round(position.X - (width * 0.5f)),
-            (int)MathF.Round(position.Y - height),
+            (int)MathF.Round(position.Y - (height * 0.5f)),
             width,
             height);
     }
@@ -180,7 +183,7 @@ public sealed class RenderSystem : IDisposable
                 _spriteBatch.Draw(_pixel, destination, MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint));
             }
 
-            DrawFacingPointer(transform, destination);
+            DrawFacingPointer(entity, transform, destination);
         }
 
         _spriteBatch.End();
@@ -246,8 +249,17 @@ public sealed class RenderSystem : IDisposable
         return texture;
     }
 
-    private void DrawFacingPointer(in TransformComponent transform, Rectangle destination)
+    /// <summary>
+    /// Draws the facing pointer, but only for active actors. Static obstacles have no velocity, so their
+    /// transforms carry no meaningful facing and they get no pointer line.
+    /// </summary>
+    private void DrawFacingPointer(int entity, in TransformComponent transform, Rectangle destination)
     {
+        if (!_velocities.Contains(entity))
+        {
+            return;
+        }
+
         float length = MathF.Min(destination.Width, destination.Height) * 0.5f;
 
         if (length <= 0f)

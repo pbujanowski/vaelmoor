@@ -17,6 +17,12 @@
 3. **Lantern & Dread Risk-Reward:**
    - Lighting the off-hand Lantern exposes monster weaknesses (`+25%` damage) and reduces `CurrentDread`, but doubles player visibility (`2.0x`) to enemies.
 
+## Coordinate Convention (Center-Origin)
+- `TransformComponent.Position` is the exact geometric **center** of every entity: player, enemies, obstacles, walls, projectiles.
+- `ColliderComponent.Bounds` holds the size; the AABB is `[Position.X + Offset.X - HalfWidth, Position.Y + Offset.Y - HalfHeight]` to `[Position.X + Offset.X + HalfWidth, Position.Y + Offset.Y + HalfHeight]`. `Offset` shifts the box center and is `Vector2.Zero` for a centered body.
+- `RenderSystem` and `DebugRenderSystem` draw every sprite, greybox rectangle and wireframe collider centered on the position (`Position - Size * 0.5f`), so visual edges match physical AABB edges pixel-for-pixel.
+- No system may assume a bottom-center or top-left anchor.
+
 ## Strict Architecture & Coding Rules
 1. **Zero-Allocation Hot Paths:**
    - NEVER use LINQ, boxing (`object`), `foreach` over non-struct enumerators, or heap allocations inside `Update()` or `Draw()`.

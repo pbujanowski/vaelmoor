@@ -10,11 +10,13 @@ namespace Vaelmoor.Core.Tests.Systems;
 public sealed class RenderSystemTests
 {
     [Fact]
-    public void DestinationRectangleAnchorsAtBottomCenter()
+    public void DestinationRectangleIsCenteredOnThePosition()
     {
         Rectangle destination = RenderSystem.GetDestinationRectangle(new Vector2(100f, 100f), new Point(64, 64));
 
-        Assert.Equal(new Rectangle(68, 36, 64, 64), destination);
+        Assert.Equal(new Rectangle(68, 68, 64, 64), destination);
+        Assert.Equal(100f, destination.Center.X, 3);
+        Assert.Equal(100f, destination.Center.Y, 3);
     }
 
     [Fact]
@@ -22,7 +24,17 @@ public sealed class RenderSystemTests
     {
         Rectangle destination = RenderSystem.GetDestinationRectangle(new Vector2(100f, 50f), new Point(40, 24));
 
-        Assert.Equal(new Rectangle(80, 26, 40, 24), destination);
+        Assert.Equal(new Rectangle(80, 38, 40, 24), destination);
+    }
+
+    [Fact]
+    public void DestinationRectangleMatchesTheColliderBoundsOfTheSameSize()
+    {
+        Vector2 position = new(300f, 200f);
+        Rectangle destination = RenderSystem.GetDestinationRectangle(position, new Point(52, 34));
+        Rectangle bounds = CollisionSystem.GetWorldBounds(position, new ColliderComponent(52, 34, isSolid: true));
+
+        Assert.Equal(bounds, destination);
     }
 
     [Fact]

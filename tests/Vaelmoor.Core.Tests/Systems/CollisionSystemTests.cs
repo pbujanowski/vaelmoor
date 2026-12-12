@@ -89,6 +89,57 @@ public sealed class CollisionSystemTests
         Assert.Equal(30f, TransformOf(body).Position.Y, 3);
     }
 
+    // Regression for T1.7: every approach must stop flush with the obstacle edge and never overlap,
+    // whatever the side. All positions are centers, so the visual sprite and the AABB share one origin.
+    [Theory]
+    [InlineData(0f, -100f, 0f, 200f, 0f, -30f)]
+    [InlineData(0f, 100f, 0f, -200f, 0f, 30f)]
+    [InlineData(-100f, 0f, 200f, 0f, -30f, 0f)]
+    [InlineData(100f, 0f, -200f, 0f, 30f, 0f)]
+    public void DynamicBodyStopsFlushAgainstObstacleFromEverySide(
+        float startX,
+        float startY,
+        float velocityX,
+        float velocityY,
+        float expectedX,
+        float expectedY)
+    {
+        const int BodySize = 20;
+        const int ObstacleSize = 40;
+
+        int body = CreateBody(new Vector2(startX, startY), new Vector2(velocityX, velocityY), BodySize, BodySize, isSolid: false);
+        int obstacle = CreateBody(Vector2.Zero, Vector2.Zero, ObstacleSize, ObstacleSize, isSolid: true);
+
+        Step(20, 0.05f);
+
+        Assert.Equal(expectedX, TransformOf(body).Position.X, 3);
+        Assert.Equal(expectedY, TransformOf(body).Position.Y, 3);
+
+        Assert.True(_entities.TryGetComponent(body, out ColliderComponent bodyCollider));
+        Assert.True(_entities.TryGetComponent(obstacle, out ColliderComponent obstacleCollider));
+        Assert.False(CollisionSystem.Overlaps(TransformOf(body).Position, bodyCollider, TransformOf(obstacle).Position, obstacleCollider));
+    }
+
+    [Fact]
+    public void DynamicBodyEdgesTouchTheObstacleEdgesExactly()
+    {
+        int body = CreateBody(new Vector2(100f, 0f), new Vector2(-100f, 0f), 20, 20, isSolid: false);
+        int obstacle = CreateBody(Vector2.Zero, Vector2.Zero, 40, 40, isSolid: true);
+
+        Step(20, 0.05f);
+
+        Rectangle bodyBounds = CollisionSystem.GetWorldBounds(
+            TransformOf(body).Position,
+            GetCollider(body));
+        Rectangle obstacleBounds = CollisionSystem.GetWorldBounds(
+            TransformOf(obstacle).Position,
+            GetCollider(obstacle));
+
+        Assert.Equal(obstacleBounds.Right, bodyBounds.Left);
+        Assert.True(bodyBounds.Top > obstacleBounds.Top);
+        Assert.True(bodyBounds.Bottom < obstacleBounds.Bottom);
+    }
+
     [Fact]
     public void EntitySlidesAlongAWall()
     {
@@ -217,13 +268,34 @@ public sealed class CollisionSystemTests
     }
 
     [Fact]
-    public void GetWorldBoundsAppliesPositionAndOffset()
+    public void GetWorldBoundsCentersTheBoxOnThePosition()
+    {
+        ColliderComponent collider = new(10, 20, isSolid: true);
+
+        Rectangle bounds = CollisionSystem.GetWorldBounds(new Vector2(100f, 100f), collider);
+
+        Assert.Equal(new Rectangle(95, 90, 10, 20), bounds);
+    }
+
+    [Fact]
+    public void GetWorldBoundsAppliesTheOffsetToTheCenter()
     {
         ColliderComponent collider = new(new Rectangle(0, 0, 8, 12), new Vector2(-5f, -10f), isSolid: true);
 
         Rectangle bounds = CollisionSystem.GetWorldBounds(new Vector2(10f, 20f), collider);
 
-        Assert.Equal(new Rectangle(5, 10, 8, 12), bounds);
+        Assert.Equal(new Rectangle(1, 4, 8, 12), bounds);
+    }
+
+    [Fact]
+    public void GetMinCornerIsPositionMinusHalfSize()
+    {
+        ColliderComponent collider = new(40, 24, isSolid: true);
+
+        Vector2 min = CollisionSystem.GetMinCorner(new Vector2(50f, 60f), collider);
+
+        Assert.Equal(30f, min.X, 3);
+        Assert.Equal(48f, min.Y, 3);
     }
 
     private int CreateBody(Vector2 position, Vector2 velocity, int width, int height, bool isSolid)
@@ -247,5 +319,11 @@ public sealed class CollisionSystemTests
     {
         Assert.True(_entities.TryGetComponent(entity, out TransformComponent transform));
         return transform;
+    }
+
+    private ColliderComponent GetCollider(int entity)
+    {
+        Assert.True(_entities.TryGetComponent(entity, out ColliderComponent collider));
+        return collider;
     }
 }

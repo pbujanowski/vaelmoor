@@ -202,7 +202,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new PlayerTagComponent());
         entities.AddComponent(player, new ColliderComponent(
             new Rectangle(0, 0, PlayerColliderWidth, PlayerColliderHeight),
-            new Vector2(-PlayerColliderWidth * 0.5f, -PlayerColliderHeight),
+            Vector2.Zero,
             isSolid: false));
         entities.AddComponent(player, new SpriteComponent(PlayerTextureKey, SpriteComponent.DefaultFrameSize, Color.White));
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
@@ -213,27 +213,29 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Builds the closed test arena: four border walls and two interior obstacles.</summary>
     private static void CreateArena(EntityManager entities)
     {
-        AddWall(entities, ArenaWidth * 0.5f, WallThickness, ArenaWidth, WallThickness);
-        AddWall(entities, ArenaWidth * 0.5f, ArenaHeight, ArenaWidth, WallThickness);
-        AddWall(entities, WallThickness * 0.5f, ArenaHeight, WallThickness, ArenaHeight);
-        AddWall(entities, ArenaWidth - (WallThickness * 0.5f), ArenaHeight, WallThickness, ArenaHeight);
+        float halfThickness = WallThickness * 0.5f;
+
+        AddWall(entities, ArenaWidth * 0.5f, halfThickness, ArenaWidth, WallThickness);
+        AddWall(entities, ArenaWidth * 0.5f, ArenaHeight - halfThickness, ArenaWidth, WallThickness);
+        AddWall(entities, halfThickness, ArenaHeight * 0.5f, WallThickness, ArenaHeight);
+        AddWall(entities, ArenaWidth - halfThickness, ArenaHeight * 0.5f, WallThickness, ArenaHeight);
 
         AddWall(entities, 520f, 500f, 180, 180);
         AddWall(entities, 1120f, 820f, 220, 120);
     }
 
     /// <summary>
-    /// Adds a solid block whose transform sits at its bottom-center, the same anchor sprites use.
-    /// <paramref name="bottomY"/> is the bottom edge, so a full-height side wall passes the arena height.
+    /// Adds a solid block whose transform sits at its geometric center (center-origin rule), so its collider
+    /// and its sprite cover exactly the same pixels.
     /// </summary>
-    private static void AddWall(EntityManager entities, float centerX, float bottomY, int width, int height)
+    private static void AddWall(EntityManager entities, float centerX, float centerY, int width, int height)
     {
         int wall = entities.CreateEntity();
 
-        entities.AddComponent(wall, new TransformComponent(new Vector2(centerX, bottomY)));
+        entities.AddComponent(wall, new TransformComponent(new Vector2(centerX, centerY)));
         entities.AddComponent(wall, new ColliderComponent(
             new Rectangle(0, 0, width, height),
-            new Vector2(-width * 0.5f, -height),
+            Vector2.Zero,
             isSolid: true));
         entities.AddComponent(wall, new SpriteComponent(WallTextureKey, new Point(width, height), _wallTint));
     }
