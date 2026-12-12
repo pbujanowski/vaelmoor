@@ -5,7 +5,7 @@
 - [x] Architecture, Game Design & AI Asset Pipeline Audit.
 
 ## Phase 1: Core Engine, Input & Movement
-- [ ] **T1.1:** Project Initialization & Folder Structure
+- [x] **T1.1:** Project Initialization & Folder Structure
 - [ ] **T1.2:** LocalizationService & InputService (Keyboard, Mouse, GamePad + Crouch & Lantern Toggle)
 - [ ] **T1.3:** Zero-Allocation Sparse-Set ECS (`EntityManager`, `World` System Scheduler) & `EventBus`
 - [ ] **T1.4:** Movement Components & 8-Directional `MovementSystem` (with Block-Strafing)
