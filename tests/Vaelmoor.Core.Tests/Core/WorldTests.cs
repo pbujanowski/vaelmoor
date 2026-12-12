@@ -6,8 +6,8 @@ namespace Vaelmoor.Core.Tests.Core;
 
 public sealed class WorldTests
 {
-    private static readonly string[] InputAiMovement = new[] { "input", "ai", "movement" };
-    private static readonly string[] TwoFullRounds = new[] { "first", "second", "first", "second" };
+    private static readonly string[] _inputAiMovement = new[] { "input", "ai", "movement" };
+    private static readonly string[] _twoFullRounds = new[] { "first", "second", "first", "second" };
 
     [Fact]
     public void EmptyWorldUpdatesWithoutError()
@@ -33,7 +33,7 @@ public sealed class WorldTests
 
         world.Update(0.016f);
 
-        Assert.Equal(InputAiMovement, log);
+        Assert.Equal(_inputAiMovement, log);
         Assert.Equal(1, input.UpdateCount);
         Assert.Equal(1, ai.UpdateCount);
         Assert.Equal(1, movement.UpdateCount);
@@ -52,7 +52,7 @@ public sealed class WorldTests
         world.Update(0.5f);
         world.Update(0.25f);
 
-        Assert.Equal(TwoFullRounds, log);
+        Assert.Equal(_twoFullRounds, log);
         Assert.Equal(0.5f, first.FirstDt);
         Assert.Equal(0.25f, second.LastDt);
     }

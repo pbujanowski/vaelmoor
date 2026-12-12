@@ -6,8 +6,8 @@ namespace Vaelmoor.Core.Tests.Core;
 
 public sealed class EventBusTests
 {
-    private static readonly int[] SequentialOrder = new[] { 1, 2, 3 };
-    private static readonly int[] ReusedSlotOrder = new[] { 2, 3 };
+    private static readonly int[] _sequentialOrder = new[] { 1, 2, 3 };
+    private static readonly int[] _reusedSlotOrder = new[] { 2, 3 };
 
     private readonly record struct DamageEvent(int Amount);
 
@@ -36,7 +36,7 @@ public sealed class EventBusTests
 
         bus.Publish(new DamageEvent(1));
 
-        Assert.Equal(SequentialOrder, order);
+        Assert.Equal(_sequentialOrder, order);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public sealed class EventBusTests
         bus.Subscribe(third);
         bus.Publish(new DamageEvent(1));
 
-        Assert.Equal(ReusedSlotOrder, order);
+        Assert.Equal(_reusedSlotOrder, order);
         Assert.Equal(2, bus.SubscriberCount<DamageEvent>());
     }
 

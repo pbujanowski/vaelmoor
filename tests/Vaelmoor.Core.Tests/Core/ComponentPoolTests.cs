@@ -6,7 +6,7 @@ namespace Vaelmoor.Core.Tests.Core;
 
 public sealed class ComponentPoolTests
 {
-    private static readonly int[] ExpectedEntityOrder = new[] { 10, 30 };
+    private static readonly int[] _expectedEntityOrder = new[] { 10, 30 };
     private struct Position
     {
         public float X;
@@ -74,7 +74,7 @@ public sealed class ComponentPoolTests
 
         Assert.Equal(2, pool.Count);
         Assert.False(pool.Contains(20));
-        Assert.Equal(ExpectedEntityOrder, pool.Entities.ToArray());
+        Assert.Equal(_expectedEntityOrder, pool.Entities.ToArray());
         Assert.Equal(3f, pool.Components[1].X);
         Assert.True(pool.Contains(30));
     }
