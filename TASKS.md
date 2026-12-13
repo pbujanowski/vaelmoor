@@ -18,7 +18,7 @@
 - [x] **T2.1:** Rigid Character Classes (JSON) & `StatsComponent` (Attributes, Stamina & Dread/Lantern)
 - [x] **T2.2:** Combat Action State Machine (`Windup`, `Active`, `Recovery`) & Input Buffer
 - [x] **T2.3:** Directional Melee Combat System (Cone Hitbox, Backstab, Hitstop & Knockback)
-- [ ] **T2.4:** Class-Specific Defensive Mechanics (Vanguard Parry/Block, Stalker Shadowstep, WitchHunter Snap-Shot Dodge)
+- [x] **T2.4:** Class-Specific Defensive Mechanics (Vanguard Parry/Block, Stalker Shadowstep, WitchHunter Snap-Shot Dodge)
 - [ ] **T2.5:** Ranged Combat System (Bow/Crossbow Projectiles with Soft-Aim Assist & Faction Filtering)
 
 ## Phase 3: Enemies, AI, Stealth, Ecology & Loot

@@ -11,8 +11,11 @@ namespace Vaelmoor.Systems;
 /// <see cref="WeaponRange"/>. Damage scales with Strength and Dexterity, a backstab multiplies it by
 /// <see cref="BackstabMultiplier"/>, and the hit applies a knockback impulse to the target's velocity.
 /// Player hits also start a short hitstop and a camera micro-shake.
-/// Damage and death are announced through <see cref="DamageDealtEvent"/> and <see cref="EntityDiedEvent"/>;
-/// the system never calls another system or shows feedback itself (AGENTS.md event-driven rule).
+/// A hit that lands on an entity with a <see cref="DefenseComponent"/> is blocked, parried or evaded according to the
+/// state that <see cref="DefenseSystem"/> wrote: a block scales the damage, a parry or invulnerability removes it.
+/// Damage and death are announced through <see cref="DamageDealtEvent"/> and <see cref="EntityDiedEvent"/>, defended
+/// hits through <see cref="HitDefendedEvent"/>; the system never calls another system or shows feedback itself
+/// (AGENTS.md event-driven rule).
 /// Runs after Collision and before Defense/Projectiles in the deterministic system order.
 /// The target scan, hit buffer and event payloads allocate nothing per frame.
 /// </summary>
@@ -59,6 +62,7 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<FactionComponent> _factions;
     private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
 
@@ -76,6 +80,7 @@ public sealed class MeleeCombatSystem : ISystem
         _stats = entities.GetPool<StatsComponent>();
         _factions = entities.GetPool<FactionComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
+        _defenses = entities.GetPool<DefenseComponent>();
         _events = events;
         _camera = camera;
     }
@@ -197,12 +202,21 @@ public sealed class MeleeCombatSystem : ISystem
             }
 
             damage = MathF.Max(damage, 0f);
-            targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
 
-            if (_velocities.Contains(target))
+            DefenseOutcome outcome = EvaluateDefense(target, in targetTransform, hitDirection, ref damage);
+            bool dealsDamage = outcome is DefenseOutcome.None or DefenseOutcome.Blocked;
+            bool died = false;
+
+            if (dealsDamage)
             {
-                ref VelocityComponent targetVelocity = ref _velocities.Get(target);
-                targetVelocity.Velocity += hitDirection * KnockbackForce;
+                targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
+                died = targetStats.CurrentHealth <= 0f;
+
+                if (_velocities.Contains(target))
+                {
+                    ref VelocityComponent targetVelocity = ref _velocities.Get(target);
+                    targetVelocity.Velocity += hitDirection * KnockbackForce;
+                }
             }
 
             _pendingHits.Add(new PendingHit(
@@ -211,7 +225,8 @@ public sealed class MeleeCombatSystem : ISystem
                 damage,
                 isBackstab,
                 hitDirection,
-                targetStats.CurrentHealth <= 0f));
+                died,
+                outcome));
         }
 
         if (_pendingHits.Count == 0)
@@ -235,6 +250,16 @@ public sealed class MeleeCombatSystem : ISystem
         for (int i = 0; i < _pendingHits.Count; i++)
         {
             PendingHit hit = _pendingHits[i];
+
+            if (hit.Outcome != DefenseOutcome.None)
+            {
+                _events.Publish(new HitDefendedEvent(hit.TargetId, hit.SourceId, hit.Outcome));
+            }
+
+            if (hit.Outcome is DefenseOutcome.Parried or DefenseOutcome.Evaded)
+            {
+                continue;
+            }
 
             _events.Publish(new DamageDealtEvent(hit.SourceId, hit.TargetId, hit.Amount, hit.IsCrit, hit.HitDirection));
 
@@ -260,6 +285,43 @@ public sealed class MeleeCombatSystem : ISystem
         damage += MathF.Max(stats.Strength, 0) * StrengthDamageScale;
         damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
         return MathF.Max(damage, 0f);
+    }
+
+    /// <summary>
+    /// Applies the defensive state that <see cref="DefenseSystem"/> wrote to the target: invulnerability removes the
+    /// hit, a frontal block scales the damage, and a frontal parry removes it. Any other hit lands unchanged.
+    /// </summary>
+    private DefenseOutcome EvaluateDefense(int target, in TransformComponent targetTransform, Vector2 hitDirection, ref float damage)
+    {
+        if (!_defenses.TryGet(target, out DefenseComponent defense))
+        {
+            return DefenseOutcome.None;
+        }
+
+        if (defense.InvulnerabilityRemaining > 0f)
+        {
+            damage = 0f;
+            return DefenseOutcome.Evaded;
+        }
+
+        if (!defense.IsBlocking || !IsFrontal(targetTransform.FacingDirection, hitDirection))
+        {
+            return DefenseOutcome.None;
+        }
+
+        if (defense.ParryWindowRemaining > 0f)
+        {
+            damage = 0f;
+            return DefenseOutcome.Parried;
+        }
+
+        damage *= MathF.Max(defense.BlockedDamageMultiplier, 0f);
+        return DefenseOutcome.Blocked;
+    }
+
+    private static bool IsFrontal(Vector2 defenderFacing, Vector2 hitDirection)
+    {
+        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) > DefenseSystem.FrontalBlockDotThreshold;
     }
 
     private bool IsDead(int entity)
@@ -291,7 +353,7 @@ public sealed class MeleeCombatSystem : ISystem
 
     private readonly struct PendingHit
     {
-        public PendingHit(int sourceId, int targetId, float amount, bool isCrit, Vector2 hitDirection, bool died)
+        public PendingHit(int sourceId, int targetId, float amount, bool isCrit, Vector2 hitDirection, bool died, DefenseOutcome outcome)
         {
             SourceId = sourceId;
             TargetId = targetId;
@@ -299,6 +361,7 @@ public sealed class MeleeCombatSystem : ISystem
             IsCrit = isCrit;
             HitDirection = hitDirection;
             Died = died;
+            Outcome = outcome;
         }
 
         public int SourceId { get; }
@@ -312,5 +375,7 @@ public sealed class MeleeCombatSystem : ISystem
         public Vector2 HitDirection { get; }
 
         public bool Died { get; }
+
+        public DefenseOutcome Outcome { get; }
     }
 }
