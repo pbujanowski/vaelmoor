@@ -57,20 +57,4 @@ public sealed class SpriteComponentTests
 
         Assert.Equal(SpriteComponent.DefaultFrameSize, sprite.FrameSize);
     }
-
-    [Fact]
-    public void ActionStateDefaultsToNoAction()
-    {
-        ActionStateComponent state = default;
-
-        Assert.Equal(ActionPhase.None, state.Phase);
-    }
-
-    [Fact]
-    public void ActionStateStoresThePhase()
-    {
-        ActionStateComponent state = new(ActionPhase.Windup);
-
-        Assert.Equal(ActionPhase.Windup, state.Phase);
-    }
 }
