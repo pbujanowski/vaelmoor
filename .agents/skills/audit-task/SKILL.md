@@ -10,6 +10,6 @@ description: Audits the current feature branch against AGENTS.md and the active 
    - **Architecture & Scope:** Verify components are pure data, systems follow deterministic order, cross-system effects use `EventBus`, and no out-of-scope features were added.
    - **Data & Localization:** Verify no hardcoded gameplay numbers or player-facing strings exist in C#.
    - **Task Completeness:** Check every bullet point in `docs/tasks/T#.#.md` and confirm `TASKS.md` marks the task `[x]`.
-4. Fix any violations or missing edge-case unit tests in `tests/Vaelmoor.Core.Tests`.
+4. Fix any violations or missing edge-case unit tests in `tests/Vaelmoor.Tests`.
 5. Run `dotnet build Vaelmoor.sln --configuration Release` and `dotnet test Vaelmoor.sln --configuration Release` to mirror CI checks.
 6. Output a concise pass/fail audit report and a final Conventional Commit message if any audit fixes were applied.
