@@ -1,0 +1,51 @@
+{
+  "classes": [
+    {
+      "id": "Vanguard",
+      "defensiveStyle": "ParryBlock",
+      "weaponAffinities": [
+        "Sword",
+        "Shield"
+      ],
+      "strength": 16,
+      "dexterity": 8,
+      "vitality": 16,
+      "endurance": 12,
+      "maxHealth": 160,
+      "maxStamina": 110,
+      "staminaRegenRate": 16,
+      "nextLevelXP": 100
+    },
+    {
+      "id": "Stalker",
+      "defensiveStyle": "Shadowstep",
+      "weaponAffinities": [
+        "Dagger"
+      ],
+      "strength": 9,
+      "dexterity": 17,
+      "vitality": 10,
+      "endurance": 14,
+      "maxHealth": 110,
+      "maxStamina": 130,
+      "staminaRegenRate": 24,
+      "nextLevelXP": 100
+    },
+    {
+      "id": "WitchHunter",
+      "defensiveStyle": "SnapShotDodge",
+      "weaponAffinities": [
+        "Bow",
+        "Crossbow"
+      ],
+      "strength": 12,
+      "dexterity": 13,
+      "vitality": 12,
+      "endurance": 13,
+      "maxHealth": 130,
+      "maxStamina": 120,
+      "staminaRegenRate": 19,
+      "nextLevelXP": 100
+    }
+  ]
+}
