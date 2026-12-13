@@ -257,7 +257,7 @@ public sealed class RenderSystem : IDisposable
             int entity = sorted[i].EntityId;
             ref readonly SpriteComponent sprite = ref _sprites.Get(entity);
             TransformComponent transform = _transforms.Get(entity);
-            bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.Phase == ActionPhase.Windup;
+            bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.CurrentPhase == ActionPhase.Windup;
             Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
             Rectangle destination = GetDestinationRectangle(transform.Position, sprite.FrameSize);
             Texture2D? texture = ResolveTexture(sprite.TextureKey);
