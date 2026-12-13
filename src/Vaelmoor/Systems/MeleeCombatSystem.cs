@@ -1,0 +1,316 @@
+using Microsoft.Xna.Framework;
+using Vaelmoor;
+using Vaelmoor.Components;
+
+namespace Vaelmoor.Systems;
+
+/// <summary>
+/// Directional melee combat. Every entity that reaches <see cref="ActionPhase.Active"/> while in
+/// <see cref="ActionState.Attacking"/> sweeps its frontal cone once per swing
+/// (<see cref="ActionStateComponent.HasHitThisSwing"/>) and damages hostile factions inside
+/// <see cref="WeaponRange"/>. Damage scales with Strength and Dexterity, a backstab multiplies it by
+/// <see cref="BackstabMultiplier"/>, and the hit applies a knockback impulse to the target's velocity.
+/// Player hits also start a short hitstop and a camera micro-shake.
+/// Damage and death are announced through <see cref="DamageDealtEvent"/> and <see cref="EntityDiedEvent"/>;
+/// the system never calls another system or shows feedback itself (AGENTS.md event-driven rule).
+/// Runs after Collision and before Defense/Projectiles in the deterministic system order.
+/// The target scan, hit buffer and event payloads allocate nothing per frame.
+/// </summary>
+public sealed class MeleeCombatSystem : ISystem
+{
+    /// <summary>Frontal cone rule from AGENTS.md: a target is inside the cone when the dot product is at least this value.</summary>
+    public const float ConeDotThreshold = 0.5f;
+
+    /// <summary>Targets facing the same way as the attacker have at least this dot product: the attacker is behind them.</summary>
+    public const float BackstabFacingDotThreshold = 0.7f;
+
+    /// <summary>Damage multiplier applied when the target is unaware or attacked from behind.</summary>
+    public const float BackstabMultiplier = 1.5f;
+
+    /// <summary>Placeholder melee reach in pixels until equipment supplies real weapon ranges (T4.1).</summary>
+    public const float DefaultWeaponRange = 56f;
+
+    /// <summary>Placeholder knockback impulse in pixels per second until equipment supplies real values (T4.1).</summary>
+    public const float DefaultKnockbackForce = 220f;
+
+    /// <summary>Placeholder base damage until equipment supplies real weapon damage (T4.1).</summary>
+    public const float DefaultBaseDamage = 10f;
+
+    /// <summary>Damage added per point of Strength until weapon scaling is data-driven (T4.1).</summary>
+    public const float DefaultStrengthDamageScale = 0.5f;
+
+    /// <summary>Damage added per point of Dexterity until weapon scaling is data-driven (T4.1).</summary>
+    public const float DefaultDexterityDamageScale = 0.25f;
+
+    /// <summary>Length of the hitstop that a player hit triggers, in seconds.</summary>
+    public const float HitstopDuration = 0.04f;
+
+    /// <summary>Camera micro-shake intensity used on player hits.</summary>
+    public const float CameraShakeIntensity = 2f;
+
+    /// <summary>Camera micro-shake duration used on player hits, in seconds.</summary>
+    public const float CameraShakeDuration = 0.08f;
+
+    private const int InitialHitCapacity = 8;
+
+    private readonly ComponentPool<ActionStateComponent> _actions;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<FactionComponent> _factions;
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly EventBus _events;
+    private readonly Camera2D? _camera;
+
+    // Reused every swing; the list never reallocates once it has grown to the largest multi-hit swing.
+    private readonly List<PendingHit> _pendingHits = new(InitialHitCapacity);
+
+    public MeleeCombatSystem(EntityManager entities, EventBus events, Camera2D? camera = null)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(events);
+
+        _actions = entities.GetPool<ActionStateComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _velocities = entities.GetPool<VelocityComponent>();
+        _stats = entities.GetPool<StatsComponent>();
+        _factions = entities.GetPool<FactionComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
+        _events = events;
+        _camera = camera;
+    }
+
+    /// <summary>Melee reach in pixels. Defaults to <see cref="DefaultWeaponRange"/>.</summary>
+    public float WeaponRange { get; set; } = DefaultWeaponRange;
+
+    /// <summary>Knockback impulse in pixels per second. Defaults to <see cref="DefaultKnockbackForce"/>.</summary>
+    public float KnockbackForce { get; set; } = DefaultKnockbackForce;
+
+    /// <summary>Damage before attribute scaling. Defaults to <see cref="DefaultBaseDamage"/>.</summary>
+    public float BaseDamage { get; set; } = DefaultBaseDamage;
+
+    /// <summary>Damage per point of Strength. Defaults to <see cref="DefaultStrengthDamageScale"/>.</summary>
+    public float StrengthDamageScale { get; set; } = DefaultStrengthDamageScale;
+
+    /// <summary>Damage per point of Dexterity. Defaults to <see cref="DefaultDexterityDamageScale"/>.</summary>
+    public float DexterityDamageScale { get; set; } = DefaultDexterityDamageScale;
+
+    /// <summary>Seconds left of the hitstop started by the last player hit. The game loop may freeze time while it is positive.</summary>
+    public float HitstopRemaining { get; private set; }
+
+    /// <summary>True while a player hit is still freezing the action.</summary>
+    public bool IsHitstopActive => HitstopRemaining > 0f;
+
+    public void Update(float dt)
+    {
+        AdvanceHitstop(dt);
+
+        ReadOnlySpan<int> attackers = _actions.Entities;
+
+        for (int i = 0; i < attackers.Length; i++)
+        {
+            int attacker = attackers[i];
+            ActionStateComponent state = _actions.Get(attacker);
+
+            if (state.CurrentState != ActionState.Attacking
+                || state.CurrentPhase != ActionPhase.Active
+                || state.HasHitThisSwing)
+            {
+                continue;
+            }
+
+            if (!_transforms.Contains(attacker) || !_factions.Contains(attacker) || IsDead(attacker))
+            {
+                continue;
+            }
+
+            ResolveSwing(attacker);
+        }
+    }
+
+    /// <summary>
+    /// Evaluates one swing against every hostile entity, applies damage and knockback, then publishes the
+    /// batched damage/death events. Returns <see langword="false"/> when the cone found no target, so the
+    /// still-active swing can hit a target that walks in on a later frame. The swing is flagged as spent
+    /// before any event handler runs, so a listener cannot make the same swing hit twice.
+    /// </summary>
+    private bool ResolveSwing(int attacker)
+    {
+        _pendingHits.Clear();
+
+        TransformComponent attackerTransform = _transforms.Get(attacker);
+        FactionComponent attackerFaction = _factions.Get(attacker);
+        Vector2 facing = NormalizeOrDown(attackerTransform.FacingDirection);
+        float reach = MathF.Max(WeaponRange, 0f);
+        float reachSquared = reach * reach;
+
+        ReadOnlySpan<int> candidates = _factions.Entities;
+        ReadOnlySpan<FactionComponent> factions = _factions.Components;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            int target = candidates[i];
+
+            if (target == attacker || !_transforms.Contains(target) || !_stats.Contains(target))
+            {
+                continue;
+            }
+
+            if (!attackerFaction.IsHostileTo(factions[i].Faction))
+            {
+                continue;
+            }
+
+            ref StatsComponent targetStats = ref _stats.Get(target);
+
+            if (targetStats.CurrentHealth <= 0f)
+            {
+                continue;
+            }
+
+            TransformComponent targetTransform = _transforms.Get(target);
+            Vector2 toTarget = targetTransform.Position - attackerTransform.Position;
+            float distanceSquared = toTarget.LengthSquared();
+
+            if (distanceSquared > reachSquared)
+            {
+                continue;
+            }
+
+            Vector2 hitDirection = distanceSquared > 0f
+                ? Vector2.Normalize(toTarget)
+                : facing;
+
+            if (Vector2.Dot(facing, hitDirection) < ConeDotThreshold)
+            {
+                continue;
+            }
+
+            bool isBackstab = factions[i].IsUnaware
+                || Vector2.Dot(facing, NormalizeOrDown(targetTransform.FacingDirection)) > BackstabFacingDotThreshold;
+
+            float damage = CalculateDamage(attacker);
+
+            if (isBackstab)
+            {
+                damage *= BackstabMultiplier;
+            }
+
+            damage = MathF.Max(damage, 0f);
+            targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
+
+            if (_velocities.Contains(target))
+            {
+                ref VelocityComponent targetVelocity = ref _velocities.Get(target);
+                targetVelocity.Velocity += hitDirection * KnockbackForce;
+            }
+
+            _pendingHits.Add(new PendingHit(
+                attacker,
+                target,
+                damage,
+                isBackstab,
+                hitDirection,
+                targetStats.CurrentHealth <= 0f));
+        }
+
+        if (_pendingHits.Count == 0)
+        {
+            return false;
+        }
+
+        _actions.Get(attacker).HasHitThisSwing = true;
+
+        if (_players.Contains(attacker))
+        {
+            TriggerPlayerHitFeedback();
+        }
+
+        PublishPendingHits();
+        return true;
+    }
+
+    private void PublishPendingHits()
+    {
+        for (int i = 0; i < _pendingHits.Count; i++)
+        {
+            PendingHit hit = _pendingHits[i];
+
+            _events.Publish(new DamageDealtEvent(hit.SourceId, hit.TargetId, hit.Amount, hit.IsCrit, hit.HitDirection));
+
+            if (hit.Died)
+            {
+                _events.Publish(new EntityDiedEvent(hit.TargetId, hit.SourceId));
+            }
+        }
+
+        _pendingHits.Clear();
+    }
+
+    private float CalculateDamage(int attacker)
+    {
+        float damage = MathF.Max(BaseDamage, 0f);
+
+        if (!_stats.Contains(attacker))
+        {
+            return damage;
+        }
+
+        ref readonly StatsComponent stats = ref _stats.Get(attacker);
+        damage += MathF.Max(stats.Strength, 0) * StrengthDamageScale;
+        damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
+        return MathF.Max(damage, 0f);
+    }
+
+    private bool IsDead(int entity)
+    {
+        return _stats.Contains(entity) && _stats.Get(entity).CurrentHealth <= 0f;
+    }
+
+    private void AdvanceHitstop(float dt)
+    {
+        if (HitstopRemaining <= 0f)
+        {
+            HitstopRemaining = 0f;
+            return;
+        }
+
+        HitstopRemaining = MathF.Max(HitstopRemaining - MathF.Max(dt, 0f), 0f);
+    }
+
+    private void TriggerPlayerHitFeedback()
+    {
+        HitstopRemaining = HitstopDuration;
+        _camera?.Shake(CameraShakeIntensity, CameraShakeDuration);
+    }
+
+    private static Vector2 NormalizeOrDown(Vector2 facing)
+    {
+        return facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
+    }
+
+    private readonly struct PendingHit
+    {
+        public PendingHit(int sourceId, int targetId, float amount, bool isCrit, Vector2 hitDirection, bool died)
+        {
+            SourceId = sourceId;
+            TargetId = targetId;
+            Amount = amount;
+            IsCrit = isCrit;
+            HitDirection = hitDirection;
+            Died = died;
+        }
+
+        public int SourceId { get; }
+
+        public int TargetId { get; }
+
+        public float Amount { get; }
+
+        public bool IsCrit { get; }
+
+        public Vector2 HitDirection { get; }
+
+        public bool Died { get; }
+    }
+}
