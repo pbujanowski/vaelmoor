@@ -68,11 +68,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
 
-        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision -> Combat.
+        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision -> Combat -> Defense.
         _world.AddSystem(new ActionStateSystem(_world.Entities, _input));
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
+        _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
 
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
@@ -208,6 +209,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             isSolid: false));
         entities.AddComponent(player, new SpriteComponent(PlayerTextureKey, SpriteComponent.DefaultFrameSize, Color.White));
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(player, new DefenseComponent(DefensiveStyle.ParryBlock));
 
         return player;
     }
