@@ -9,7 +9,7 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> ActionState -> Movement -> Collision), spawns the test arena and routes update and draw through
+/// (Input -> ActionState -> Movement -> Collision -> Combat), spawns the test arena and routes update and draw through
 /// <see cref="GameStateManager"/>: class picker, gameplay, pause, plus the F1 debug overlay.
 /// </summary>
 public sealed class VaelmoorGame : Game, IGameStateRouter
@@ -68,10 +68,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
 
-        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision.
+        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision -> Combat.
         _world.AddSystem(new ActionStateSystem(_world.Entities, _input));
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
+        _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
 
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
@@ -200,6 +201,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new TransformComponent(position));
         entities.AddComponent(player, new VelocityComponent(PlayerSpeed));
         entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
         entities.AddComponent(player, new ColliderComponent(
             new Rectangle(0, 0, PlayerColliderWidth, PlayerColliderHeight),
             Vector2.Zero,
