@@ -23,7 +23,7 @@
 
 ## Phase 3: Enemies, AI, Stealth, Ecology & Loot
 - [x] **T3.1:** Enemy Data Schema (JSON: Beasts, Humans, Monsters) & `AIComponent` with Telegraphed Attacks
-- [ ] **T3.2:** Enemy AI State Machine & Inter-Faction Warfare (`Beasts` vs `Bandits` vs `Monsters`)
+- [x] **T3.2:** Enemy AI State Machine & Inter-Faction Warfare (`Beasts` vs `Bandits` vs `Monsters`)
 - [ ] **T3.3:** Image-Based Zone Map Loader (Color-Coded PNG -> Tilemap & Spawns) & Biome Manager
 - [ ] **T3.4:** Stealth, Awareness & Lantern Darkness System (Vision Cone + Noise + Light/Dread Trade-off)
 - [ ] **T3.5:** World Loot & Pickup System (`WorldDropComponent`, Drop Tables & `ItemCollectedEvent`)
