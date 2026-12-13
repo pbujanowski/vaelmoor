@@ -12,7 +12,7 @@
 - [x] **T1.5:** Smooth 2D Camera, AABB Wall Collisions & Sprite/Greybox Hybrid Renderer
 - [x] **T1.6:** Game State Manager (`ClassSelect`, `Playing`, `Paused`) & Debug Overlay (`F1`)
 - [x] **T1.7:** Unify Center-Origin Coordinate Convention & Fix AABB Collision Offset
-- [ ] **T1.8:** Zero-Allocation Y-Sorting in `RenderSystem`
+- [x] **T1.8:** Zero-Allocation Y-Sorting in `RenderSystem`
 
 ## Phase 2: Classes, Attributes & Combat Core
 - [ ] **T2.1:** Rigid Character Classes (JSON) & `StatsComponent` (Attributes, Stamina & Dread/Lantern)
