@@ -171,9 +171,7 @@ public sealed class ActionStateSystem : ISystem
 
         if (action == ActionState.Attacking)
         {
-            state.WindupDuration = AttackWindupDuration;
-            state.ActiveDuration = AttackActiveDuration;
-            state.RecoveryDuration = AttackRecoveryDuration;
+            ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, AttackRecoveryDuration);
         }
         else
         {
@@ -189,6 +187,28 @@ public sealed class ActionStateSystem : ISystem
         state.BufferedAction = null;
         state.BufferTimer = 0f;
         return true;
+    }
+
+    /// <summary>
+    /// Keeps per-entity attack timings that were configured on the component (for example from
+    /// <c>enemies.json</c>) and only fills the fields that are still zero with the player defaults.
+    /// </summary>
+    private static void ApplyFallbackTimings(ref ActionStateComponent state, float windup, float active, float recovery)
+    {
+        if (state.WindupDuration <= 0f)
+        {
+            state.WindupDuration = windup;
+        }
+
+        if (state.ActiveDuration <= 0f)
+        {
+            state.ActiveDuration = active;
+        }
+
+        if (state.RecoveryDuration <= 0f)
+        {
+            state.RecoveryDuration = recovery;
+        }
     }
 
     private bool TrySpendStamina(int entity, float cost)

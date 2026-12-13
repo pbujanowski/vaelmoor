@@ -377,6 +377,64 @@ public sealed class EnemyDataLoaderTests : IDisposable
         Assert.Empty(wolf.BiomeTags);
     }
 
+    [Fact]
+    public void SpawnEnemyAttachesEveryRuntimeComponent()
+    {
+        EnemyDefinition wolf = DataLoader.LoadEnemies()["DireWolf"];
+        EntityManager entities = new();
+        Vector2 position = new(300f, 260f);
+
+        int enemy = DataLoader.SpawnEnemy(entities, wolf, position);
+
+        Assert.True(entities.IsAlive(enemy));
+        Assert.Equal(position, entities.GetPool<TransformComponent>().Get(enemy).Position);
+        Assert.Equal(wolf.MoveSpeed, entities.GetPool<VelocityComponent>().Get(enemy).BaseSpeed);
+        Assert.Equal(Faction.HostileBeast, entities.GetPool<FactionComponent>().Get(enemy).Faction);
+        Assert.Equal(AIState.Patrol, entities.GetPool<AIComponent>().Get(enemy).State);
+        Assert.Equal(wolf.MaxHealth, entities.GetPool<StatsComponent>().Get(enemy).MaxHealth);
+        Assert.True(entities.HasComponent<ColliderComponent>(enemy));
+        Assert.True(entities.HasComponent<SpriteComponent>(enemy));
+        Assert.Equal(DataLoader.GetEnemyTextureKey("DireWolf"), entities.GetPool<SpriteComponent>().Get(enemy).TextureKey);
+    }
+
+    [Fact]
+    public void SpawnEnemyCopiesTheSwingTimings()
+    {
+        EnemyDefinition ghoul = DataLoader.LoadEnemies()["MireGhoul"];
+        EntityManager entities = new();
+
+        int enemy = DataLoader.SpawnEnemy(entities, ghoul, Vector2.Zero);
+        ActionStateComponent state = entities.GetPool<ActionStateComponent>().Get(enemy);
+
+        Assert.Equal(ActionPhase.None, state.CurrentPhase);
+        Assert.Equal(ghoul.WindupDuration, state.WindupDuration);
+        Assert.Equal(ghoul.ActiveDuration, state.ActiveDuration);
+        Assert.Equal(ghoul.RecoveryDuration, state.RecoveryDuration);
+    }
+
+    [Fact]
+    public void SpawnEnemyGivesOnlyRangedEnemiesAWeapon()
+    {
+        IReadOnlyDictionary<string, EnemyDefinition> definitions = DataLoader.LoadEnemies();
+        EntityManager entities = new();
+
+        int archer = DataLoader.SpawnEnemy(entities, definitions["BanditArcher"], Vector2.Zero);
+        int wolf = DataLoader.SpawnEnemy(entities, definitions["DireWolf"], Vector2.Zero);
+
+        Assert.True(entities.HasComponent<RangedWeaponComponent>(archer));
+        Assert.False(entities.HasComponent<RangedWeaponComponent>(wolf));
+        Assert.Equal(definitions["BanditArcher"].AttackRange, entities.GetPool<RangedWeaponComponent>().Get(archer).MaxRange);
+    }
+
+    [Fact]
+    public void SpawnEnemyRejectsNullArguments()
+    {
+        EnemyDefinition wolf = DataLoader.LoadEnemies()["DireWolf"];
+
+        Assert.Throws<ArgumentNullException>(() => DataLoader.SpawnEnemy(null!, wolf, Vector2.Zero));
+        Assert.Throws<ArgumentNullException>(() => DataLoader.SpawnEnemy(new EntityManager(), null!, Vector2.Zero));
+    }
+
     private static string Invariant(float value)
     {
         return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
