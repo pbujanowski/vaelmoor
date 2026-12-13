@@ -1,0 +1,91 @@
+{
+  "enemies": [
+    {
+      "id": "DireWolf",
+      "archetype": "Beast",
+      "level": 2,
+      "maxHealth": 60,
+      "strength": 8,
+      "dexterity": 12,
+      "vitality": 6,
+      "endurance": 8,
+      "moveSpeed": 110,
+      "aggroRange": 220,
+      "attackRange": 42,
+      "windupDuration": 0.45,
+      "activeDuration": 0.15,
+      "recoveryDuration": 0.55,
+      "xpReward": 25,
+      "dropTableId": "DireWolfDrops",
+      "biomeTags": [
+        "Forest",
+        "Mire"
+      ]
+    },
+    {
+      "id": "DeserterBandit",
+      "archetype": "Human",
+      "level": 3,
+      "maxHealth": 85,
+      "strength": 11,
+      "dexterity": 9,
+      "vitality": 10,
+      "endurance": 10,
+      "moveSpeed": 85,
+      "aggroRange": 260,
+      "attackRange": 48,
+      "windupDuration": 0.6,
+      "activeDuration": 0.15,
+      "recoveryDuration": 0.7,
+      "xpReward": 35,
+      "dropTableId": "BanditDrops",
+      "biomeTags": [
+        "Ruins",
+        "Forest"
+      ]
+    },
+    {
+      "id": "BanditArcher",
+      "archetype": "Human",
+      "level": 3,
+      "maxHealth": 70,
+      "strength": 8,
+      "dexterity": 13,
+      "vitality": 8,
+      "endurance": 9,
+      "moveSpeed": 80,
+      "aggroRange": 320,
+      "attackRange": 240,
+      "windupDuration": 0.75,
+      "activeDuration": 0.1,
+      "recoveryDuration": 0.9,
+      "xpReward": 40,
+      "dropTableId": "BanditDrops",
+      "biomeTags": [
+        "Ruins",
+        "Forest"
+      ]
+    },
+    {
+      "id": "MireGhoul",
+      "archetype": "Monster",
+      "level": 4,
+      "maxHealth": 120,
+      "strength": 14,
+      "dexterity": 7,
+      "vitality": 14,
+      "endurance": 10,
+      "moveSpeed": 65,
+      "aggroRange": 180,
+      "attackRange": 46,
+      "windupDuration": 0.8,
+      "activeDuration": 0.2,
+      "recoveryDuration": 0.85,
+      "xpReward": 55,
+      "dropTableId": "MireGhoulDrops",
+      "biomeTags": [
+        "Mire"
+      ]
+    }
+  ]
+}

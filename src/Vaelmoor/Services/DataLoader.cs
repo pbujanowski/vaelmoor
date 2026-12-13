@@ -36,6 +36,74 @@ public sealed class ClassDefinition
 }
 
 /// <summary>
+/// Species family of an enemy. It decides the combat faction and therefore who fights whom.
+/// </summary>
+public enum EnemyArchetype
+{
+    /// <summary>Wildlife such as dire wolves.</summary>
+    Beast,
+
+    /// <summary>Humanoid raiders such as bandits.</summary>
+    Human,
+
+    /// <summary>Unnatural creatures such as mire ghouls.</summary>
+    Monster,
+}
+
+/// <summary>
+/// Immutable definition of one enemy archetype, loaded from <c>Data/Enemies/enemies.json</c>.
+/// Values are pure data; the AI and combat systems decide how to use them.
+/// </summary>
+public sealed class EnemyDefinition
+{
+    public string Id { get; init; } = string.Empty;
+
+    public EnemyArchetype Archetype { get; init; }
+
+    /// <summary>Combat faction derived from <see cref="Archetype"/> by the loader.</summary>
+    public Faction Faction { get; init; }
+
+    public int Level { get; init; }
+
+    public float MaxHealth { get; init; }
+
+    public int Strength { get; init; }
+
+    public int Dexterity { get; init; }
+
+    public int Vitality { get; init; }
+
+    public int Endurance { get; init; }
+
+    /// <summary>Chase speed in pixels per second.</summary>
+    public float MoveSpeed { get; init; }
+
+    /// <summary>Distance in pixels at which the enemy notices a hostile target.</summary>
+    public float AggroRange { get; init; }
+
+    /// <summary>Distance in pixels at which the enemy may start an attack.</summary>
+    public float AttackRange { get; init; }
+
+    /// <summary>Telegraph length of every attack, in seconds.</summary>
+    public float WindupDuration { get; init; }
+
+    /// <summary>Damage window of every attack, in seconds.</summary>
+    public float ActiveDuration { get; init; }
+
+    /// <summary>Cooldown after every attack, in seconds.</summary>
+    public float RecoveryDuration { get; init; }
+
+    /// <summary>Experience awarded when the player kills this enemy.</summary>
+    public int XPReward { get; init; }
+
+    /// <summary>Identifier of the drop table rolled on death (T3.5).</summary>
+    public string DropTableId { get; init; } = string.Empty;
+
+    /// <summary>Biomes this enemy can spawn in.</summary>
+    public IReadOnlyList<string> BiomeTags { get; init; } = Array.Empty<string>();
+}
+
+/// <summary>
 /// Loads data-driven game definitions. A missing file, invalid JSON or malformed entry is reported through
 /// the warning sink and skipped; loading never throws because of user data (AGENTS.md fallback rule).
 /// </summary>
@@ -45,7 +113,11 @@ public static class DataLoader
 
     public const string ClassesFileName = "classes.json";
 
+    public const string EnemiesFileName = "enemies.json";
+
     private const string ClassesFolderName = "Classes";
+
+    private const string EnemiesFolderName = "Enemies";
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -143,6 +215,90 @@ public static class DataLoader
         };
     }
 
+    /// <summary>Loads the shipped enemies from <c>{AppContext.BaseDirectory}/Data/Enemies/enemies.json</c>.</summary>
+    public static IReadOnlyDictionary<string, EnemyDefinition> LoadEnemies(Action<string>? warningSink = null)
+    {
+        return LoadEnemies(Path.Combine(AppContext.BaseDirectory, DataDirectoryName, EnemiesFolderName), warningSink);
+    }
+
+    /// <summary>
+    /// Loads all valid enemies from <c>{enemiesDirectory}/enemies.json</c>, keyed by <see cref="EnemyDefinition.Id"/>
+    /// using a case-insensitive comparer. Invalid entries are skipped with a warning.
+    /// </summary>
+    public static IReadOnlyDictionary<string, EnemyDefinition> LoadEnemies(string enemiesDirectory, Action<string>? warningSink = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(enemiesDirectory);
+
+        Action<string> warn = warningSink ?? DefaultWarningSink;
+        Dictionary<string, EnemyDefinition> enemies = new(StringComparer.OrdinalIgnoreCase);
+        string path = Path.Combine(enemiesDirectory, EnemiesFileName);
+
+        if (!File.Exists(path))
+        {
+            warn($"Enemy data file not found: {path}");
+            return enemies;
+        }
+
+        EnemyFileDto? file = ReadEnemyFile(path, warn, out bool readFailed);
+
+        if (readFailed)
+        {
+            return enemies;
+        }
+
+        if (file?.Enemies is null)
+        {
+            warn(file is null
+                ? $"Enemy data file is empty or null: {path}"
+                : $"Enemy data file has no 'enemies' array: {path}");
+
+            return enemies;
+        }
+
+        for (int i = 0; i < file.Enemies.Length; i++)
+        {
+            EnemyDefinitionDto? dto = file.Enemies[i];
+
+            if (dto is null)
+            {
+                warn($"Skipping null enemy entry at index {i} in {path}.");
+                continue;
+            }
+
+            if (!TryCreateEnemyDefinition(dto, i, path, warn, out EnemyDefinition definition))
+            {
+                continue;
+            }
+
+            if (!enemies.TryAdd(definition.Id, definition))
+            {
+                warn($"Skipping duplicate enemy '{definition.Id}' in {path}; the first definition wins.");
+            }
+        }
+
+        return enemies;
+    }
+
+    /// <summary>Builds a patrolling <see cref="AIComponent"/> from an enemy definition at its spawn point.</summary>
+    public static AIComponent CreateAIComponent(EnemyDefinition definition, Microsoft.Xna.Framework.Vector2 spawnOrigin)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        return new AIComponent(definition.Archetype.ToString(), spawnOrigin, definition.AggroRange, definition.AttackRange);
+    }
+
+    /// <summary>Maps an enemy archetype to its combat faction.</summary>
+    public static Faction GetFaction(EnemyArchetype archetype)
+    {
+        return archetype switch
+        {
+            EnemyArchetype.Beast => Faction.HostileBeast,
+            EnemyArchetype.Human => Faction.HostileBandit,
+            EnemyArchetype.Monster => Faction.HostileMonster,
+            _ => Faction.NeutralNPC,
+        };
+    }
+
     private static ClassFileDto? ReadClassFile(string path, Action<string> warn, out bool readFailed)
     {
         readFailed = false;
@@ -226,6 +382,131 @@ public static class DataLoader
         return true;
     }
 
+    private static EnemyFileDto? ReadEnemyFile(string path, Action<string> warn, out bool readFailed)
+    {
+        readFailed = false;
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<EnemyFileDto>(json, _jsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            warn($"Enemy data file has invalid JSON ({path}): {exception.Message}");
+            readFailed = true;
+            return null;
+        }
+        catch (IOException exception)
+        {
+            warn($"Enemy data file could not be read ({path}): {exception.Message}");
+            readFailed = true;
+            return null;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            warn($"Enemy data file could not be read ({path}): {exception.Message}");
+            readFailed = true;
+            return null;
+        }
+    }
+
+    private static bool TryCreateEnemyDefinition(
+        EnemyDefinitionDto dto,
+        int index,
+        string path,
+        Action<string> warn,
+        out EnemyDefinition definition)
+    {
+        definition = null!;
+
+        if (string.IsNullOrWhiteSpace(dto.Id))
+        {
+            warn($"Skipping enemy entry at index {index} in {path}: missing 'id'.");
+            return false;
+        }
+
+        string id = dto.Id.Trim();
+
+        if (!Enum.TryParse(dto.Archetype, ignoreCase: true, out EnemyArchetype archetype)
+            || !Enum.IsDefined(archetype))
+        {
+            warn($"Skipping enemy '{id}' in {path}: unknown archetype '{dto.Archetype}'.");
+            return false;
+        }
+
+        if (dto.MaxHealth <= 0f || dto.MoveSpeed <= 0f)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'maxHealth' and 'moveSpeed' must be positive.");
+            return false;
+        }
+
+        if (dto.AggroRange <= 0f || dto.AttackRange <= 0f || dto.AttackRange > dto.AggroRange)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'attackRange' must be positive and not larger than 'aggroRange'.");
+            return false;
+        }
+
+        if (dto.WindupDuration <= 0f || dto.ActiveDuration <= 0f || dto.RecoveryDuration <= 0f)
+        {
+            warn($"Skipping enemy '{id}' in {path}: attack phase durations must be positive.");
+            return false;
+        }
+
+        if (dto.XPReward < 0)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'xpReward' cannot be negative.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.DropTableId))
+        {
+            warn($"Skipping enemy '{id}' in {path}: missing 'dropTableId'.");
+            return false;
+        }
+
+        definition = new EnemyDefinition
+        {
+            Id = id,
+            Archetype = archetype,
+            Faction = GetFaction(archetype),
+            Level = dto.Level,
+            MaxHealth = dto.MaxHealth,
+            Strength = dto.Strength,
+            Dexterity = dto.Dexterity,
+            Vitality = dto.Vitality,
+            Endurance = dto.Endurance,
+            MoveSpeed = dto.MoveSpeed,
+            AggroRange = dto.AggroRange,
+            AttackRange = dto.AttackRange,
+            WindupDuration = dto.WindupDuration,
+            ActiveDuration = dto.ActiveDuration,
+            RecoveryDuration = dto.RecoveryDuration,
+            XPReward = dto.XPReward,
+            DropTableId = dto.DropTableId.Trim(),
+            BiomeTags = CopyBiomeTags(dto.BiomeTags),
+        };
+
+        return true;
+    }
+
+    private static string[] CopyBiomeTags(string[]? source)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        string[] copy = new string[source.Length];
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            copy[i] = source[i] ?? string.Empty;
+        }
+
+        return copy;
+    }
+
     private static string[] CopyWeaponAffinities(string[]? source)
     {
         if (source is null || source.Length == 0)
@@ -251,6 +532,48 @@ public static class DataLoader
     private sealed class ClassFileDto
     {
         public ClassDefinitionDto?[]? Classes { get; set; }
+    }
+
+    private sealed class EnemyFileDto
+    {
+        public EnemyDefinitionDto?[]? Enemies { get; set; }
+    }
+
+    private sealed class EnemyDefinitionDto
+    {
+        public string? Id { get; set; }
+
+        public string? Archetype { get; set; }
+
+        public int Level { get; set; }
+
+        public float MaxHealth { get; set; }
+
+        public int Strength { get; set; }
+
+        public int Dexterity { get; set; }
+
+        public int Vitality { get; set; }
+
+        public int Endurance { get; set; }
+
+        public float MoveSpeed { get; set; }
+
+        public float AggroRange { get; set; }
+
+        public float AttackRange { get; set; }
+
+        public float WindupDuration { get; set; }
+
+        public float ActiveDuration { get; set; }
+
+        public float RecoveryDuration { get; set; }
+
+        public int XPReward { get; set; }
+
+        public string? DropTableId { get; set; }
+
+        public string[]? BiomeTags { get; set; }
     }
 
     private sealed class ClassDefinitionDto
