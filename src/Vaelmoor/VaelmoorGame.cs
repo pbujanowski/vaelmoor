@@ -68,12 +68,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
 
-        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision -> Combat -> Defense.
+        // Deterministic order: Input (polled in Update) -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles.
         _world.AddSystem(new ActionStateSystem(_world.Entities, _input));
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
+        _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
 
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
