@@ -15,7 +15,7 @@
 - [x] **T1.8:** Zero-Allocation Y-Sorting in `RenderSystem`
 
 ## Phase 2: Classes, Attributes & Combat Core
-- [ ] **T2.1:** Rigid Character Classes (JSON) & `StatsComponent` (Attributes, Stamina & Dread/Lantern)
+- [x] **T2.1:** Rigid Character Classes (JSON) & `StatsComponent` (Attributes, Stamina & Dread/Lantern)
 - [ ] **T2.2:** Combat Action State Machine (`Windup`, `Active`, `Recovery`) & Input Buffer
 - [ ] **T2.3:** Directional Melee Combat System (Cone Hitbox, Backstab, Hitstop & Knockback)
 - [ ] **T2.4:** Class-Specific Defensive Mechanics (Vanguard Parry/Block, Stalker Shadowstep, WitchHunter Snap-Shot Dodge)
