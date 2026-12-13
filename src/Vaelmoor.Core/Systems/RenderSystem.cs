@@ -19,12 +19,19 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Windup flash toggles per second.</summary>
     public const float WindupFlashRate = 8f;
 
+    /// <summary>Initial size of the reusable Y-sort buffer; it only grows when the sprite count exceeds it.</summary>
+    public const int InitialSortCapacity = 64;
+
     private static readonly Color _flashColor = new(228, 44, 44);
     private static readonly Color _facingPointerColor = new(250, 238, 200);
     private static readonly Color _neutralGrey = new(140, 138, 148);
 
+    // Cached once so Span.Sort never has to box a struct comparer or allocate a delegate per frame.
+    private static readonly Comparison<RenderEntry> _sortComparison = CompareEntries;
+
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<SpriteComponent> _sprites;
+    private readonly ComponentPool<ColliderComponent> _colliders;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ActionStateComponent> _actions;
@@ -33,6 +40,9 @@ public sealed class RenderSystem : IDisposable
     private readonly Texture2D _pixel;
     private readonly Func<string, Texture2D?>? _textureLookup;
     private readonly Action<string> _warningSink;
+
+    // Pre-allocated, reused every frame so Draw() never allocates in steady state.
+    private RenderEntry[] _sortBuffer = new RenderEntry[InitialSortCapacity];
 
     private bool _missingTextureWarned;
     private float _flashTime;
@@ -45,6 +55,7 @@ public sealed class RenderSystem : IDisposable
 
         _transforms = entities.GetPool<TransformComponent>();
         _sprites = entities.GetPool<SpriteComponent>();
+        _colliders = entities.GetPool<ColliderComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
@@ -134,6 +145,86 @@ public sealed class RenderSystem : IDisposable
             (byte)((first.A * second.A) / 255));
     }
 
+    /// <summary>
+    /// Depth key for Y-sorting: the collider's bottom edge when the entity has a collider, otherwise the
+    /// entity center. Lower values are drawn first, so entities lower on screen overlap those above them.
+    /// </summary>
+    public static float GetSortY(Vector2 position, in ColliderComponent collider)
+    {
+        return position.Y + collider.Offset.Y + (collider.Bounds.Height * 0.5f);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="destination"/> with one entry per renderable sprite, in ECS order, without allocating.
+    /// Sprites without a transform are skipped because there is nothing to position them with. Returns the entry count.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="destination"/> cannot hold every entry.</exception>
+    public static int CollectRenderEntries(
+        ReadOnlySpan<int> spriteEntities,
+        ComponentPool<TransformComponent> transforms,
+        ComponentPool<ColliderComponent> colliders,
+        Span<RenderEntry> destination)
+    {
+        ArgumentNullException.ThrowIfNull(transforms);
+        ArgumentNullException.ThrowIfNull(colliders);
+
+        int count = 0;
+
+        for (int i = 0; i < spriteEntities.Length; i++)
+        {
+            int entity = spriteEntities[i];
+
+            if (!transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            if (count >= destination.Length)
+            {
+                throw new ArgumentException("The render entry buffer is too small for every sprite.", nameof(destination));
+            }
+
+            Vector2 position = transforms.Get(entity).Position;
+            float sortY = colliders.TryGet(entity, out ColliderComponent collider)
+                ? GetSortY(position, collider)
+                : position.Y;
+
+            destination[count++] = new RenderEntry(entity, sortY);
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Sorts entries in place by ascending depth, with the entity ID breaking ties so equal depths keep a
+    /// deterministic draw order. Uses a cached comparison delegate, so no LINQ and no per-frame allocation.
+    /// </summary>
+    public static void SortRenderEntries(Span<RenderEntry> entries)
+    {
+        entries.Sort(_sortComparison);
+    }
+
+    /// <summary>Orders render entries by depth, then by entity ID for determinism.</summary>
+    private static int CompareEntries(RenderEntry x, RenderEntry y)
+    {
+        int depth = x.SortY.CompareTo(y.SortY);
+        return depth != 0 ? depth : x.EntityId.CompareTo(y.EntityId);
+    }
+
+    /// <summary>One queued sprite: its entity ID and depth key.</summary>
+    public readonly struct RenderEntry
+    {
+        public RenderEntry(int entityId, float sortY)
+        {
+            EntityId = entityId;
+            SortY = sortY;
+        }
+
+        public int EntityId { get; }
+
+        public float SortY { get; }
+    }
+
     /// <summary>Advances the camera follow and the flash timer. Call once per frame before <see cref="Draw"/>.</summary>
     public void Update(float dt)
     {
@@ -154,19 +245,17 @@ public sealed class RenderSystem : IDisposable
     {
         _spriteBatch.Begin(transformMatrix: _camera.GetViewMatrix(), samplerState: SamplerState.PointClamp);
 
-        ReadOnlySpan<int> entities = _sprites.Entities;
-        ReadOnlySpan<SpriteComponent> sprites = _sprites.Components;
+        ReadOnlySpan<int> spriteEntities = _sprites.Entities;
+        EnsureSortCapacity(spriteEntities.Length);
 
-        for (int i = 0; i < entities.Length; i++)
+        int count = CollectRenderEntries(spriteEntities, _transforms, _colliders, _sortBuffer.AsSpan());
+        Span<RenderEntry> sorted = _sortBuffer.AsSpan(0, count);
+        SortRenderEntries(sorted);
+
+        for (int i = 0; i < sorted.Length; i++)
         {
-            int entity = entities[i];
-
-            if (!_transforms.Contains(entity))
-            {
-                continue;
-            }
-
-            ref readonly SpriteComponent sprite = ref sprites[i];
+            int entity = sorted[i].EntityId;
+            ref readonly SpriteComponent sprite = ref _sprites.Get(entity);
             TransformComponent transform = _transforms.Get(entity);
             bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.Phase == ActionPhase.Windup;
             Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
@@ -292,6 +381,17 @@ public sealed class RenderSystem : IDisposable
             new Vector2(length, thickness),
             SpriteEffects.None,
             0f);
+    }
+
+    private void EnsureSortCapacity(int required)
+    {
+        if (required <= _sortBuffer.Length)
+        {
+            return;
+        }
+
+        int newSize = Math.Max(_sortBuffer.Length * 2, required);
+        Array.Resize(ref _sortBuffer, newSize);
     }
 
     public void Dispose()

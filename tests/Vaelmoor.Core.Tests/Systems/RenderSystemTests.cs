@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 
 using Vaelmoor.Components;
+using Vaelmoor.Core;
 using Vaelmoor.Systems;
 
 using Xunit;
@@ -157,5 +158,172 @@ public sealed class RenderSystemTests
 
         Assert.True(tint.R > tint.G);
         Assert.True(tint.R > tint.B);
+    }
+
+    [Fact]
+    public void LowerYIsDrawnBeforeHigherY()
+    {
+        EntityManager entities = new();
+        int upper = AddSprite(entities, new Vector2(0f, 100f));
+        int lower = AddSprite(entities, new Vector2(0f, 300f));
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[8];
+
+        int count = CollectAndSort(entities, buffer);
+
+        Assert.Equal(2, count);
+        Assert.Equal(upper, buffer[0].EntityId);
+        Assert.Equal(lower, buffer[1].EntityId);
+    }
+
+    [Fact]
+    public void ColliderBottomEdgeOverridesTheCenterForSorting()
+    {
+        EntityManager entities = new();
+        int tallLowerCenter = AddSprite(entities, new Vector2(0f, 90f));
+        int shortHigherCenter = AddSprite(entities, new Vector2(0f, 100f));
+
+        // The tall entity's center is higher on screen, but its feet (90 + 50) are below the short one's (100 + 5).
+        entities.AddComponent(tallLowerCenter, new ColliderComponent(20, 100, isSolid: true));
+        entities.AddComponent(shortHigherCenter, new ColliderComponent(20, 10, isSolid: true));
+
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[8];
+
+        CollectAndSort(entities, buffer);
+
+        Assert.Equal(shortHigherCenter, buffer[0].EntityId);
+        Assert.Equal(tallLowerCenter, buffer[1].EntityId);
+        Assert.Equal(105f, buffer[0].SortY, 3);
+        Assert.Equal(140f, buffer[1].SortY, 3);
+    }
+
+    [Fact]
+    public void SortYIsTheColliderBottomEdge()
+    {
+        ColliderComponent collider = new(new Rectangle(0, 0, 20, 40), new Vector2(0f, 6f), isSolid: true);
+
+        float sortY = RenderSystem.GetSortY(new Vector2(12f, 30f), collider);
+
+        Assert.Equal(56f, sortY, 3);
+    }
+
+    [Fact]
+    public void SortYWithoutAColliderIsTheCenter()
+    {
+        EntityManager entities = new();
+        int entity = AddSprite(entities, new Vector2(5f, 42f));
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[4];
+
+        CollectAndSort(entities, buffer);
+
+        Assert.Equal(42f, buffer[0].SortY, 3);
+        Assert.Equal(entity, buffer[0].EntityId);
+    }
+
+    [Fact]
+    public void SpritesWithoutATransformAreSkipped()
+    {
+        EntityManager entities = new();
+        int renderable = AddSprite(entities, new Vector2(0f, 10f));
+        int orphan = entities.CreateEntity();
+        entities.AddComponent(orphan, new SpriteComponent("orphan/sprite"));
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[4];
+
+        int count = CollectAndSort(entities, buffer);
+
+        Assert.Equal(1, count);
+        Assert.Equal(renderable, buffer[0].EntityId);
+    }
+
+    [Fact]
+    public void EqualDepthFallsBackToTheEntityIdForDeterminism()
+    {
+        EntityManager entities = new();
+        int first = AddSprite(entities, new Vector2(0f, 50f));
+        int second = AddSprite(entities, new Vector2(0f, 50f));
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[4];
+
+        CollectAndSort(entities, buffer);
+
+        Assert.Equal(Math.Min(first, second), buffer[0].EntityId);
+        Assert.Equal(Math.Max(first, second), buffer[1].EntityId);
+    }
+
+    [Fact]
+    public void CollectingThrowsWhenTheBufferIsTooSmall()
+    {
+        EntityManager entities = new();
+        AddSprite(entities, Vector2.Zero);
+        AddSprite(entities, Vector2.Zero);
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[1];
+
+        Assert.Throws<ArgumentException>(() =>
+            RenderSystem.CollectRenderEntries(
+                entities.GetPool<SpriteComponent>().Entities,
+                entities.GetPool<TransformComponent>(),
+                entities.GetPool<ColliderComponent>(),
+                buffer));
+    }
+
+    [Fact]
+    public void SortingAnEmptySpanDoesNothing()
+    {
+        RenderSystem.SortRenderEntries(Span<RenderSystem.RenderEntry>.Empty);
+    }
+
+    [Fact]
+    public void SortingUsesThePreallocatedBufferInPlace()
+    {
+        RenderSystem.RenderEntry[] buffer =
+        [
+            new RenderSystem.RenderEntry(7, 300f),
+            new RenderSystem.RenderEntry(3, 100f),
+            new RenderSystem.RenderEntry(5, 200f),
+        ];
+
+        RenderSystem.SortRenderEntries(buffer.AsSpan());
+
+        Assert.Equal(3, buffer[0].EntityId);
+        Assert.Equal(5, buffer[1].EntityId);
+        Assert.Equal(7, buffer[2].EntityId);
+    }
+
+    [Fact]
+    public void SortingADenseBufferDoesNotAllocate()
+    {
+        RenderSystem.RenderEntry[] buffer = new RenderSystem.RenderEntry[RenderSystem.InitialSortCapacity];
+
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            buffer[i] = new RenderSystem.RenderEntry(i, (i * 37) % buffer.Length);
+        }
+
+        // Warm up JIT and the static comparison delegate before measuring.
+        RenderSystem.SortRenderEntries(buffer.AsSpan());
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        RenderSystem.SortRenderEntries(buffer.AsSpan());
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+    }
+
+    private static int AddSprite(EntityManager entities, Vector2 position)
+    {
+        int entity = entities.CreateEntity();
+        entities.AddComponent(entity, new TransformComponent(position));
+        entities.AddComponent(entity, new SpriteComponent("test/sprite"));
+        return entity;
+    }
+
+    private static int CollectAndSort(EntityManager entities, RenderSystem.RenderEntry[] buffer)
+    {
+        int count = RenderSystem.CollectRenderEntries(
+            entities.GetPool<SpriteComponent>().Entities,
+            entities.GetPool<TransformComponent>(),
+            entities.GetPool<ColliderComponent>(),
+            buffer);
+
+        RenderSystem.SortRenderEntries(buffer.AsSpan(0, count));
+        return count;
     }
 }
