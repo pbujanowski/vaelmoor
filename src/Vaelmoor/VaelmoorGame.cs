@@ -9,13 +9,13 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> ActionState -> Movement -> Collision -> Combat), spawns the test arena and routes update and draw through
-/// <see cref="GameStateManager"/>: class picker, gameplay, pause, plus the F1 debug overlay.
+/// (Input -> AI -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup), spawns the
+/// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
+/// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c>.
 /// </summary>
 public sealed class VaelmoorGame : Game, IGameStateRouter
 {
     private const string WallTextureKey = "world/wall";
-    private const string PlayerTextureKey = "player/vanguard";
 
     private const float PlayerSpeed = 180f;
 
@@ -43,8 +43,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private RenderSystem _renderer = null!;
     private DebugRenderSystem _debugRenderer = null!;
     private GameStateManager _states = null!;
+    private EntityCleanupSystem _cleanup = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
+
+    private IReadOnlyDictionary<string, ClassDefinition> _classes = new Dictionary<string, ClassDefinition>();
+    private IReadOnlyDictionary<string, EnemyDefinition> _enemies = new Dictionary<string, EnemyDefinition>();
+
+    // The player entity is created on the first Playing frame, once the class picker decided the class.
+    private PlayerClass? _spawnedClass;
 
     public VaelmoorGame()
     {
@@ -64,11 +71,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _input = new InputService();
         _camera = new Camera2D(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
 
-        CreateArena(_world.Entities);
-        int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
-        _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
+        _classes = DataLoader.LoadClasses(Warn);
+        _enemies = DataLoader.LoadEnemies(Warn);
 
-        // Deterministic order: Input (polled in Update) -> AI -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles.
+        CreateArena(_world.Entities, _enemies);
+        _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
+
+        // Deterministic order: Input (polled in Update) -> AI -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(actionStates);
@@ -77,6 +86,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
+        _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
+        _world.AddSystem(_cleanup);
 
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
@@ -106,6 +117,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void UnloadContent()
     {
+        _cleanup.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
         _ui.Dispose();
@@ -121,7 +133,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         base.Draw(gameTime);
     }
 
-    /// <summary>Only the playing state advances the world; the picker and the pause screen freeze it.</summary>
+    /// <summary>
+    /// Only the playing state advances the world; the picker and the pause screen freeze it. The player is created
+    /// from the picked class on the first Playing frame, so the picker decides the stats and the defense style.
+    /// </summary>
     public void OnStateUpdate(GameState state, float dt)
     {
         if (state != GameState.Playing)
@@ -129,8 +144,23 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        SpawnPlayerIfNeeded();
         _world.Update(dt);
         _renderer.Update(dt);
+    }
+
+    /// <summary>Adds the chosen class to the world once, then keeps the camera on it.</summary>
+    private void SpawnPlayerIfNeeded()
+    {
+        if (_spawnedClass is not null)
+        {
+            return;
+        }
+
+        PlayerClass selected = _states.SelectedClass;
+        int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f), selected);
+        _spawnedClass = selected;
+        _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
     }
 
     /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
@@ -198,9 +228,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _ui.Draw(_pixel, new Rectangle(box.Right - thickness, box.Top, thickness, box.Height), color);
     }
 
-    private static int CreatePlayer(EntityManager entities, Vector2 position)
+    private int CreatePlayer(EntityManager entities, Vector2 position, PlayerClass playerClass)
     {
         int player = entities.CreateEntity();
+
+        string classId = playerClass.ToString();
+        StatsComponent stats = _classes.TryGetValue(classId, out ClassDefinition? definition)
+            ? DataLoader.CreateStats(definition)
+            : CreateFallbackStats(classId, playerClass);
 
         entities.AddComponent(player, new TransformComponent(position));
         entities.AddComponent(player, new VelocityComponent(PlayerSpeed));
@@ -210,15 +245,51 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             new Rectangle(0, 0, PlayerColliderWidth, PlayerColliderHeight),
             Vector2.Zero,
             isSolid: false));
-        entities.AddComponent(player, new SpriteComponent(PlayerTextureKey, SpriteComponent.DefaultFrameSize, Color.White));
+        entities.AddComponent(player, new SpriteComponent(_classPickerKeys[(int)playerClass - 1], SpriteComponent.DefaultFrameSize, Color.White));
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
-        entities.AddComponent(player, new DefenseComponent(DefensiveStyle.ParryBlock));
+        entities.AddComponent(player, stats);
+        entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
+
+        if (stats.DefensiveStyle == DefensiveStyle.SnapShotDodge)
+        {
+            entities.AddComponent(player, new RangedWeaponComponent(ProjectileSystem.BowWeaponType));
+        }
 
         return player;
     }
 
-    /// <summary>Builds the closed test arena: four border walls and two interior obstacles.</summary>
-    private static void CreateArena(EntityManager entities)
+    /// <summary>
+    /// Stats used when <c>classes.json</c> is missing or broken, so the game still runs (AGENTS.md fallback rule).
+    /// The values are placeholders, not balance data.
+    /// </summary>
+    private static StatsComponent CreateFallbackStats(string classId, PlayerClass playerClass)
+    {
+        DefensiveStyle style = playerClass switch
+        {
+            PlayerClass.Stalker => DefensiveStyle.Shadowstep,
+            PlayerClass.WitchHunter => DefensiveStyle.SnapShotDodge,
+            _ => DefensiveStyle.ParryBlock,
+        };
+
+        return new StatsComponent(classId, style)
+        {
+            Level = 1,
+            NextLevelXP = 100,
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentStamina = 100f,
+            MaxStamina = 100f,
+            StaminaRegenRate = 16f,
+            CurrentDread = 0f,
+        };
+    }
+
+    /// <summary>
+    /// Builds the closed test arena: four border walls, two interior obstacles and separated enemy clusters
+    /// (wolves, bandits with an archer, ghouls) so inter-faction warfare, telegraphed attacks and ranged combat
+    /// can be tested live. Missing enemy definitions are skipped with a single warning each.
+    /// </summary>
+    private static void CreateArena(EntityManager entities, IReadOnlyDictionary<string, EnemyDefinition> enemies)
     {
         float halfThickness = WallThickness * 0.5f;
 
@@ -229,6 +300,30 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         AddWall(entities, 520f, 500f, 180, 180);
         AddWall(entities, 1120f, 820f, 220, 120);
+
+        SpawnEnemy(entities, enemies, "DireWolf", new Vector2(320f, 260f));
+        SpawnEnemy(entities, enemies, "DireWolf", new Vector2(420f, 330f));
+        SpawnEnemy(entities, enemies, "DeserterBandit", new Vector2(1220f, 260f));
+        SpawnEnemy(entities, enemies, "DeserterBandit", new Vector2(1300f, 340f));
+        SpawnEnemy(entities, enemies, "BanditArcher", new Vector2(1140f, 420f));
+        SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(420f, 960f));
+        SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(540f, 1040f));
+    }
+
+    private static void SpawnEnemy(EntityManager entities, IReadOnlyDictionary<string, EnemyDefinition> enemies, string enemyId, Vector2 position)
+    {
+        if (!enemies.TryGetValue(enemyId, out EnemyDefinition? definition))
+        {
+            Warn($"Enemy '{enemyId}' is missing from the enemy data; the arena spawn is skipped.");
+            return;
+        }
+
+        DataLoader.SpawnEnemy(entities, definition, position);
+    }
+
+    private static void Warn(string message)
+    {
+        System.Diagnostics.Debug.WriteLine("[VaelmoorGame] " + message);
     }
 
     /// <summary>

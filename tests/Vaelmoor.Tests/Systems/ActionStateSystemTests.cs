@@ -268,6 +268,103 @@ public sealed class ActionStateSystemTests
     }
 
     [Fact]
+    public void ConfiguredSwingTimingsArePreservedWhenTheActionStarts()
+    {
+        int enemy = _entities.CreateEntity();
+        _entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
+        {
+            WindupDuration = 0.75f,
+            ActiveDuration = 0.1f,
+            RecoveryDuration = 0.9f,
+        });
+
+        Assert.True(_system.TryStartAction(enemy, ActionState.Attacking));
+
+        ActionStateComponent state = StateOf(enemy);
+        Assert.Equal(0.75f, state.WindupDuration);
+        Assert.Equal(0.1f, state.ActiveDuration);
+        Assert.Equal(0.9f, state.RecoveryDuration);
+        Assert.Equal(0.75f, state.PhaseTimer);
+    }
+
+    [Fact]
+    public void ConfiguredSwingTimingsDriveThePhaseProgression()
+    {
+        int enemy = _entities.CreateEntity();
+        _entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
+        {
+            WindupDuration = 0.75f,
+            ActiveDuration = 0.1f,
+            RecoveryDuration = 0.9f,
+        });
+        Assert.True(_system.TryStartAction(enemy, ActionState.Attacking));
+
+        _system.Update(0.5f);
+        Assert.Equal(ActionPhase.Windup, StateOf(enemy).CurrentPhase);
+
+        _system.Update(0.25f);
+        Assert.Equal(ActionPhase.Active, StateOf(enemy).CurrentPhase);
+
+        _system.Update(0.1f);
+        Assert.Equal(ActionPhase.Recovery, StateOf(enemy).CurrentPhase);
+
+        _system.Update(0.5f);
+        Assert.Equal(ActionState.Attacking, StateOf(enemy).CurrentState);
+
+        _system.Update(0.4f);
+        Assert.Equal(ActionState.Idle, StateOf(enemy).CurrentState);
+    }
+
+    [Fact]
+    public void MissingSwingTimingsFallBackToTheSharedDefaults()
+    {
+        int enemy = CreateEntity(new ActionStateComponent(ActionPhase.None));
+
+        Assert.True(_system.TryStartAction(enemy, ActionState.Attacking));
+
+        ActionStateComponent state = StateOf(enemy);
+        Assert.Equal(ActionStateSystem.AttackWindupDuration, state.WindupDuration);
+        Assert.Equal(ActionStateSystem.AttackActiveDuration, state.ActiveDuration);
+        Assert.Equal(ActionStateSystem.AttackRecoveryDuration, state.RecoveryDuration);
+    }
+
+    [Fact]
+    public void PartiallyConfiguredSwingKeepsOnlyTheConfiguredFields()
+    {
+        int enemy = _entities.CreateEntity();
+        _entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
+        {
+            WindupDuration = 0.6f,
+        });
+
+        Assert.True(_system.TryStartAction(enemy, ActionState.Attacking));
+
+        ActionStateComponent state = StateOf(enemy);
+        Assert.Equal(0.6f, state.WindupDuration);
+        Assert.Equal(ActionStateSystem.AttackActiveDuration, state.ActiveDuration);
+        Assert.Equal(ActionStateSystem.AttackRecoveryDuration, state.RecoveryDuration);
+    }
+
+    [Fact]
+    public void NegativeConfiguredTimingsFallBackToTheSharedDefaults()
+    {
+        int enemy = _entities.CreateEntity();
+        _entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
+        {
+            WindupDuration = -1f,
+            ActiveDuration = -1f,
+            RecoveryDuration = -1f,
+        });
+
+        Assert.True(_system.TryStartAction(enemy, ActionState.Attacking));
+
+        ActionStateComponent state = StateOf(enemy);
+        Assert.Equal(ActionStateSystem.AttackWindupDuration, state.WindupDuration);
+        Assert.Equal(ActionStateSystem.AttackActiveDuration, state.ActiveDuration);
+        Assert.Equal(ActionStateSystem.AttackRecoveryDuration, state.RecoveryDuration);
+    }
+
+    [Fact]
     public void StaggeredEntityCannotActAndRecoversAfterItsTimer()
     {
         int enemy = CreateEntity(new ActionStateComponent(ActionState.Staggered, ActionPhase.None));

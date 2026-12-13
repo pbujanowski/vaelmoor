@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text.Json;
 
+using Microsoft.Xna.Framework;
+
 using Vaelmoor.Components;
 
 namespace Vaelmoor.Services;
@@ -114,6 +116,27 @@ public static class DataLoader
     public const string ClassesFileName = "classes.json";
 
     public const string EnemiesFileName = "enemies.json";
+
+    /// <summary>Placeholder maximum stamina of an enemy, so a swing can pay its stamina cost.</summary>
+    public const float EnemyMaxStamina = 100f;
+
+    /// <summary>Placeholder stamina regeneration of an enemy per second.</summary>
+    public const float EnemyStaminaRegenRate = 10f;
+
+    /// <summary>Collider width of an enemy body in pixels.</summary>
+    public const int EnemyColliderWidth = 32;
+
+    /// <summary>Collider height of an enemy body in pixels.</summary>
+    public const int EnemyColliderHeight = 24;
+
+    /// <summary>An enemy with a longer attack range than this fights at range and gets a ranged weapon.</summary>
+    public const float RangedEnemyRangeThreshold = 100f;
+
+    /// <summary>Weapon type handed to a ranged enemy.</summary>
+    public const string EnemyRangedWeaponType = "Bow";
+
+    /// <summary>Prefix of every enemy sprite key, for example <c>enemy/direwolf</c>.</summary>
+    public const string EnemyTextureKeyPrefix = "enemy/";
 
     private const string ClassesFolderName = "Classes";
 
@@ -280,11 +303,81 @@ public static class DataLoader
     }
 
     /// <summary>Builds a patrolling <see cref="AIComponent"/> from an enemy definition at its spawn point.</summary>
-    public static AIComponent CreateAIComponent(EnemyDefinition definition, Microsoft.Xna.Framework.Vector2 spawnOrigin)
+    public static AIComponent CreateAIComponent(EnemyDefinition definition, Vector2 spawnOrigin)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
         return new AIComponent(definition.Archetype.ToString(), spawnOrigin, definition.AggroRange, definition.AttackRange);
+    }
+
+    /// <summary>
+    /// Builds the runtime stats of an enemy from its definition: full health, the archetype attributes and the
+    /// placeholder stamina every entity needs to pay for a swing.
+    /// </summary>
+    public static StatsComponent CreateEnemyStats(EnemyDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+
+        return new StatsComponent(definition.Id, DefensiveStyle.ParryBlock)
+        {
+            Level = definition.Level,
+            NextLevelXP = 0,
+            Strength = definition.Strength,
+            Dexterity = definition.Dexterity,
+            Vitality = definition.Vitality,
+            Endurance = definition.Endurance,
+            CurrentHealth = definition.MaxHealth,
+            MaxHealth = definition.MaxHealth,
+            CurrentStamina = EnemyMaxStamina,
+            MaxStamina = EnemyMaxStamina,
+            StaminaRegenRate = EnemyStaminaRegenRate,
+            CurrentDread = 0f,
+        };
+    }
+
+    /// <summary>Sprite key of an enemy, for example <c>enemy/direwolf</c>; the renderer falls back to a greybox.</summary>
+    public static string GetEnemyTextureKey(string enemyId)
+    {
+        return EnemyTextureKeyPrefix + (enemyId ?? string.Empty).Trim().ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Spawns one fully wired enemy entity from its definition: transform, velocity, faction, AI, stats,
+    /// action state with the definition's swing timings, collider and sprite. An enemy that fights at range
+    /// (attack range above <see cref="RangedEnemyRangeThreshold"/>, such as <c>BanditArcher</c>) also gets a
+    /// <see cref="RangedWeaponComponent"/> sized to that range. Returns the new entity id.
+    /// </summary>
+    public static int SpawnEnemy(EntityManager entities, EnemyDefinition definition, Vector2 position)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(definition);
+
+        int enemy = entities.CreateEntity();
+
+        entities.AddComponent(enemy, new TransformComponent(position));
+        entities.AddComponent(enemy, new VelocityComponent(definition.MoveSpeed));
+        entities.AddComponent(enemy, new FactionComponent(definition.Faction));
+        entities.AddComponent(enemy, CreateAIComponent(definition, position));
+        entities.AddComponent(enemy, CreateEnemyStats(definition));
+        entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
+        {
+            WindupDuration = definition.WindupDuration,
+            ActiveDuration = definition.ActiveDuration,
+            RecoveryDuration = definition.RecoveryDuration,
+        });
+        entities.AddComponent(enemy, new ColliderComponent(EnemyColliderWidth, EnemyColliderHeight, isSolid: false));
+        entities.AddComponent(enemy, new SpriteComponent(GetEnemyTextureKey(definition.Id)));
+
+        if (definition.AttackRange > RangedEnemyRangeThreshold)
+        {
+            entities.AddComponent(enemy, new RangedWeaponComponent(
+                EnemyRangedWeaponType,
+                MathF.Max(definition.Strength, 1f),
+                RangedWeaponComponent.DefaultProjectileSpeed,
+                definition.AttackRange));
+        }
+
+        return enemy;
     }
 
     /// <summary>Maps an enemy archetype to its combat faction.</summary>
