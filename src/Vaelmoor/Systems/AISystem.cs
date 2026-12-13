@@ -1,0 +1,430 @@
+using Microsoft.Xna.Framework;
+using Vaelmoor;
+using Vaelmoor.Components;
+
+namespace Vaelmoor.Systems;
+
+/// <summary>
+/// Drives every enemy that has an <see cref="AIComponent"/> through its behavior state machine (T3.2):
+/// <see cref="AIState.Patrol"/> -> <see cref="AIState.Chase"/> -> <see cref="AIState.Attack"/> -> <see cref="AIState.Return"/>.
+/// <para>
+/// Patrol wanders around <see cref="AIComponent.SpawnOrigin"/> and scans for ANY living entity that the own
+/// <see cref="FactionComponent"/> is hostile to, so beasts, bandits and monsters fight each other as well as the
+/// player (AGENTS.md inter-faction warfare). Chase closes the distance and faces the target; a dead target or a
+/// target beyond <see cref="LeashMultiplier"/> times the aggro range drops the target and sends the entity home.
+/// Attack stops the entity and starts a telegraphed swing through <see cref="ActionStateSystem.TryStartAction"/>,
+/// so the hit always runs Windup -> Active -> Recovery and the player can read, parry or dodge it. Facing is locked
+/// once the swing starts.
+/// </para>
+/// <para>
+/// Runs before <see cref="ActionStateSystem"/> in the deterministic order. Writes only component pools and uses
+/// spans, so it allocates nothing per frame.
+/// </para>
+/// </summary>
+public sealed class AISystem : ISystem
+{
+    /// <summary>Seconds between two perception scans while no target is held.</summary>
+    public const float PerceptionInterval = 0.25f;
+
+    /// <summary>Multiplier of <see cref="AIComponent.AggroRange"/> beyond which a chasing entity gives up.</summary>
+    public const float LeashMultiplier = 1.8f;
+
+    /// <summary>Distance to <see cref="AIComponent.SpawnOrigin"/> at which a returning entity resumes patrol, in pixels.</summary>
+    public const float ReturnTolerance = 12f;
+
+    /// <summary>Distance from <see cref="AIComponent.SpawnOrigin"/> at which a patrolling entity turns back, in pixels.</summary>
+    public const float WanderRadius = 96f;
+
+    /// <summary>Patrol speed as a fraction of the base speed.</summary>
+    public const float WanderSpeedScale = 0.4f;
+
+    /// <summary>Return speed as a fraction of the base speed.</summary>
+    public const float ReturnSpeedScale = 0.7f;
+
+    /// <summary>Frames a wander heading is kept before the entity picks a new one.</summary>
+    public const int WanderDirectionFrames = 90;
+
+    private const float InvSqrt2 = 0.70710678f;
+
+    // The 8 directions plus two idle picks, so a patrolling enemy sometimes stands still.
+    private static readonly Vector2[] _wanderDirections =
+    {
+        new(1f, 0f),
+        new(-1f, 0f),
+        new(0f, 1f),
+        new(0f, -1f),
+        new(InvSqrt2, InvSqrt2),
+        new(-InvSqrt2, InvSqrt2),
+        new(InvSqrt2, -InvSqrt2),
+        new(-InvSqrt2, -InvSqrt2),
+        Vector2.Zero,
+        Vector2.Zero,
+    };
+
+    private readonly EntityManager _entities;
+    private readonly ComponentPool<AIComponent> _ais;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<FactionComponent> _factions;
+    private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<ActionStateComponent> _actions;
+    private readonly ActionStateSystem _actionStates;
+
+    // Advances once per update; it feeds the deterministic wander headings without per-entity state.
+    private int _tick;
+
+    public AISystem(EntityManager entities, ActionStateSystem actionStates)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(actionStates);
+
+        _entities = entities;
+        _ais = entities.GetPool<AIComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _velocities = entities.GetPool<VelocityComponent>();
+        _factions = entities.GetPool<FactionComponent>();
+        _stats = entities.GetPool<StatsComponent>();
+        _actions = entities.GetPool<ActionStateComponent>();
+        _actionStates = actionStates;
+    }
+
+    /// <summary>Steps every enemy through its state machine. Dead entities stop moving and do nothing else.</summary>
+    public void Update(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+        _tick++;
+
+        ReadOnlySpan<int> agents = _ais.Entities;
+
+        for (int i = 0; i < agents.Length; i++)
+        {
+            int entity = agents[i];
+
+            if (!_transforms.Contains(entity) || IsDead(entity))
+            {
+                StopMoving(entity);
+                continue;
+            }
+
+            ref AIComponent ai = ref _ais.Get(entity);
+            ai.DecisionTimer = MathF.Max(ai.DecisionTimer - step, 0f);
+
+            UpdateAgent(entity, ref ai, _transforms.Get(entity).Position);
+        }
+    }
+
+    private void UpdateAgent(int entity, ref AIComponent ai, Vector2 position)
+    {
+        switch (ai.State)
+        {
+            case AIState.Patrol:
+                if (TryPerceive(entity, ref ai) || HasLivingTarget(entity, in ai))
+                {
+                    ai.State = AIState.Chase;
+                    Chase(entity, ref ai, position);
+                    break;
+                }
+
+                Wander(entity, in ai, position);
+                break;
+
+            case AIState.Chase:
+                Chase(entity, ref ai, position);
+                break;
+
+            case AIState.Attack:
+                AttackTarget(entity, ref ai, position);
+                break;
+
+            default:
+                ReturnToSpawn(entity, ref ai, position);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Scans for the closest living entity that the own faction is hostile to and is inside the aggro range,
+    /// then starts the chase. Scans only when <see cref="AIComponent.DecisionTimer"/> expired, so perception is
+    /// throttled instead of running every frame. Allocates nothing.
+    /// </summary>
+    private bool TryPerceive(int entity, ref AIComponent ai)
+    {
+        if (ai.DecisionTimer > 0f)
+        {
+            return false;
+        }
+
+        ai.DecisionTimer = PerceptionInterval;
+
+        if (!_factions.Contains(entity))
+        {
+            return false;
+        }
+
+        float aggroRange = MathF.Max(ai.AggroRange, 0f);
+        float rangeSquared = aggroRange * aggroRange;
+        FactionComponent selfFaction = _factions.Get(entity);
+        Vector2 position = _transforms.Get(entity).Position;
+
+        int closest = EntityManager.InvalidEntity;
+        float closestSquared = float.MaxValue;
+
+        ReadOnlySpan<int> candidates = _factions.Entities;
+        ReadOnlySpan<FactionComponent> factions = _factions.Components;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            int candidate = candidates[i];
+
+            if (candidate == entity
+                || !_transforms.Contains(candidate)
+                || !selfFaction.IsHostileTo(factions[i].Faction)
+                || IsDead(candidate))
+            {
+                continue;
+            }
+
+            float distanceSquared = Vector2.DistanceSquared(position, _transforms.Get(candidate).Position);
+
+            if (distanceSquared > rangeSquared || distanceSquared >= closestSquared)
+            {
+                continue;
+            }
+
+            closest = candidate;
+            closestSquared = distanceSquared;
+        }
+
+        if (closest == EntityManager.InvalidEntity)
+        {
+            return false;
+        }
+
+        ai.TargetEntityId = closest;
+        ai.State = AIState.Chase;
+        return true;
+    }
+
+    /// <summary>True when the stored target is still alive, hostile and has a position.</summary>
+    private bool HasLivingTarget(int entity, in AIComponent ai)
+    {
+        return TryGetTargetPosition(entity, in ai, out _);
+    }
+
+    private bool TryGetTargetPosition(int entity, in AIComponent ai, out Vector2 targetPosition)
+    {
+        targetPosition = default;
+
+        if (ai.TargetEntityId is not int target || target == entity)
+        {
+            return false;
+        }
+
+        if (!_entities.IsAlive(target) || !_transforms.Contains(target) || !_factions.Contains(target))
+        {
+            return false;
+        }
+
+        if (!_factions.Contains(entity) || !_factions.Get(entity).IsHostileTo(_factions.Get(target).Faction))
+        {
+            return false;
+        }
+
+        if (IsDead(target))
+        {
+            return false;
+        }
+
+        targetPosition = _transforms.Get(target).Position;
+        return true;
+    }
+
+    private void Chase(int entity, ref AIComponent ai, Vector2 position)
+    {
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        Vector2 toTarget = targetPosition - position;
+        float distanceSquared = toTarget.LengthSquared();
+        float leash = MathF.Max(ai.AggroRange, 0f) * LeashMultiplier;
+
+        if (distanceSquared > leash * leash)
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        Vector2 direction = NormalizeOrZero(toTarget);
+        Face(entity, direction);
+
+        if (distanceSquared <= SquaredAttackRange(in ai))
+        {
+            ai.State = AIState.Attack;
+            AttackTarget(entity, ref ai, position);
+            return;
+        }
+
+        Move(entity, direction * BaseSpeedOf(entity));
+    }
+
+    /// <summary>
+    /// Stops the entity inside <see cref="AIComponent.AttackRange"/> and starts a telegraphed attack whenever the
+    /// entity is free. Facing stays where it was once the swing runs, so the player can step out of the cone.
+    /// </summary>
+    private void AttackTarget(int entity, ref AIComponent ai, Vector2 position)
+    {
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        Vector2 toTarget = targetPosition - position;
+
+        if (toTarget.LengthSquared() > SquaredAttackRange(in ai))
+        {
+            ai.State = AIState.Chase;
+            StopMoving(entity);
+            return;
+        }
+
+        StopMoving(entity);
+
+        if (IsBusy(entity))
+        {
+            return;
+        }
+
+        Vector2 direction = NormalizeOrZero(toTarget);
+        Face(entity, direction);
+        _actionStates.TryStartAction(entity, ActionState.Attacking);
+    }
+
+    private void LoseTarget(int entity, ref AIComponent ai)
+    {
+        ai.TargetEntityId = null;
+        ai.State = AIState.Return;
+        ai.DecisionTimer = 0f;
+        StopMoving(entity);
+    }
+
+    /// <summary>
+    /// Walks back to the leash anchor and returns to patrol on arrival. Perception keeps running on the way home,
+    /// so an enemy that walks past a new hostile target can re-engage.
+    /// </summary>
+    private void ReturnToSpawn(int entity, ref AIComponent ai, Vector2 position)
+    {
+        if (TryPerceive(entity, ref ai))
+        {
+            return;
+        }
+
+        Vector2 toOrigin = ai.SpawnOrigin - position;
+
+        if (toOrigin.LengthSquared() <= ReturnTolerance * ReturnTolerance)
+        {
+            ai.State = AIState.Patrol;
+            ai.TargetEntityId = null;
+            StopMoving(entity);
+            return;
+        }
+
+        Vector2 direction = NormalizeOrZero(toOrigin);
+        Face(entity, direction);
+        Move(entity, direction * BaseSpeedOf(entity) * ReturnSpeedScale);
+    }
+
+    /// <summary>
+    /// Wanders near the spawn: inside <see cref="WanderRadius"/> the entity follows a deterministic heading that
+    /// changes every <see cref="WanderDirectionFrames"/> frames, outside it walks straight home.
+    /// </summary>
+    private void Wander(int entity, in AIComponent ai, Vector2 position)
+    {
+        Vector2 toOrigin = ai.SpawnOrigin - position;
+        Vector2 heading = toOrigin.LengthSquared() > WanderRadius * WanderRadius
+            ? NormalizeOrZero(toOrigin)
+            : PickWanderHeading(entity);
+
+        if (heading == Vector2.Zero)
+        {
+            StopMoving(entity);
+            return;
+        }
+
+        Face(entity, heading);
+        Move(entity, heading * BaseSpeedOf(entity) * WanderSpeedScale);
+    }
+
+    private Vector2 PickWanderHeading(int entity)
+    {
+        uint hash = Mix((uint)entity, (uint)(_tick / WanderDirectionFrames));
+        return _wanderDirections[(int)(hash % (uint)_wanderDirections.Length)];
+    }
+
+    /// <summary>Deterministic 32-bit mixer, so the same save and frame always produce the same wander path.</summary>
+    private static uint Mix(uint entity, uint phase)
+    {
+        uint value = (entity * 0x9E3779B1u) ^ (phase * 0x85EBCA77u);
+        value ^= value >> 15;
+        value *= 0x2545F491u;
+        value ^= value >> 13;
+        return value;
+    }
+
+    private static float SquaredAttackRange(in AIComponent ai)
+    {
+        float attackRange = MathF.Max(ai.AttackRange, 0f);
+        return attackRange * attackRange;
+    }
+
+    private bool IsBusy(int entity)
+    {
+        if (!_actions.TryGet(entity, out ActionStateComponent state))
+        {
+            return false;
+        }
+
+        return state.CurrentPhase != ActionPhase.None || state.CurrentState == ActionState.Staggered;
+    }
+
+    private bool IsDead(int entity)
+    {
+        return _stats.TryGet(entity, out StatsComponent stats) && stats.CurrentHealth <= 0f;
+    }
+
+    private float BaseSpeedOf(int entity)
+    {
+        return _velocities.TryGet(entity, out VelocityComponent velocity) ? velocity.BaseSpeed : 0f;
+    }
+
+    private void Face(int entity, Vector2 direction)
+    {
+        if (direction == Vector2.Zero)
+        {
+            return;
+        }
+
+        _transforms.Get(entity).FacingDirection = direction;
+    }
+
+    private void Move(int entity, Vector2 velocity)
+    {
+        if (_velocities.Contains(entity))
+        {
+            _velocities.Get(entity).Velocity = velocity;
+        }
+    }
+
+    private void StopMoving(int entity)
+    {
+        Move(entity, Vector2.Zero);
+    }
+
+    private static Vector2 NormalizeOrZero(Vector2 value)
+    {
+        return value.LengthSquared() > 0f ? Vector2.Normalize(value) : Vector2.Zero;
+    }
+}
