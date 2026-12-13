@@ -1,0 +1,48 @@
+{
+  "zones": [
+    {
+      "id": "VaelmoorCamp",
+      "kind": "Safe",
+      "mapPath": "Data/Maps/vaelmoor_camp.png",
+      "groundTextureKey": "zone/camp/ground",
+      "wallTextureKey": "world/wall",
+      "ambientAudioKey": "ambient/camp",
+      "biomeTags": [
+        "Camp"
+      ],
+      "enemyWeights": {}
+    },
+    {
+      "id": "CursedWoods",
+      "kind": "Dark",
+      "mapPath": "Data/Maps/cursed_woods.png",
+      "groundTextureKey": "zone/woods/ground",
+      "wallTextureKey": "world/wall",
+      "ambientAudioKey": "ambient/woods",
+      "biomeTags": [
+        "Forest"
+      ],
+      "enemyWeights": {
+        "Beast": 3,
+        "Human": 2,
+        "Monster": 0
+      }
+    },
+    {
+      "id": "AshSwamp",
+      "kind": "Dark",
+      "mapPath": "Data/Maps/ash_swamp.png",
+      "groundTextureKey": "zone/swamp/ground",
+      "wallTextureKey": "world/wall",
+      "ambientAudioKey": "ambient/swamp",
+      "biomeTags": [
+        "Mire"
+      ],
+      "enemyWeights": {
+        "Monster": 3,
+        "Beast": 2,
+        "Human": 0
+      }
+    }
+  ]
+}
