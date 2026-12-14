@@ -1,0 +1,297 @@
+using Microsoft.Xna.Framework;
+
+using Vaelmoor.Components;
+using Vaelmoor.Services;
+
+using Xunit;
+
+namespace Vaelmoor.Tests.Services;
+
+public sealed class AudioServiceTests : IDisposable
+{
+    private readonly EntityManager _entities = new();
+    private readonly EventBus _events = new();
+    private readonly FakeAudioOutput _output = new();
+    private readonly AudioService _audio;
+
+    public AudioServiceTests()
+    {
+        _audio = new AudioService(_entities, _events, _output, crossfadeSeconds: 1f);
+    }
+
+    public void Dispose()
+    {
+        _audio.Dispose();
+    }
+
+    [Fact]
+    public void ConstructorRejectsNullDependencies()
+    {
+        Assert.Throws<ArgumentNullException>(() => new AudioService(null!, _events, _output));
+        Assert.Throws<ArgumentNullException>(() => new AudioService(_entities, null!, _output));
+        Assert.Throws<ArgumentNullException>(() => new AudioService(_entities, _events, null!));
+    }
+
+    [Fact]
+    public void SubscribesToEveryCueEvent()
+    {
+        Assert.Equal(1, _events.SubscriberCount<DamageDealtEvent>());
+        Assert.Equal(1, _events.SubscriberCount<EntityDiedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<ItemCollectedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<HitDefendedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<ZoneChangedEvent>());
+    }
+
+    [Fact]
+    public void DamageEventPlaysTheSwingCuePitchedAndDistanceScaled()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        int enemy = CreateEntity(new Vector2(450f, 0f));
+        _audio.Update(0f);
+
+        _events.Publish(new DamageDealtEvent(enemy, player, 20f, isCrit: false, new Vector2(-1f, 0f)));
+
+        PlayCall call = Assert.Single(_output.Plays);
+        Assert.Equal(AudioService.SwingCue, call.Key);
+        Assert.Equal(0.5f, call.Volume, precision: 3);
+        Assert.Equal(AudioService.GetDamagePitch(20f) + AudioService.GetDistancePitch(450f, AudioService.DefaultHearingDistance), call.Pitch, precision: 3);
+    }
+
+    [Fact]
+    public void CueOutsideTheHearingDistanceIsSilent()
+    {
+        CreatePlayer(Vector2.Zero);
+        int enemy = CreateEntity(new Vector2(AudioService.DefaultHearingDistance, 0f));
+        _audio.Update(0f);
+
+        _events.Publish(new DamageDealtEvent(enemy, enemy, 10f, isCrit: false, Vector2.UnitX));
+
+        Assert.Empty(_output.Plays);
+    }
+
+    [Fact]
+    public void MasterVolumeZeroMutesCues()
+    {
+        CreatePlayer(Vector2.Zero);
+        int enemy = CreateEntity(new Vector2(10f, 0f));
+        _audio.Update(0f);
+        _audio.MasterVolume = 0f;
+
+        _events.Publish(new DamageDealtEvent(enemy, enemy, 10f, isCrit: false, Vector2.UnitX));
+
+        Assert.Empty(_output.Plays);
+    }
+
+    [Fact]
+    public void DeathPickupAndParryEachPlayTheirCue()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new EntityDiedEvent(player, player));
+        _events.Publish(new ItemCollectedEvent(player, "GraveMoss", 1));
+        _events.Publish(new HitDefendedEvent(player, player, DefenseOutcome.Blocked));
+
+        Assert.Equal(3, _output.Plays.Count);
+        Assert.Equal(AudioService.DeathCue, _output.Plays[0].Key);
+        Assert.Equal(AudioService.PickupCue, _output.Plays[1].Key);
+        Assert.Equal(AudioService.ParryCue, _output.Plays[2].Key);
+        Assert.All(_output.Plays, call => Assert.Equal(1f, call.Volume, precision: 3));
+    }
+
+    [Fact]
+    public void ZoneEventStartsTheAmbientLoopAtZeroVolume()
+    {
+        _events.Publish(new ZoneChangedEvent("CursedWoods", "ambient_woods"));
+
+        Assert.Equal("ambient_woods", _audio.AmbientKey);
+        Assert.Equal(0f, _audio.AmbientVolume);
+        (string key, float volume) start = Assert.Single(_output.StartedLoops);
+        Assert.Equal("ambient_woods", start.key);
+        Assert.Equal(0f, start.volume);
+    }
+
+    [Fact]
+    public void AmbientLoopFadesInOverTheCrossfade()
+    {
+        _audio.SetZone("ambient_woods");
+
+        _audio.Update(0.5f);
+        Assert.Equal(0.5f, _audio.AmbientVolume, precision: 3);
+
+        _audio.Update(0.5f);
+        Assert.Equal(1f, _audio.AmbientVolume, precision: 3);
+    }
+
+    [Fact]
+    public void ZoneChangeCrossfadesTheOldLoopOutAndStopsIt()
+    {
+        _audio.SetZone("ambient_woods");
+        _audio.Update(1f);
+
+        _audio.SetZone("ambient_swamp");
+
+        Assert.Equal("ambient_woods", _audio.PreviousAmbientKey);
+        Assert.Equal("ambient_swamp", _audio.AmbientKey);
+
+        _audio.Update(0.5f);
+        Assert.Equal(0.5f, _audio.AmbientVolume, precision: 3);
+        Assert.Equal(0.5f, _audio.PreviousAmbientVolume, precision: 3);
+
+        _audio.Update(0.5f);
+        Assert.Equal(string.Empty, _audio.PreviousAmbientKey);
+        Assert.Equal(0f, _audio.PreviousAmbientVolume);
+        Assert.Equal(1f, _audio.AmbientVolume, precision: 3);
+        Assert.Contains("ambient_woods", _output.StoppedLoops);
+    }
+
+    [Fact]
+    public void EmptyZoneFadesEverythingToSilence()
+    {
+        _audio.SetZone("ambient_woods");
+        _audio.Update(1f);
+
+        _audio.SetZone(string.Empty);
+        _audio.Update(1f);
+
+        Assert.Equal(string.Empty, _audio.AmbientKey);
+        Assert.Equal(0f, _audio.AmbientVolume);
+        Assert.Equal(string.Empty, _audio.PreviousAmbientKey);
+        Assert.Contains("ambient_woods", _output.StoppedLoops);
+    }
+
+    [Fact]
+    public void SameZoneDoesNotRestartTheLoop()
+    {
+        _audio.SetZone("ambient_woods");
+        _audio.SetZone("AMBIENT_WOODS");
+
+        Assert.Single(_output.StartedLoops);
+    }
+
+    [Fact]
+    public void ZeroCrossfadeSwitchesImmediately()
+    {
+        using FakeAudioOutput output = new();
+        using AudioService audio = new(_entities, new EventBus(), output, crossfadeSeconds: 0f);
+
+        audio.SetZone("ambient_camp");
+
+        Assert.Equal(1f, audio.AmbientVolume);
+        Assert.Equal("ambient_camp", audio.AmbientKey);
+    }
+
+    [Fact]
+    public void MasterVolumeScalesLoopVolume()
+    {
+        _audio.MasterVolume = 0.5f;
+        _audio.SetZone("ambient_camp");
+
+        _audio.Update(1f);
+
+        Assert.Equal(0.5f, _audio.AmbientVolume, precision: 3);
+    }
+
+    [Fact]
+    public void DisposeUnsubscribesAndStopsLoops()
+    {
+        CreatePlayer(Vector2.Zero);
+        _audio.SetZone("ambient_woods");
+
+        _audio.Dispose();
+
+        Assert.Equal(0, _events.SubscriberCount<DamageDealtEvent>());
+        Assert.Equal(0, _events.SubscriberCount<ZoneChangedEvent>());
+        Assert.True(_output.Disposed);
+
+        _events.Publish(new DamageDealtEvent(0, 0, 10f, isCrit: false, Vector2.UnitX));
+        Assert.Empty(_output.Plays);
+    }
+
+    [Theory]
+    [InlineData(0f, 900f, 1f)]
+    [InlineData(450f, 900f, 0.5f)]
+    [InlineData(900f, 900f, 0f)]
+    [InlineData(2000f, 900f, 0f)]
+    [InlineData(10f, 0f, 0f)]
+    public void DistanceVolumeFallsOffLinearly(float distance, float maxDistance, float expected)
+    {
+        Assert.Equal(expected, AudioService.GetDistanceVolume(distance, maxDistance), precision: 3);
+    }
+
+    [Fact]
+    public void DistancePitchDropsWithDistanceAndStaysInRange()
+    {
+        Assert.Equal(0f, AudioService.GetDistancePitch(0f, 900f), precision: 3);
+        Assert.Equal(-AudioService.DefaultPitchRange, AudioService.GetDistancePitch(900f, 900f), precision: 3);
+        Assert.Equal(0f, AudioService.GetDistancePitch(10f, 0f), precision: 3);
+
+        float pitch = AudioService.GetDistancePitch(10_000f, 900f);
+        Assert.InRange(pitch, -1f, 1f);
+    }
+
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(100f, -0.2f)]
+    [InlineData(400f, -0.2f)]
+    public void DamagePitchNeverGoesBelowTheFloor(float amount, float expected)
+    {
+        Assert.Equal(expected, AudioService.GetDamagePitch(amount), precision: 3);
+    }
+
+    private int CreatePlayer(Vector2 position)
+    {
+        int player = _entities.CreateEntity();
+        _entities.AddComponent(player, new TransformComponent(position));
+        _entities.AddComponent(player, new PlayerTagComponent());
+        return player;
+    }
+
+    private int CreateEntity(Vector2 position)
+    {
+        int entity = _entities.CreateEntity();
+        _entities.AddComponent(entity, new TransformComponent(position));
+        return entity;
+    }
+
+    private readonly record struct PlayCall(string Key, float Volume, float Pitch);
+
+    private sealed class FakeAudioOutput : IAudioOutput
+    {
+        public List<PlayCall> Plays { get; } = new();
+
+        public List<(string key, float volume)> StartedLoops { get; } = new();
+
+        public List<string> StoppedLoops { get; } = new();
+
+        public bool Disposed { get; private set; }
+
+        public void Play(string key, float volume, float pitch)
+        {
+            Plays.Add(new PlayCall(key, volume, pitch));
+        }
+
+        public void StartLoop(string key, float volume)
+        {
+            StartedLoops.Add((key, volume));
+        }
+
+        public void SetLoopVolume(string key, float volume)
+        {
+        }
+
+        public void StopLoop(string key)
+        {
+            StoppedLoops.Add(key);
+        }
+
+        public void StopAll()
+        {
+        }
+
+        public void Dispose()
+        {
+            Disposed = true;
+        }
+    }
+}

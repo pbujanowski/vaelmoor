@@ -1,0 +1,503 @@
+using System.Diagnostics;
+
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
+
+using Vaelmoor.Components;
+
+namespace Vaelmoor.Services;
+
+/// <summary>
+/// Playback target of <see cref="AudioService"/>. The MonoGame implementation is <see cref="SoundEffectOutput"/>;
+/// tests use a fake that records calls, so the cue, pitch and crossfade rules run without audio hardware.
+/// </summary>
+public interface IAudioOutput : IDisposable
+{
+    /// <summary>Plays a one-shot sound. Missing assets are a no-op.</summary>
+    void Play(string key, float volume, float pitch);
+
+    /// <summary>Starts or restarts a looping sound at the given volume. Missing assets are a no-op.</summary>
+    void StartLoop(string key, float volume);
+
+    /// <summary>Changes the volume of a running loop. Unknown loops are a no-op.</summary>
+    void SetLoopVolume(string key, float volume);
+
+    /// <summary>Stops a running loop. Unknown loops are a no-op.</summary>
+    void StopLoop(string key);
+
+    /// <summary>Stops every running loop.</summary>
+    void StopAll();
+}
+
+/// <summary>
+/// Event-driven audio of the game (T5.1). It subscribes to <see cref="DamageDealtEvent"/>, <see cref="EntityDiedEvent"/>,
+/// <see cref="ItemCollectedEvent"/>, <see cref="HitDefendedEvent"/> and <see cref="ZoneChangedEvent"/>, so combat, loot and
+/// zone systems never call audio directly (AGENTS.md event-driven rule). One-shot cues are positional: the volume and the
+/// pitch depend on the distance from the player, who is the listener. Ambient loops crossfade on a zone change.
+/// The handler runs inside <c>Update()</c>, so it reads pools and plays fixed-string keys without allocating.
+/// </summary>
+public sealed class AudioService : IDisposable
+{
+    /// <summary>Cue of a melee or ranged attack that connected.</summary>
+    public const string SwingCue = "sfx_sword_swing";
+
+    /// <summary>Cue of a blocked or parried hit.</summary>
+    public const string ParryCue = "sfx_parry";
+
+    /// <summary>Cue of a dying entity.</summary>
+    public const string DeathCue = "sfx_entity_die";
+
+    /// <summary>Cue of a collected world drop.</summary>
+    public const string PickupCue = "sfx_item_pickup";
+
+    /// <summary>Length of the ambient crossfade, in seconds.</summary>
+    public const float DefaultCrossfadeSeconds = 1.5f;
+
+    /// <summary>Distance in pixels at which a one-shot cue becomes silent.</summary>
+    public const float DefaultHearingDistance = 900f;
+
+    /// <summary>Pitch drop at the hearing distance, in semitones of MonoGame pitch (-1..1).</summary>
+    public const float DefaultPitchRange = 0.3f;
+
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly EventBus _events;
+    private readonly IAudioOutput _output;
+    private readonly Action<DamageDealtEvent> _damageHandler;
+    private readonly Action<EntityDiedEvent> _deathHandler;
+    private readonly Action<ItemCollectedEvent> _pickupHandler;
+    private readonly Action<HitDefendedEvent> _defendedHandler;
+    private readonly Action<ZoneChangedEvent> _zoneHandler;
+    private readonly float _crossfadeSeconds;
+
+    private string _ambientKey = string.Empty;
+    private string _previousAmbientKey = string.Empty;
+    private float _fadeElapsed;
+    private Vector2 _listener;
+    private bool _disposed;
+
+    public AudioService(EntityManager entities, EventBus events, IAudioOutput output, float crossfadeSeconds = DefaultCrossfadeSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(output);
+
+        _transforms = entities.GetPool<TransformComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
+        _events = events;
+        _output = output;
+        _crossfadeSeconds = MathF.Max(crossfadeSeconds, 0f);
+        HearingDistance = DefaultHearingDistance;
+        PitchRange = DefaultPitchRange;
+
+        // Cached delegates, so Dispose can unsubscribe exactly the handlers that were subscribed.
+        _damageHandler = OnDamageDealt;
+        _deathHandler = OnEntityDied;
+        _pickupHandler = OnItemCollected;
+        _defendedHandler = OnHitDefended;
+        _zoneHandler = OnZoneChanged;
+
+        events.Subscribe(_damageHandler);
+        events.Subscribe(_deathHandler);
+        events.Subscribe(_pickupHandler);
+        events.Subscribe(_defendedHandler);
+        events.Subscribe(_zoneHandler);
+    }
+
+    /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
+    public float MasterVolume { get; set; } = 1f;
+
+    /// <summary>Gain of one-shot cues on top of <see cref="MasterVolume"/>, in the 0..1 range.</summary>
+    public float SfxVolume { get; set; } = 1f;
+
+    /// <summary>Distance in pixels at which a cue fades to silence.</summary>
+    public float HearingDistance { get; }
+
+    /// <summary>Pitch drop applied to cues at <see cref="HearingDistance"/>.</summary>
+    public float PitchRange { get; }
+
+    /// <summary>Ambient loop of the current zone; empty when the zone has no ambience.</summary>
+    public string AmbientKey => _ambientKey;
+
+    /// <summary>Ambient loop that is fading out after a zone change; empty when no crossfade runs.</summary>
+    public string PreviousAmbientKey => _previousAmbientKey;
+
+    /// <summary>Current volume of <see cref="AmbientKey"/>, already scaled by <see cref="MasterVolume"/>.</summary>
+    public float AmbientVolume { get; private set; }
+
+    /// <summary>Current volume of <see cref="PreviousAmbientKey"/>.</summary>
+    public float PreviousAmbientVolume { get; private set; }
+
+    /// <summary>Player position that positional cues are measured from.</summary>
+    public Vector2 ListenerPosition => _listener;
+
+    /// <summary>
+    /// Volume factor of a cue at <paramref name="distance"/> pixels: 1 at the listener, straight falloff to 0 at
+    /// <paramref name="maxDistance"/>. A non-positive range is silent.
+    /// </summary>
+    public static float GetDistanceVolume(float distance, float maxDistance)
+    {
+        if (maxDistance <= 0f || distance >= maxDistance)
+        {
+            return 0f;
+        }
+
+        if (distance <= 0f)
+        {
+            return 1f;
+        }
+
+        return 1f - (distance / maxDistance);
+    }
+
+    /// <summary>
+    /// Pitch offset of a cue at <paramref name="distance"/> pixels: 0 at the listener, <paramref name="pitchRange"/>
+    /// lower at <paramref name="maxDistance"/>, so far hits sound duller.
+    /// </summary>
+    public static float GetDistancePitch(float distance, float maxDistance, float pitchRange = DefaultPitchRange)
+    {
+        if (maxDistance <= 0f || pitchRange <= 0f)
+        {
+            return 0f;
+        }
+
+        float falloff = GetDistanceVolume(distance, maxDistance);
+        return -pitchRange * (1f - falloff);
+    }
+
+    /// <summary>Pitch of a connecting hit: heavier damage sounds lower.</summary>
+    public static float GetDamagePitch(float amount)
+    {
+        return -MathF.Min(MathF.Max(amount, 0f) / 200f, 0.2f);
+    }
+
+    /// <summary>Advances the ambient crossfade and keeps the listener on the player.</summary>
+    public void Update(float dt)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        float step = MathF.Max(dt, 0f);
+        UpdateListener();
+
+        if (_fadeElapsed >= _crossfadeSeconds)
+        {
+            AmbientVolume = _ambientKey.Length > 0 ? MasterVolume : 0f;
+            return;
+        }
+
+        _fadeElapsed = MathF.Min(_fadeElapsed + step, _crossfadeSeconds);
+        ApplyAmbientVolumes(_fadeElapsed / _crossfadeSeconds);
+
+        if (_fadeElapsed >= _crossfadeSeconds)
+        {
+            CompleteCrossfade();
+        }
+    }
+
+    /// <summary>
+    /// Crossfades to the ambience of another zone. The old loop fades out over the crossfade length while the new loop
+    /// fades in; an empty key fades everything out to silence.
+    /// </summary>
+    public void SetZone(string? ambientKey)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        string key = string.IsNullOrWhiteSpace(ambientKey) ? string.Empty : ambientKey.Trim();
+
+        if (string.Equals(key, _ambientKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (_previousAmbientKey.Length > 0)
+        {
+            _output.StopLoop(_previousAmbientKey);
+        }
+
+        _previousAmbientKey = _ambientKey;
+        _ambientKey = key;
+        _fadeElapsed = 0f;
+
+        if (_ambientKey.Length > 0)
+        {
+            _output.StartLoop(_ambientKey, 0f);
+        }
+
+        if (_crossfadeSeconds <= 0f)
+        {
+            CompleteCrossfade();
+            return;
+        }
+
+        ApplyAmbientVolumes(0f);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        _events.Unsubscribe(_damageHandler);
+        _events.Unsubscribe(_deathHandler);
+        _events.Unsubscribe(_pickupHandler);
+        _events.Unsubscribe(_defendedHandler);
+        _events.Unsubscribe(_zoneHandler);
+
+        _output.StopAll();
+        _output.Dispose();
+    }
+
+    private void OnDamageDealt(DamageDealtEvent evt)
+    {
+        Vector2 position = TryGetPosition(evt.SourceId, out Vector2 sourcePosition) ? sourcePosition : _listener;
+        PlayCue(SwingCue, position, GetDamagePitch(evt.Amount));
+    }
+
+    private void OnEntityDied(EntityDiedEvent evt)
+    {
+        Vector2 position = TryGetPosition(evt.EntityId, out Vector2 deathPosition) ? deathPosition : _listener;
+        PlayCue(DeathCue, position, 0f);
+    }
+
+    private void OnItemCollected(ItemCollectedEvent evt)
+    {
+        Vector2 position = TryGetPosition(evt.CollectorId, out Vector2 pickupPosition) ? pickupPosition : _listener;
+        PlayCue(PickupCue, position, 0f);
+    }
+
+    private void OnHitDefended(HitDefendedEvent evt)
+    {
+        Vector2 position = TryGetPosition(evt.DefenderId, out Vector2 defenderPosition) ? defenderPosition : _listener;
+        PlayCue(ParryCue, position, 0f);
+    }
+
+    private void OnZoneChanged(ZoneChangedEvent evt)
+    {
+        SetZone(evt.AmbientAudioKey);
+    }
+
+    /// <summary>Plays a positional cue: volume falls off with distance, pitch drops with distance and cue pitch.</summary>
+    private void PlayCue(string key, Vector2 position, float pitch)
+    {
+        float distance = Vector2.Distance(position, _listener);
+        float volume = GetDistanceVolume(distance, HearingDistance) * SfxVolume * MasterVolume;
+
+        if (volume <= 0f)
+        {
+            return;
+        }
+
+        float resolvedPitch = Math.Clamp(pitch + GetDistancePitch(distance, HearingDistance, PitchRange), -1f, 1f);
+        _output.Play(key, Math.Clamp(volume, 0f, 1f), resolvedPitch);
+    }
+
+    private void UpdateListener()
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (_transforms.TryGet(players[i], out TransformComponent transform))
+            {
+                _listener = transform.Position;
+                return;
+            }
+        }
+    }
+
+    private bool TryGetPosition(int entity, out Vector2 position)
+    {
+        if (_transforms.TryGet(entity, out TransformComponent transform))
+        {
+            position = transform.Position;
+            return true;
+        }
+
+        position = _listener;
+        return false;
+    }
+
+    /// <summary>Sets both loop volumes for crossfade progress <paramref name="progress"/> in the 0..1 range.</summary>
+    private void ApplyAmbientVolumes(float progress)
+    {
+        float clamped = Math.Clamp(progress, 0f, 1f);
+        float master = Math.Clamp(MasterVolume, 0f, 1f);
+
+        AmbientVolume = _ambientKey.Length > 0 ? clamped * master : 0f;
+        PreviousAmbientVolume = _previousAmbientKey.Length > 0 ? (1f - clamped) * master : 0f;
+
+        if (_ambientKey.Length > 0)
+        {
+            _output.SetLoopVolume(_ambientKey, AmbientVolume);
+        }
+
+        if (_previousAmbientKey.Length > 0)
+        {
+            _output.SetLoopVolume(_previousAmbientKey, PreviousAmbientVolume);
+        }
+    }
+
+    private void CompleteCrossfade()
+    {
+        _fadeElapsed = _crossfadeSeconds;
+
+        if (_previousAmbientKey.Length > 0)
+        {
+            _output.StopLoop(_previousAmbientKey);
+            _previousAmbientKey = string.Empty;
+        }
+
+        PreviousAmbientVolume = 0f;
+        AmbientVolume = _ambientKey.Length > 0 ? Math.Clamp(MasterVolume, 0f, 1f) : 0f;
+
+        if (_ambientKey.Length > 0)
+        {
+            _output.SetLoopVolume(_ambientKey, AmbientVolume);
+        }
+    }
+}
+
+/// <summary>
+/// MonoGame playback of <see cref="AudioService"/> through <see cref="AssetManager"/>. A missing sound, a broken file or
+/// missing audio hardware mutes the output once and never throws (AGENTS.md fallback rule).
+/// </summary>
+public sealed class SoundEffectOutput : IAudioOutput
+{
+    private readonly AssetManager _assets;
+    private readonly Dictionary<string, SoundEffectInstance> _loops = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool _muted;
+    private bool _disposed;
+
+    public SoundEffectOutput(AssetManager assets, Action<string>? warningSink = null)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+
+        _assets = assets;
+        WarningSink = warningSink ?? DefaultWarningSink;
+    }
+
+    /// <summary>True when audio hardware or the audio engine is unavailable; every call is a no-op then.</summary>
+    public bool IsMuted => _muted;
+
+    private Action<string> WarningSink { get; }
+
+    public void Play(string key, float volume, float pitch)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_muted)
+        {
+            return;
+        }
+
+        SoundEffect? sound = _assets.GetSoundEffect(key);
+
+        if (sound is null)
+        {
+            return;
+        }
+
+        try
+        {
+            sound.Play(Math.Clamp(volume, 0f, 1f), Math.Clamp(pitch, -1f, 1f), 0f);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NoAudioHardwareException)
+        {
+            Mute(exception);
+        }
+    }
+
+    public void StartLoop(string key, float volume)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_muted || string.IsNullOrWhiteSpace(key) || _loops.ContainsKey(key))
+        {
+            return;
+        }
+
+        SoundEffect? sound = _assets.GetSoundEffect(key);
+
+        if (sound is null)
+        {
+            return;
+        }
+
+        try
+        {
+            SoundEffectInstance instance = sound.CreateInstance();
+            instance.IsLooped = true;
+            instance.Volume = Math.Clamp(volume, 0f, 1f);
+            instance.Play();
+            _loops[key] = instance;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or NoAudioHardwareException)
+        {
+            Mute(exception);
+        }
+    }
+
+    public void SetLoopVolume(string key, float volume)
+    {
+        if (_disposed || !_loops.TryGetValue(key, out SoundEffectInstance? instance))
+        {
+            return;
+        }
+
+        instance.Volume = Math.Clamp(volume, 0f, 1f);
+    }
+
+    public void StopLoop(string key)
+    {
+        if (!_loops.Remove(key, out SoundEffectInstance? instance))
+        {
+            return;
+        }
+
+        instance.Stop();
+        instance.Dispose();
+    }
+
+    public void StopAll()
+    {
+        foreach (SoundEffectInstance instance in _loops.Values)
+        {
+            instance.Stop();
+            instance.Dispose();
+        }
+
+        _loops.Clear();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        StopAll();
+    }
+
+    private void Mute(Exception exception)
+    {
+        if (_muted)
+        {
+            return;
+        }
+
+        _muted = true;
+        WarningSink($"Audio output is unavailable ({exception.Message}); continuing without sound.");
+    }
+
+    private static void DefaultWarningSink(string message)
+    {
+        Debug.WriteLine("[SoundEffectOutput] " + message);
+    }
+}

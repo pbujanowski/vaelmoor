@@ -60,6 +60,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private QuestService _quests = null!;
     private InventoryService _inventory = null!;
     private LocalizationService _localization = null!;
+    private AssetManager _assets = null!;
+    private AudioService _audio = null!;
     private HudRenderer _hud = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
@@ -104,6 +106,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
             warningSink: Warn);
 
+        // Raw art and audio drop straight into Content/Raw; the manifest maps the logical keys to the files.
+        AssetManifest manifest = AssetManifest.LoadFromDirectory(
+            Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, AssetManifest.AssetsFolderName),
+            Warn);
+        _assets = new AssetManager(manifest, AssetManager.GetDefaultRawContentDirectory(), GraphicsDevice, Warn);
+
         CreateArena(_world.Entities, _enemies);
         CreateQuestGivers(_world.Entities);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
@@ -125,13 +133,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items);
         _world.AddSystem(new InteractionSystem(_world.Entities, _input, _quests, _progression));
+        _world.AddSystem(new AnimationSystem(_world.Entities));
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests);
-        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
+        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
         _states = new GameStateManager(this, _input);
+        _audio = new AudioService(_world.Entities, _world.Events, new SoundEffectOutput(_assets, Warn));
 
         _ui = new SpriteBatch(GraphicsDevice);
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
@@ -157,6 +167,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void UnloadContent()
     {
+        _audio.Dispose();
+        _assets.Dispose();
         _loot.Dispose();
         _progression.Dispose();
         _quests.Dispose();
@@ -189,6 +201,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         SpawnPlayerIfNeeded();
+        _audio.Update(dt);
 
         // The open inventory overlay owns the input: the world stays frozen, so W/S cannot walk and E cannot talk.
         if (_hud.IsInventoryOpen)
@@ -214,6 +227,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f), selected);
         _spawnedClass = selected;
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
+
+        // Announce the starting zone once, so the ambience crossfades in and later systems hear the zone change.
+        if (_zones.TryGetValue(PlayZoneId, out ZoneDefinition? zone))
+        {
+            _world.Events.Publish(new ZoneChangedEvent(PlayZoneId, zone.AmbientAudioKey));
+        }
     }
 
     /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
@@ -301,6 +320,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             isSolid: false));
         entities.AddComponent(player, new SpriteComponent(_classPickerKeys[(int)playerClass - 1], SpriteComponent.DefaultFrameSize, Color.White));
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(player, new SpriteAnimationComponent(AnimationClip.Idle));
         entities.AddComponent(player, stats);
         entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
         entities.AddComponent(player, new StealthComponent());
@@ -486,6 +506,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(npc, new FactionComponent(Faction.NeutralNPC));
         entities.AddComponent(npc, new ColliderComponent(NpcColliderWidth, NpcColliderHeight, isSolid: true));
         entities.AddComponent(npc, new SpriteComponent("npc/" + npcId.ToLowerInvariant()));
+        entities.AddComponent(npc, new SpriteAnimationComponent(AnimationClip.Idle));
         entities.AddComponent(npc, new NPCComponent(npcId, nameKey, questId));
     }
 

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Xna.Framework;
 
 using Vaelmoor.Components;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.Services;
 
@@ -374,6 +375,7 @@ public static class DataLoader
         });
         entities.AddComponent(enemy, new ColliderComponent(EnemyColliderWidth, EnemyColliderHeight, isSolid: false));
         entities.AddComponent(enemy, new SpriteComponent(GetEnemyTextureKey(definition.Id)));
+        entities.AddComponent(enemy, new SpriteAnimationComponent(AnimationClip.Idle));
 
         if (definition.AttackRange > RangedEnemyRangeThreshold)
         {
