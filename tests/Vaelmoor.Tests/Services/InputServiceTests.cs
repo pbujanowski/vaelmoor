@@ -165,6 +165,17 @@ public sealed class InputServiceTests
     }
 
     [Fact]
+    public void IKeyAlsoTogglesTheInventory()
+    {
+        _source.Keyboard = new KeyboardState(Keys.I);
+        _service.Update();
+        Assert.True(_service.IsInventoryPressed);
+
+        _service.Update();
+        Assert.False(_service.IsInventoryPressed);
+    }
+
+    [Fact]
     public void IsBlockHeldStaysTrueWhileHeld()
     {
         _source.Keyboard = new KeyboardState(Keys.K);

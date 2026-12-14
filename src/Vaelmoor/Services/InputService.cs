@@ -16,6 +16,7 @@ public sealed class InputService
     public const Keys BlockKey = Keys.K;
     public const Keys InteractKey = Keys.E;
     public const Keys InventoryKey = Keys.Tab;
+    public const Keys InventoryAltKey = Keys.I;
     public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
     public const Keys DebugToggleKey = Keys.F1;
@@ -102,6 +103,7 @@ public sealed class InputService
         IsInteractPressed = IsKeyPressed(keyboard, previousKeyboard, InteractKey)
             || IsButtonPressed(gamePad, previousGamePad, InteractButton);
         IsInventoryPressed = IsKeyPressed(keyboard, previousKeyboard, InventoryKey)
+            || IsKeyPressed(keyboard, previousKeyboard, InventoryAltKey)
             || IsButtonPressed(gamePad, previousGamePad, InventoryButton);
         IsCrouchPressed = IsKeyPressed(keyboard, previousKeyboard, CrouchKey)
             || IsButtonPressed(gamePad, previousGamePad, CrouchButton);
