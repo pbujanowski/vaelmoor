@@ -264,6 +264,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
         entities.AddComponent(player, new StealthComponent());
         entities.AddComponent(player, new InventoryComponent());
+        entities.AddComponent(player, new EquipmentComponent());
         AddPlayerZone(entities, player);
 
         if (stats.DefensiveStyle == DefensiveStyle.SnapShotDodge)
