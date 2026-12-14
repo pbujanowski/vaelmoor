@@ -64,9 +64,18 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly InputService _input;
 
-    public StealthSystem(EntityManager entities, InputService input)
+    /// <summary>
+    /// Creates the system. With the optional <paramref name="items"/> catalogue the lantern can only be lit while a
+    /// <see cref="WeaponType.Lantern"/> sits in the off-hand slot, and it goes out as soon as the lantern is put away.
+    /// </summary>
+    public StealthSystem(
+        EntityManager entities,
+        InputService input,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -79,6 +88,8 @@ public sealed class StealthSystem : ISystem
         _transforms = entities.GetPool<TransformComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _equipments = entities.GetPool<EquipmentComponent>();
+        _items = items;
         _input = input;
     }
 
@@ -116,7 +127,14 @@ public sealed class StealthSystem : ISystem
             stealth.IsCrouching = !stealth.IsCrouching;
         }
 
-        if (_input.IsLanternPressed)
+        bool canLightLantern = CanLightLantern(player);
+
+        if (!canLightLantern)
+        {
+            // A shield, an empty hand or a two-handed bow pushes the lantern into the pack, so the light goes out.
+            stealth.IsLanternLit = false;
+        }
+        else if (_input.IsLanternPressed)
         {
             stealth.IsLanternLit = !stealth.IsLanternLit;
         }
@@ -145,6 +163,21 @@ public sealed class StealthSystem : ISystem
 
         UpdateDread(player, ref stealth, dt);
         ExposeNearbyMonsters(player, in stealth);
+    }
+
+    /// <summary>
+    /// True when the player may carry light: without item data or without an <see cref="EquipmentComponent"/> the
+    /// legacy behaviour is kept, otherwise the off-hand slot must hold a lantern.
+    /// </summary>
+    private bool CanLightLantern(int player)
+    {
+        if (_items is null || !_equipments.TryGet(player, out EquipmentComponent equipment))
+        {
+            return true;
+        }
+
+        return _items.TryGetValue(equipment.OffHandItemId ?? string.Empty, out ItemDefinition? offHand)
+            && offHand.WeaponType == WeaponType.Lantern;
     }
 
     /// <summary>Resets the exposure flag of every entity, so a lantern that went out stops granting bonus damage.</summary>

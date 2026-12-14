@@ -34,6 +34,7 @@
 - [x] **T4.2:** Experience, Leveling & Class Skill Trees (Sword, Stealth, Bow, Crossbow)
 - [x] **T4.3:** Event-Driven Quest System & NPC Interaction (`Talk`, `Accept Quest`, `Reward`)
 - [x] **T4.4:** Minimal HUD & Inventory Overlay (Health, Stamina, Dread, Lantern, Active Quest)
+- [x] **T4.5:** Equipment Combat Integration, Starting Loadouts & Inventory Input Lock
 
 ## Phase 5: Core Game Loop, AI Audio-Visuals & Polish
 - [ ] **T5.1:** AI Sprite & Audio Asset Pipeline (`AssetManifest`, Sprite Animations, `AudioService` & Ambient Loops)

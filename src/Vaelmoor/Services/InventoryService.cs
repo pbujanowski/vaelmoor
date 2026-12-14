@@ -20,6 +20,7 @@ public sealed class InventoryService
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<RangedWeaponComponent> _weapons;
 
     public InventoryService(EntityManager entities, IReadOnlyDictionary<string, ItemDefinition> items)
     {
@@ -31,6 +32,7 @@ public sealed class InventoryService
         _inventories = entities.GetPool<InventoryComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _weapons = entities.GetPool<RangedWeaponComponent>();
     }
 
     /// <summary>
@@ -53,13 +55,36 @@ public sealed class InventoryService
 
         ref EquipmentComponent equipment = ref _equipment.Get(entityId);
 
-        return item.Type switch
+        bool equipped = item.Type switch
         {
             ItemType.Weapon => EquipMainHand(ref equipment, item),
             ItemType.OffHand => EquipOffHand(ref equipment, item),
             ItemType.Armor => EquipArmor(ref equipment, item),
             _ => false,
         };
+
+        if (equipped && item.Type == ItemType.Weapon)
+        {
+            SyncRangedWeapon(entityId, item);
+        }
+
+        return equipped;
+    }
+
+    /// <summary>
+    /// Copies an equipped bow or crossbow into the entity's <see cref="RangedWeaponComponent"/>, so the next shot uses
+    /// the new weapon type and damage. A melee weapon or an entity without the component is left alone.
+    /// </summary>
+    private void SyncRangedWeapon(int entityId, ItemDefinition item)
+    {
+        if (item.WeaponType is not (WeaponType.Bow or WeaponType.Crossbow) || !_weapons.Contains(entityId))
+        {
+            return;
+        }
+
+        ref RangedWeaponComponent weapon = ref _weapons.Get(entityId);
+        weapon.WeaponType = item.WeaponType.ToString();
+        weapon.Damage = MathF.Max(item.Damage, 0f);
     }
 
     /// <summary>
@@ -114,6 +139,7 @@ public sealed class InventoryService
         if (item.IsTwoHanded)
         {
             // Bows and crossbows need both hands, so an equipped shield or lantern has to be put away.
+            // StealthSystem sees the empty off-hand slot and puts the light out on the next frame.
             equipment.OffHandItemId = string.Empty;
         }
 

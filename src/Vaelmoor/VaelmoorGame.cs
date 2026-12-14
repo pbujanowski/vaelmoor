@@ -111,11 +111,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
-        _world.AddSystem(new StealthSystem(_world.Entities, _input));
+        _world.AddSystem(new StealthSystem(_world.Entities, _input, _items));
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
-        _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
+        _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input);
@@ -189,6 +189,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         SpawnPlayerIfNeeded();
+
+        // The open inventory overlay owns the input: the world stays frozen, so W/S cannot walk and E cannot talk.
+        if (_hud.IsInventoryOpen)
+        {
+            _hud.Update(dt, _input);
+            return;
+        }
+
         _world.Update(dt);
         _renderer.Update(dt);
         _hud.Update(dt, _input);
@@ -306,7 +314,89 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             entities.AddComponent(player, new RangedWeaponComponent(ProjectileSystem.BowWeaponType));
         }
 
+        ApplyStartingLoadout(player, playerClass);
         return player;
+    }
+
+    /// <summary>
+    /// Gives the class its data-driven starting gear: the items are added to the inventory first and then equipped
+    /// through <see cref="InventoryService"/>, so the hand rules and the class restrictions are applied once, in one place.
+    /// </summary>
+    private void ApplyStartingLoadout(int player, PlayerClass playerClass)
+    {
+        switch (playerClass)
+        {
+            case PlayerClass.Vanguard:
+                GiveStartingItems(player, "RustyBlade", 1);
+                GiveStartingItems(player, "IronShield", 1);
+                GiveStartingItems(player, "RaggedCloak", 1);
+                GiveStartingItems(player, "Lantern", 1);
+                GiveStartingItems(player, "HealingDraught", 2);
+                EquipStartingItem(player, "RustyBlade");
+                EquipStartingItem(player, "IronShield");
+                EquipStartingItem(player, "RaggedCloak");
+                break;
+
+            case PlayerClass.Stalker:
+                GiveStartingItems(player, "StalkerDagger", 1);
+                GiveStartingItems(player, "RaggedCloak", 1);
+                GiveStartingItems(player, "Lantern", 1);
+                GiveStartingItems(player, "StaminaTonic", 2);
+                EquipStartingItem(player, "StalkerDagger");
+                EquipStartingItem(player, "RaggedCloak");
+                EquipStartingItem(player, "Lantern");
+                break;
+
+            case PlayerClass.WitchHunter:
+                GiveStartingItems(player, "HunterLongbow", 1);
+                GiveStartingItems(player, "RaggedCloak", 1);
+                GiveStartingItems(player, "WitchHunterCrossbow", 1);
+                GiveStartingItems(player, "Lantern", 1);
+                GiveStartingItems(player, "HealingDraught", 2);
+                EquipStartingItem(player, "HunterLongbow");
+                EquipStartingItem(player, "RaggedCloak");
+                break;
+        }
+    }
+
+    /// <summary>Stacks a known item into the player's inventory, or adds one new slot.</summary>
+    private void GiveStartingItems(int player, string itemId, int quantity)
+    {
+        if (quantity <= 0 || !_items.ContainsKey(itemId))
+        {
+            Warn($"Starting item '{itemId}' is missing from the item data; it is skipped.");
+            return;
+        }
+
+        if (!_world.Entities.GetPool<InventoryComponent>().TryGet(player, out InventoryComponent inventory))
+        {
+            return;
+        }
+
+        for (int i = 0; i < inventory.Items.Count; i++)
+        {
+            if (string.Equals(inventory.Items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                inventory.Items[i] = new InventorySlot(itemId, inventory.Items[i].Quantity + quantity);
+                return;
+            }
+        }
+
+        if (inventory.Items.Count >= inventory.MaxSlots)
+        {
+            Warn($"Starting item '{itemId}' does not fit into the inventory of entity {player}.");
+            return;
+        }
+
+        inventory.Items.Add(new InventorySlot(itemId, quantity));
+    }
+
+    private void EquipStartingItem(int player, string itemId)
+    {
+        if (!_inventory.EquipItem(player, itemId))
+        {
+            Warn($"Starting item '{itemId}' could not be equipped; the loadout keeps the slot empty.");
+        }
     }
 
     /// <summary>
