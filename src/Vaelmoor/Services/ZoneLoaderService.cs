@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 using Vaelmoor.Components;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.Services;
 
@@ -37,8 +38,92 @@ public sealed class ZoneDefinition
     public IReadOnlyDictionary<EnemyArchetype, int> EnemyWeights { get; init; } =
         new Dictionary<EnemyArchetype, int>();
 
+    /// <summary>
+    /// Named arrival tiles, keyed by entry tag (for example <c>from_camp</c>) with a case-insensitive comparer.
+    /// <c>default</c> is the fallback for every tag the zone does not name.
+    /// </summary>
+    public IReadOnlyDictionary<string, Point> EntryPoints { get; init; } =
+        new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Portals of the zone, in data order. Each portal names its target zone and entry tag.</summary>
+    public IReadOnlyList<ZonePortalDefinition> Portals { get; init; } = Array.Empty<ZonePortalDefinition>();
+
+    /// <summary>Named quest givers of the zone, placed at their tile coordinates.</summary>
+    public IReadOnlyList<ZoneNpcDefinition> Npcs { get; init; } = Array.Empty<ZoneNpcDefinition>();
+
+    /// <summary>Campfires of the zone, placed at their tile coordinates.</summary>
+    public IReadOnlyList<ZoneCampfireDefinition> Campfires { get; init; } = Array.Empty<ZoneCampfireDefinition>();
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
+}
+
+/// <summary>One portal of a zone: its map tile and the zone and entry tag the player arrives at.</summary>
+public sealed class ZonePortalDefinition
+{
+    public ZonePortalDefinition(int tileX, int tileY, string targetZoneId, string targetEntryTag, bool requiresInteract)
+    {
+        TileX = tileX;
+        TileY = tileY;
+        TargetZoneId = targetZoneId ?? string.Empty;
+        TargetEntryTag = targetEntryTag ?? string.Empty;
+        RequiresInteract = requiresInteract;
+    }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
+
+    /// <summary>Zone the portal moves the player to.</summary>
+    public string TargetZoneId { get; }
+
+    /// <summary>Entry tag of the target zone; empty means <c>default</c>.</summary>
+    public string TargetEntryTag { get; }
+
+    /// <summary>True for doors and gates that need the interact key.</summary>
+    public bool RequiresInteract { get; }
+}
+
+/// <summary>One named quest giver of a zone, placed at its map tile.</summary>
+public sealed class ZoneNpcDefinition
+{
+    public ZoneNpcDefinition(string npcId, string nameKey, string questId, int tileX, int tileY)
+    {
+        NpcId = npcId ?? string.Empty;
+        NameKey = nameKey ?? string.Empty;
+        QuestId = questId ?? string.Empty;
+        TileX = tileX;
+        TileY = tileY;
+    }
+
+    public string NpcId { get; }
+
+    /// <summary>Localization key of the NPC name, for example <c>npc.warden.name</c>.</summary>
+    public string NameKey { get; }
+
+    /// <summary>Quest the NPC offers; empty means the NPC only talks.</summary>
+    public string QuestId { get; }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
+}
+
+/// <summary>One campfire of a zone, placed at its map tile.</summary>
+public sealed class ZoneCampfireDefinition
+{
+    public ZoneCampfireDefinition(string campfireId, int tileX, int tileY)
+    {
+        CampfireId = campfireId ?? string.Empty;
+        TileX = tileX;
+        TileY = tileY;
+    }
+
+    public string CampfireId { get; }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
 }
 
 /// <summary>Meaning of one map pixel after the color key was resolved.</summary>
@@ -65,6 +150,9 @@ public enum ZoneSpawnKind
 
     /// <summary>Yellow: NPC or loot spawn.</summary>
     Npc,
+
+    /// <summary>Cyan: portal border or gate.</summary>
+    Portal,
 }
 
 /// <summary>One decoded spawn marker: its map pixel and its center in world pixels.</summary>
@@ -199,13 +287,17 @@ public sealed class ZoneSpawnResult
         int enemyCount,
         int npcCount,
         int skippedEnemySpawns,
-        Vector2? playerSpawn)
+        Vector2? playerSpawn,
+        int portalCount = 0,
+        int campfireCount = 0)
     {
         WallCount = wallCount;
         EnemyCount = enemyCount;
         NpcCount = npcCount;
         SkippedEnemySpawns = skippedEnemySpawns;
         PlayerSpawn = playerSpawn;
+        PortalCount = portalCount;
+        CampfireCount = campfireCount;
     }
 
     public static ZoneSpawnResult Empty { get; } = new(0, 0, 0, 0, null);
@@ -224,6 +316,12 @@ public sealed class ZoneSpawnResult
 
     /// <summary>First blue pixel of the map, or <c>null</c> when the map has none.</summary>
     public Vector2? PlayerSpawn { get; }
+
+    /// <summary>Portal entities created from the zone portal definitions.</summary>
+    public int PortalCount { get; }
+
+    /// <summary>Campfire entities created from the zone campfire definitions.</summary>
+    public int CampfireCount { get; }
 }
 
 /// <summary>
@@ -240,10 +338,31 @@ public static class ZoneLoaderService
     public const int MapTileSize = 64;
 
     /// <summary>Sprite key of an NPC or loot spawn marker; the renderer falls back to a greybox.</summary>
-    public const string NpcTextureKey = "npc/marker";
+    public const string NpcTextureKey = "npc_marker";
 
     /// <summary>Collider size of the placeholder NPC marker entity.</summary>
     public const int NpcColliderSize = 24;
+
+    /// <summary>Sprite key of every portal; the renderer falls back to a greybox.</summary>
+    public const string PortalTextureKey = "world_portal";
+
+    /// <summary>Collider size of a portal trigger in pixels.</summary>
+    public const int PortalColliderSize = 48;
+
+    /// <summary>Sprite key of every campfire; the renderer falls back to a warm greybox.</summary>
+    public const string CampfireTextureKey = "world_campfire";
+
+    /// <summary>Frame size of a campfire sprite in pixels.</summary>
+    public const int CampfireFrameSize = 48;
+
+    /// <summary>Tint of a campfire, used as the greybox color when the sprite is missing.</summary>
+    public static readonly Color CampfireTint = new(240, 150, 60);
+
+    /// <summary>Collider size of a named NPC body in pixels.</summary>
+    public const int NamedNpcColliderWidth = 28;
+
+    /// <summary>Collider height of a named NPC body in pixels.</summary>
+    public const int NamedNpcColliderHeight = 24;
 
     private const string ZonesFolderName = "Zones";
 
@@ -451,6 +570,7 @@ public static class ZoneLoaderService
         int enemyCount = 0;
         int skippedEnemySpawns = 0;
         Vector2? playerSpawn = null;
+        bool hasNamedNpcs = zone.Npcs.Count > 0;
 
         ReadOnlySpan<ZoneTile> tiles = layout.Tiles;
 
@@ -479,6 +599,10 @@ public static class ZoneLoaderService
             }
         }
 
+        int portalCount = SpawnPortals(entities, zone, layout, warn);
+        int campfireCount = SpawnCampfires(entities, zone, layout, warn);
+        npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
+
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
         ReadOnlySpan<ZoneSpawnPoint> spawns = layout.Spawns;
 
@@ -505,13 +629,30 @@ public static class ZoneLoaderService
                     break;
 
                 case ZoneSpawnKind.Npc:
+                    // Named NPCs from the zone data replace the generic yellow markers.
+                    if (hasNamedNpcs)
+                    {
+                        break;
+                    }
+
                     SpawnNpcMarker(entities, spawn.Position);
                     npcCount++;
+                    break;
+
+                case ZoneSpawnKind.Portal:
+                    // Cyan pixels only report a portal border; the target comes from `zones.json`.
                     break;
             }
         }
 
-        return new ZoneSpawnResult(wallCount, enemyCount, npcCount, skippedEnemySpawns, playerSpawn);
+        return new ZoneSpawnResult(
+            wallCount,
+            enemyCount,
+            npcCount,
+            skippedEnemySpawns,
+            playerSpawn,
+            portalCount,
+            campfireCount);
     }
 
     /// <summary>
@@ -622,6 +763,122 @@ public static class ZoneLoaderService
         entities.AddComponent(npc, new SpriteComponent(NpcTextureKey));
     }
 
+    /// <summary>Creates one trigger entity per portal definition, at the tile center of the definition.</summary>
+    private static int SpawnPortals(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+
+        for (int i = 0; i < zone.Portals.Count; i++)
+        {
+            ZonePortalDefinition portal = zone.Portals[i];
+
+            if (string.IsNullOrWhiteSpace(portal.TargetZoneId))
+            {
+                warn($"Zone '{zone.Id}' portal at ({portal.TileX}, {portal.TileY}) has no target zone; it is skipped.");
+                continue;
+            }
+
+            int entity = entities.CreateEntity();
+            Vector2 center = GetSpawnCenter(layout, portal.TileX, portal.TileY);
+
+            entities.AddComponent(entity, new TransformComponent(center));
+            entities.AddComponent(entity, new ColliderComponent(PortalColliderSize, PortalColliderSize, isSolid: false));
+            entities.AddComponent(entity, new SpriteComponent(PortalTextureKey, new Point(PortalColliderSize, PortalColliderSize), Color.White));
+            entities.AddComponent(entity, new ZonePortalComponent(
+                portal.TargetZoneId,
+                portal.TargetEntryTag,
+                portal.RequiresInteract));
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Creates one campfire entity per campfire definition, bound to the zone it belongs to.</summary>
+    private static int SpawnCampfires(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+
+        for (int i = 0; i < zone.Campfires.Count; i++)
+        {
+            ZoneCampfireDefinition campfire = zone.Campfires[i];
+
+            if (string.IsNullOrWhiteSpace(campfire.CampfireId))
+            {
+                warn($"Zone '{zone.Id}' has a campfire without an id; it is skipped.");
+                continue;
+            }
+
+            int entity = entities.CreateEntity();
+            Vector2 center = GetSpawnCenter(layout, campfire.TileX, campfire.TileY);
+
+            entities.AddComponent(entity, new TransformComponent(center));
+            entities.AddComponent(entity, new FactionComponent(Faction.NeutralNPC));
+            entities.AddComponent(entity, new SpriteComponent(
+                CampfireTextureKey,
+                new Point(CampfireFrameSize, CampfireFrameSize),
+                CampfireTint));
+            entities.AddComponent(entity, new CampfireComponent(campfire.CampfireId, zone.Id));
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Creates the named quest giver entities of the zone, with their data-driven sprites and quest ids.</summary>
+    private static int SpawnNamedNpcs(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+
+        for (int i = 0; i < zone.Npcs.Count; i++)
+        {
+            ZoneNpcDefinition npc = zone.Npcs[i];
+
+            if (string.IsNullOrWhiteSpace(npc.NpcId))
+            {
+                warn($"Zone '{zone.Id}' has an NPC without an id; it is skipped.");
+                continue;
+            }
+
+            int entity = entities.CreateEntity();
+            Vector2 center = GetSpawnCenter(layout, npc.TileX, npc.TileY);
+
+            entities.AddComponent(entity, new TransformComponent(center));
+            entities.AddComponent(entity, new FactionComponent(Faction.NeutralNPC));
+            entities.AddComponent(entity, new ColliderComponent(
+                NamedNpcColliderWidth,
+                NamedNpcColliderHeight,
+                isSolid: true));
+            entities.AddComponent(entity, new SpriteComponent(GetNpcTextureKey(npc.NpcId)));
+            entities.AddComponent(entity, new SpriteAnimationComponent(AnimationClip.Idle));
+            entities.AddComponent(entity, new NPCComponent(npc.NpcId, npc.NameKey, npc.QuestId));
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Sprite key of a named NPC, for example <c>npc_warden</c>; the renderer falls back to a greybox.</summary>
+    public static string GetNpcTextureKey(string npcId)
+    {
+        return "npc_" + (npcId ?? string.Empty).Trim().ToLowerInvariant();
+    }
+
+    /// <summary>Center of a tile, or the layout center when the tile lies outside the map.</summary>
+    public static Vector2 GetSpawnCenter(ZoneMapLayout layout, int tileX, int tileY)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+
+        if (layout.Contains(tileX, tileY))
+        {
+            return layout.GetTileCenter(tileX, tileY);
+        }
+
+        return new Vector2(
+            layout.Width * layout.TileSize * 0.5f,
+            layout.Height * layout.TileSize * 0.5f);
+    }
+
     private static int GetZoneSeed(string zoneId)
     {
         uint hash = 2166136261u;
@@ -656,7 +913,11 @@ public static class ZoneLoaderService
 
         tile = ZoneTile.Floor;
 
-        if (blue > red + ColorChannelMargin && blue > green + ColorChannelMargin && blue > StrongChannelValue)
+        if (blue > YellowChannelThreshold && green > YellowChannelThreshold && red < StrongChannelValue)
+        {
+            spawnKind = ZoneSpawnKind.Portal;
+        }
+        else if (blue > red + ColorChannelMargin && blue > green + ColorChannelMargin && blue > StrongChannelValue)
         {
             spawnKind = ZoneSpawnKind.Player;
         }
@@ -726,9 +987,142 @@ public static class ZoneLoaderService
             AmbientAudioKey = dto.AmbientAudioKey.Trim(),
             BiomeTags = CopyTags(dto.BiomeTags),
             EnemyWeights = weights,
+            EntryPoints = CopyEntryPoints(dto.EntryPoints, id, path, warn),
+            Portals = CopyPortals(dto.Portals, id, path, warn),
+            Npcs = CopyNpcs(dto.Npcs, id, path, warn),
+            Campfires = CopyCampfires(dto.Campfires, id, path, warn),
         };
 
         return true;
+    }
+
+    private static Dictionary<string, Point> CopyEntryPoints(
+        Dictionary<string, TileDto?>? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        Dictionary<string, Point> points = new(StringComparer.OrdinalIgnoreCase);
+
+        if (source is null)
+        {
+            return points;
+        }
+
+        foreach (KeyValuePair<string, TileDto?> pair in source)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Key) || pair.Value is null)
+            {
+                warn($"Zone '{zoneId}' in {path}: an entry point has no name or tile; it is skipped.");
+                continue;
+            }
+
+            if (!points.TryAdd(pair.Key.Trim(), new Point(pair.Value.X, pair.Value.Y)))
+            {
+                warn($"Zone '{zoneId}' in {path}: duplicate entry point '{pair.Key}'; the first one wins.");
+            }
+        }
+
+        return points;
+    }
+
+    private static ZonePortalDefinition[] CopyPortals(
+        PortalDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZonePortalDefinition>();
+        }
+
+        List<ZonePortalDefinition> portals = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            PortalDto? dto = source[i];
+
+            if (dto is null || string.IsNullOrWhiteSpace(dto.TargetZoneId))
+            {
+                warn($"Zone '{zoneId}' in {path}: portal {i} has no target zone; it is skipped.");
+                continue;
+            }
+
+            portals.Add(new ZonePortalDefinition(
+                dto.X,
+                dto.Y,
+                dto.TargetZoneId.Trim(),
+                string.IsNullOrWhiteSpace(dto.TargetEntryTag)
+                    ? ZonePortalComponent.DefaultEntryTag
+                    : dto.TargetEntryTag.Trim(),
+                dto.RequiresInteract));
+        }
+
+        return portals.ToArray();
+    }
+
+    private static ZoneNpcDefinition[] CopyNpcs(
+        NpcDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZoneNpcDefinition>();
+        }
+
+        List<ZoneNpcDefinition> npcs = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            NpcDto? dto = source[i];
+
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Id))
+            {
+                warn($"Zone '{zoneId}' in {path}: NPC {i} has no id; it is skipped.");
+                continue;
+            }
+
+            npcs.Add(new ZoneNpcDefinition(
+                dto.Id.Trim(),
+                dto.NameKey ?? string.Empty,
+                dto.QuestId ?? string.Empty,
+                dto.X,
+                dto.Y));
+        }
+
+        return npcs.ToArray();
+    }
+
+    private static ZoneCampfireDefinition[] CopyCampfires(
+        CampfireDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZoneCampfireDefinition>();
+        }
+
+        List<ZoneCampfireDefinition> campfires = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            CampfireDto? dto = source[i];
+
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Id))
+            {
+                warn($"Zone '{zoneId}' in {path}: campfire {i} has no id; it is skipped.");
+                continue;
+            }
+
+            campfires.Add(new ZoneCampfireDefinition(dto.Id.Trim(), dto.X, dto.Y));
+        }
+
+        return campfires.ToArray();
     }
 
     private static bool TryCopyEnemyWeights(
@@ -843,5 +1237,55 @@ public static class ZoneLoaderService
         public string[]? BiomeTags { get; set; }
 
         public Dictionary<string, int>? EnemyWeights { get; set; }
+
+        public Dictionary<string, TileDto?>? EntryPoints { get; set; }
+
+        public PortalDto?[]? Portals { get; set; }
+
+        public NpcDto?[]? Npcs { get; set; }
+
+        public CampfireDto?[]? Campfires { get; set; }
+    }
+
+    private sealed class TileDto
+    {
+        public int X { get; set; }
+
+        public int Y { get; set; }
+    }
+
+    private sealed class PortalDto
+    {
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        public string? TargetZoneId { get; set; }
+
+        public string? TargetEntryTag { get; set; }
+
+        public bool RequiresInteract { get; set; }
+    }
+
+    private sealed class NpcDto
+    {
+        public string? Id { get; set; }
+
+        public string? NameKey { get; set; }
+
+        public string? QuestId { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+    }
+
+    private sealed class CampfireDto
+    {
+        public string? Id { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
     }
 }
