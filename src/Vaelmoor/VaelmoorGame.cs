@@ -9,10 +9,11 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Cleanup), spawns the
+/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), spawns the
 /// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
-/// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables.
+/// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables. The arena also holds quest
+/// givers whose quests come from <c>quests.json</c> and are handed in through <see cref="InteractionSystem"/>.
 /// </summary>
 public sealed class VaelmoorGame : Game, IGameStateRouter
 {
@@ -22,6 +23,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     private const int PlayerColliderWidth = 28;
     private const int PlayerColliderHeight = 22;
+
+    private const int NpcColliderWidth = 28;
+    private const int NpcColliderHeight = 24;
 
     private const int ArenaWidth = 1600;
     private const int ArenaHeight = 1200;
@@ -50,6 +54,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private EntityCleanupSystem _cleanup = null!;
     private LootSystem _loot = null!;
     private ProgressionSystem _progression = null!;
+    private QuestService _quests = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
 
@@ -57,6 +62,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, EnemyDefinition> _enemies = new Dictionary<string, EnemyDefinition>();
     private IReadOnlyDictionary<string, ZoneDefinition> _zones = new Dictionary<string, ZoneDefinition>();
     private IReadOnlyDictionary<string, DropTableDefinition> _dropTables = new Dictionary<string, DropTableDefinition>();
+    private IReadOnlyDictionary<string, QuestDefinition> _questDefinitions = new Dictionary<string, QuestDefinition>();
     private SkillCatalog _skills = SkillCatalog.Empty;
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
@@ -84,12 +90,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _enemies = DataLoader.LoadEnemies(Warn);
         _zones = ZoneLoaderService.LoadZones(Warn);
         _dropTables = DropTableLoader.LoadDropTables(Warn);
+        _questDefinitions = QuestLoader.LoadQuests(Warn);
         _skills = SkillLoader.LoadSkills(Warn);
 
         CreateArena(_world.Entities, _enemies);
+        CreateQuestGivers(_world.Entities);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
 
-        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Cleanup.
+        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new StealthSystem(_world.Entities, _input));
@@ -103,6 +111,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(_loot);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _world.AddSystem(_progression);
+        _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
+        _world.AddSystem(new InteractionSystem(_world.Entities, _input, _quests, _progression));
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
@@ -136,6 +146,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         _loot.Dispose();
         _progression.Dispose();
+        _quests.Dispose();
         _cleanup.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
@@ -344,6 +355,32 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         SpawnEnemy(entities, enemies, "BanditArcher", new Vector2(1140f, 420f));
         SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(420f, 960f));
         SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(540f, 1040f));
+    }
+
+    /// <summary>
+    /// Places the quest givers near the arena spawn. Their names are localization keys and their quest ids point
+    /// into <c>quests.json</c>; a quest that failed to load simply leaves the NPC without a hand-in.
+    /// </summary>
+    private static void CreateQuestGivers(EntityManager entities)
+    {
+        SpawnNpc(entities, new Vector2(680f, 700f), "Warden", "npc.warden.name", "HuntTheDireWolves");
+        SpawnNpc(entities, new Vector2(920f, 700f), "Quartermaster", "npc.quartermaster.name", "BreakTheBandits");
+        SpawnNpc(entities, new Vector2(800f, 800f), "MossWitch", "npc.mossWitch.name", "GatherGraveMoss");
+    }
+
+    /// <summary>
+    /// Builds a neutral, solid NPC with a greybox sprite, so it blocks movement and is drawn at its center
+    /// (center-origin rule) until the asset pipeline supplies <c>npc/{id}</c> art.
+    /// </summary>
+    private static void SpawnNpc(EntityManager entities, Vector2 position, string npcId, string nameKey, string questId)
+    {
+        int npc = entities.CreateEntity();
+
+        entities.AddComponent(npc, new TransformComponent(position));
+        entities.AddComponent(npc, new FactionComponent(Faction.NeutralNPC));
+        entities.AddComponent(npc, new ColliderComponent(NpcColliderWidth, NpcColliderHeight, isSolid: true));
+        entities.AddComponent(npc, new SpriteComponent("npc/" + npcId.ToLowerInvariant()));
+        entities.AddComponent(npc, new NPCComponent(npcId, nameKey, questId));
     }
 
     private static void SpawnEnemy(EntityManager entities, IReadOnlyDictionary<string, EnemyDefinition> enemies, string enemyId, Vector2 position)

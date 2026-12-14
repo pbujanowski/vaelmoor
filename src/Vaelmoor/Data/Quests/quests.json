@@ -1,0 +1,46 @@
+{
+  "quests": [
+    {
+      "id": "HuntTheDireWolves",
+      "titleKey": "quest.huntTheDireWolves.title",
+      "descriptionKey": "quest.huntTheDireWolves.description",
+      "objectives": [
+        { "type": "KillArchetype", "targetId": "Beast", "requiredCount": 3 }
+      ],
+      "rewards": {
+        "xp": 120,
+        "itemIds": [
+          "WolfFang"
+        ]
+      }
+    },
+    {
+      "id": "BreakTheBandits",
+      "titleKey": "quest.breakTheBandits.title",
+      "descriptionKey": "quest.breakTheBandits.description",
+      "objectives": [
+        { "type": "KillArchetype", "targetId": "Human", "requiredCount": 3 }
+      ],
+      "rewards": {
+        "xp": 160,
+        "itemIds": [
+          "HealingDraught"
+        ]
+      }
+    },
+    {
+      "id": "GatherGraveMoss",
+      "titleKey": "quest.gatherGraveMoss.title",
+      "descriptionKey": "quest.gatherGraveMoss.description",
+      "objectives": [
+        { "type": "CollectItem", "targetId": "GraveMoss", "requiredCount": 2 }
+      ],
+      "rewards": {
+        "xp": 80,
+        "itemIds": [
+          "StaminaTonic"
+        ]
+      }
+    }
+  ]
+}

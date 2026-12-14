@@ -1,0 +1,40 @@
+namespace Vaelmoor.Components;
+
+/// <summary>
+/// Marks a non-combat quest giver (T4.3). Pure data: <see cref="Systems.InteractionSystem"/> reads the quest id
+/// and the interact range when the player presses the interact key, while <c>quests.json</c> owns the quest
+/// itself. The entity is drawn through its <see cref="SpriteComponent"/> and is anchored at its center
+/// (center-origin rule).
+/// </summary>
+public struct NPCComponent
+{
+    /// <summary>Default distance in pixels in which the player may start a conversation.</summary>
+    public const float DefaultInteractRange = 72f;
+
+    /// <summary>Identifier of the NPC, for example <c>Warden</c>.</summary>
+    public string NpcId;
+
+    /// <summary>Localization key of the NPC name, for example <c>npc.warden.name</c>.</summary>
+    public string NameKey;
+
+    /// <summary>Quest the NPC offers and accepts; empty means the NPC only talks and has no quest.</summary>
+    public string QuestId;
+
+    /// <summary>Distance in pixels in which the player may interact with the NPC.</summary>
+    public float InteractRange;
+
+    /// <summary>Creates an NPC with the default interact range.</summary>
+    public NPCComponent(string npcId, string nameKey, string questId)
+        : this(npcId, nameKey, questId, DefaultInteractRange)
+    {
+    }
+
+    /// <summary>Creates an NPC with an explicit interact range. Negative values are clamped to zero.</summary>
+    public NPCComponent(string npcId, string nameKey, string questId, float interactRange)
+    {
+        NpcId = npcId ?? string.Empty;
+        NameKey = nameKey ?? string.Empty;
+        QuestId = questId ?? string.Empty;
+        InteractRange = MathF.Max(interactRange, 0f);
+    }
+}
