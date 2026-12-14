@@ -1,0 +1,491 @@
+using Vaelmoor;
+using Vaelmoor.Components;
+using Vaelmoor.Models;
+using Vaelmoor.Services;
+
+using Xunit;
+
+namespace Vaelmoor.Tests.Services;
+
+public sealed class SaveServiceTests : IDisposable
+{
+    private const string RustyBlade = "RustyBlade";
+    private const string Lantern = "Lantern";
+    private const string RaggedCloak = "RaggedCloak";
+    private const string HealingDraught = "HealingDraught";
+
+    private static readonly int[] _onePointProgress = { 1 };
+
+    private readonly EntityManager _entities = new();
+    private readonly EventBus _events = new();
+    private readonly Dictionary<string, EnemyDefinition> _enemies = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, QuestDefinition> _quests = new(StringComparer.OrdinalIgnoreCase);
+    private readonly QuestService _questService;
+    private readonly InventoryService _inventoryService;
+    private readonly SaveService _service;
+    private readonly string _saveDirectory;
+
+    public SaveServiceTests()
+    {
+        _saveDirectory = Path.Combine(Path.GetTempPath(), "vaelmoor-save-tests-" + Guid.NewGuid().ToString("N"));
+
+        _enemies["DireWolf"] = new EnemyDefinition
+        {
+            Id = "DireWolf",
+            Archetype = EnemyArchetype.Beast,
+        };
+
+        _quests["Hunt"] = Quest("Hunt", "Beast", 2);
+        _quests["Gather"] = Quest("Gather", "GraveMoss", 3);
+
+        Dictionary<string, ItemDefinition> items = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [RustyBlade] = new ItemDefinition
+            {
+                Id = RustyBlade,
+                NameKey = "item.rustyBlade.name",
+                DescriptionKey = "item.rustyBlade.description",
+                Type = ItemType.Weapon,
+                WeaponType = WeaponType.Sword,
+                Damage = 10f,
+            },
+            [Lantern] = new ItemDefinition
+            {
+                Id = Lantern,
+                NameKey = "item.lantern.name",
+                DescriptionKey = "item.lantern.description",
+                Type = ItemType.OffHand,
+                WeaponType = WeaponType.Lantern,
+            },
+            [RaggedCloak] = new ItemDefinition
+            {
+                Id = RaggedCloak,
+                NameKey = "item.raggedCloak.name",
+                DescriptionKey = "item.raggedCloak.description",
+                Type = ItemType.Armor,
+                Defense = 2f,
+            },
+            [HealingDraught] = new ItemDefinition
+            {
+                Id = HealingDraught,
+                NameKey = "item.healingDraught.name",
+                DescriptionKey = "item.healingDraught.description",
+                Type = ItemType.Consumable,
+                RestoreHealth = 40f,
+            },
+        };
+
+        _questService = new QuestService(_entities, _events, _quests, _enemies);
+        _inventoryService = new InventoryService(_entities, items);
+        _service = new SaveService(_entities, _questService, _inventoryService, _saveDirectory);
+    }
+
+    public void Dispose()
+    {
+        _questService.Dispose();
+
+        if (Directory.Exists(_saveDirectory))
+        {
+            Directory.Delete(_saveDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ConstructorRejectsNullDependencies()
+    {
+        Assert.Throws<ArgumentNullException>(() => new SaveService(null!, _questService, _inventoryService, _saveDirectory));
+        Assert.Throws<ArgumentNullException>(() => new SaveService(_entities, null!, _inventoryService, _saveDirectory));
+        Assert.Throws<ArgumentNullException>(() => new SaveService(_entities, _questService, null!, _saveDirectory));
+    }
+
+    [Fact]
+    public void DefaultDirectoryLivesUnderLocalApplicationData()
+    {
+        string directory = SaveService.GetDefaultSaveDirectory();
+
+        Assert.EndsWith(SaveService.ApplicationFolderName, directory);
+        Assert.StartsWith(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            directory);
+    }
+
+    [Fact]
+    public void SaveFilePathUsesTheSingleSlotName()
+    {
+        Assert.Equal(Path.Combine(_saveDirectory, SaveService.SaveFileName), _service.SaveFilePath);
+        Assert.Equal("save_slot_1.json", SaveService.SaveFileName);
+    }
+
+    [Fact]
+    public void SaveWritesTheFileSoHasSaveIsTrue()
+    {
+        int player = CreatePlayer();
+
+        Assert.False(_service.HasSave);
+        Assert.True(_service.Save(player, "CursedWoods"));
+        Assert.True(_service.HasSave);
+        Assert.True(File.Exists(_service.SaveFilePath));
+    }
+
+    [Fact]
+    public void SaveCreatesAMissingDirectory()
+    {
+        int player = CreatePlayer();
+        string nested = Path.Combine(_saveDirectory, "nested", "save");
+        SaveService service = new(_entities, _questService, _inventoryService, nested);
+
+        Assert.True(service.Save(player));
+        Assert.True(File.Exists(Path.Combine(nested, SaveService.SaveFileName)));
+    }
+
+    [Fact]
+    public void SaveAndLoadRoundTripThePlayerState()
+    {
+        int player = CreatePlayer();
+
+        ref StatsComponent savedStats = ref _entities.GetPool<StatsComponent>().Get(player);
+        savedStats.CurrentXP = 42;
+        ref SkillComponent savedSkills = ref _entities.GetPool<SkillComponent>().Get(player);
+        savedSkills.UnspentSkillPoints = 3;
+
+        Assert.True(_service.Save(player, "CursedWoods"));
+
+        SaveData data = Assert.IsType<SaveData>(_service.Load());
+        Assert.Equal(SaveData.CurrentVersion, data.Version);
+        Assert.Equal("Vanguard", data.ClassId);
+        Assert.Equal(1, data.Level);
+        Assert.Equal(42, data.CurrentXP);
+        Assert.Equal(3, data.UnspentSkillPoints);
+        Assert.Equal("CursedWoods", data.LastCampfireZoneId);
+    }
+
+    [Fact]
+    public void LoadReturnsNullWithoutASaveFile()
+    {
+        Assert.Null(_service.Load());
+        Assert.False(_service.TryLoad(CreatePlayer()));
+    }
+
+    [Fact]
+    public void LoadReturnsNullForInvalidJsonWithoutThrowing()
+    {
+        Directory.CreateDirectory(_saveDirectory);
+        File.WriteAllText(_service.SaveFilePath, "{ not json");
+
+        Assert.Null(_service.Load());
+    }
+
+    [Fact]
+    public void LoadRefusesANewerSaveVersion()
+    {
+        Directory.CreateDirectory(_saveDirectory);
+        File.WriteAllText(_service.SaveFilePath, "{ \"version\": 999 }");
+
+        Assert.Null(_service.Load());
+    }
+
+    [Fact]
+    public void CaptureReturnsTheInventoryEquipmentAndSkills()
+    {
+        int player = CreatePlayer();
+        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
+        inventory.Items.Add(new InventorySlot(HealingDraught, 2));
+        InventorySlot empty = new(string.Empty, 5);
+        inventory.Items.Add(empty);
+
+        ref EquipmentComponent equipment = ref _entities.GetPool<EquipmentComponent>().Get(player);
+        equipment.MainHandItemId = RustyBlade;
+
+        _entities.GetPool<SkillComponent>().Get(player).UnlockedSkills["swordMastery"] = 2;
+
+        SaveData data = Assert.IsType<SaveData>(_service.Capture(player));
+
+        InventoryItemSaveData slot = Assert.Single(data.InventoryItems);
+        Assert.Equal(HealingDraught, slot.ItemId);
+        Assert.Equal(2, slot.Quantity);
+        Assert.Equal(RustyBlade, data.EquippedItems.MainHandItemId);
+        Assert.Equal(2, data.UnlockedSkills["swordMastery"]);
+    }
+
+    [Fact]
+    public void CaptureReturnsNullForADestroyedEntity()
+    {
+        int player = CreatePlayer();
+        _entities.DestroyEntity(player);
+
+        Assert.Null(_service.Capture(player));
+        Assert.False(_service.Save(player));
+    }
+
+    [Fact]
+    public void ApplyCopiesStatsInventoryEquipmentAndSkillsOntoAnotherPlayer()
+    {
+        int source = CreatePlayer();
+        ref StatsComponent sourceStats = ref _entities.GetPool<StatsComponent>().Get(source);
+        sourceStats.Level = 4;
+        sourceStats.CurrentXP = 120;
+        sourceStats.NextLevelXP = 340;
+        sourceStats.Strength = 9;
+        sourceStats.Dexterity = 7;
+        sourceStats.Vitality = 6;
+        sourceStats.Endurance = 5;
+        sourceStats.CurrentHealth = 70f;
+        sourceStats.MaxHealth = 140f;
+        sourceStats.CurrentStamina = 30f;
+        sourceStats.MaxStamina = 110f;
+        sourceStats.CurrentDread = 25f;
+
+        InventoryComponent sourceInventory = _entities.GetPool<InventoryComponent>().Get(source);
+        sourceInventory.Items.Add(new InventorySlot(RustyBlade, 1));
+        sourceInventory.Items.Add(new InventorySlot(Lantern, 1));
+        sourceInventory.Items.Add(new InventorySlot(RaggedCloak, 1));
+        ref EquipmentComponent sourceEquipment = ref _entities.GetPool<EquipmentComponent>().Get(source);
+        sourceEquipment.MainHandItemId = RustyBlade;
+
+        ref SkillComponent sourceSkills = ref _entities.GetPool<SkillComponent>().Get(source);
+        sourceSkills.UnspentAttributePoints = 2;
+        sourceSkills.UnspentSkillPoints = 1;
+        sourceSkills.UnlockedSkills["swordMastery"] = 2;
+        sourceSkills.UnlockedSkills["unused"] = 0;
+
+        SaveData data = Assert.IsType<SaveData>(_service.Capture(source, "CursedWoods"));
+
+        int target = CreatePlayer();
+        Assert.True(_service.Apply(target, data));
+
+        StatsComponent stats = _entities.GetPool<StatsComponent>().Get(target);
+        Assert.Equal(4, stats.Level);
+        Assert.Equal(120, stats.CurrentXP);
+        Assert.Equal(340, stats.NextLevelXP);
+        Assert.Equal(9, stats.Strength);
+        Assert.Equal(7, stats.Dexterity);
+        Assert.Equal(6, stats.Vitality);
+        Assert.Equal(5, stats.Endurance);
+        Assert.Equal(70f, stats.CurrentHealth);
+        Assert.Equal(140f, stats.MaxHealth);
+        Assert.Equal(30f, stats.CurrentStamina);
+        Assert.Equal(110f, stats.MaxStamina);
+        Assert.Equal(25f, stats.CurrentDread);
+
+        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(target);
+        Assert.Equal(3, inventory.Items.Count);
+        Assert.Contains(inventory.Items, slot => slot.ItemId == Lantern && slot.Quantity == 1);
+
+        EquipmentComponent equipment = _entities.GetPool<EquipmentComponent>().Get(target);
+        Assert.Equal(RustyBlade, equipment.MainHandItemId);
+
+        SkillComponent skills = _entities.GetPool<SkillComponent>().Get(target);
+        Assert.Equal(2, skills.UnspentAttributePoints);
+        Assert.Equal(1, skills.UnspentSkillPoints);
+        Assert.Equal(2, skills.UnlockedSkills["swordMastery"]);
+        Assert.False(skills.UnlockedSkills.ContainsKey("unused"));
+    }
+
+    [Fact]
+    public void ApplyClampsVitalsAndDreadIntoValidRanges()
+    {
+        int player = CreatePlayer();
+        SaveData data = new()
+        {
+            ClassId = "Vanguard",
+            Level = 0,
+            CurrentXP = -50,
+            CurrentHealth = 999f,
+            MaxHealth = 100f,
+            CurrentStamina = -20f,
+            MaxStamina = 80f,
+            CurrentDread = 500f,
+            Attributes = new AttributeSaveData { Strength = -3 },
+        };
+
+        Assert.True(_service.Apply(player, data));
+
+        StatsComponent stats = _entities.GetPool<StatsComponent>().Get(player);
+        Assert.Equal(1, stats.Level);
+        Assert.Equal(0, stats.CurrentXP);
+        Assert.Equal(100f, stats.CurrentHealth);
+        Assert.Equal(0f, stats.CurrentStamina);
+        Assert.Equal(StatsComponent.MaxDread, stats.CurrentDread);
+        Assert.Equal(0, stats.Strength);
+    }
+
+    [Fact]
+    public void ApplyKeepsClassPoolsWhenTheSaveHasNoUsableMaximum()
+    {
+        int player = CreatePlayer();
+        StatsComponent before = _entities.GetPool<StatsComponent>().Get(player);
+        SaveData data = new()
+        {
+            MaxHealth = 0f,
+            MaxStamina = float.NaN,
+        };
+
+        Assert.True(_service.Apply(player, data));
+
+        StatsComponent stats = _entities.GetPool<StatsComponent>().Get(player);
+        Assert.Equal(before.MaxHealth, stats.MaxHealth);
+        Assert.Equal(before.MaxStamina, stats.MaxStamina);
+    }
+
+    [Fact]
+    public void ApplyRestoresActiveAndCompletedQuests()
+    {
+        Assert.True(_questService.AcceptQuest("Hunt"));
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), CreatePlayer()));
+        Assert.True(_questService.AcceptQuest("Gather"));
+
+        int source = CreatePlayer();
+        SaveData data = Assert.IsType<SaveData>(_service.Capture(source));
+        Assert.Equal(2, data.ActiveQuests.Count);
+
+        QuestService restored = new(_entities, _events, _quests, _enemies);
+        SaveService service = new(_entities, restored, _inventoryService, _saveDirectory);
+        int target = CreatePlayer();
+
+        Assert.True(service.Apply(target, data));
+
+        Assert.Equal(QuestState.InProgress, restored.GetState("Hunt"));
+        Assert.Equal(QuestState.InProgress, restored.GetState("Gather"));
+        Assert.Equal(1, restored.FindActiveQuest("Hunt")!.GetObjectiveProgress(0));
+
+        restored.Dispose();
+    }
+
+    [Fact]
+    public void ApplyRestoresCompletedQuestsSoTheyCannotBeAcceptedAgain()
+    {
+        Assert.True(_questService.AcceptQuest("Hunt"));
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), CreatePlayer()));
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), CreatePlayer()));
+        Assert.True(_questService.TryTurnIn("Hunt", out _));
+
+        SaveData data = Assert.IsType<SaveData>(_service.Capture(CreatePlayer()));
+
+        QuestService restored = new(_entities, _events, _quests, _enemies);
+        SaveService service = new(_entities, restored, _inventoryService, _saveDirectory);
+
+        Assert.True(service.Apply(CreatePlayer(), data));
+
+        Assert.Equal(QuestState.Completed, restored.GetState("Hunt"));
+        Assert.False(restored.AcceptQuest("Hunt"));
+
+        restored.Dispose();
+    }
+
+    [Fact]
+    public void ApplyRejectsUnknownOrDeadEntities()
+    {
+        SaveData data = new();
+
+        Assert.False(_service.Apply(EntityManager.InvalidEntity, data));
+        Assert.False(_service.Apply(999, data));
+
+        int player = CreatePlayer();
+        _entities.DestroyEntity(player);
+
+        Assert.False(_service.Apply(player, data));
+    }
+
+    [Fact]
+    public void ApplySkipsUnknownSavedSkillAndQuestIds()
+    {
+        int player = CreatePlayer();
+        SaveData data = new()
+        {
+            ActiveQuests = new List<ActiveQuestSaveData>
+            {
+                new() { QuestId = "Missing", ObjectiveProgress = _onePointProgress },
+                new() { QuestId = string.Empty },
+            },
+            CompletedQuestIds = new List<string> { "Missing", string.Empty },
+        };
+
+        Assert.True(_service.Apply(player, data));
+
+        Assert.Empty(_questService.ActiveQuests);
+        Assert.Empty(_questService.CompletedQuestIds);
+    }
+
+    [Fact]
+    public void TryLoadAppliesTheStoredSlot()
+    {
+        int source = CreatePlayer();
+        ref StatsComponent sourceStats = ref _entities.GetPool<StatsComponent>().Get(source);
+        sourceStats.CurrentXP = 77;
+        Assert.True(_service.Save(source));
+
+        int target = CreatePlayer();
+        Assert.True(_service.TryLoad(target));
+
+        Assert.Equal(77, _entities.GetPool<StatsComponent>().Get(target).CurrentXP);
+    }
+
+    [Fact]
+    public void SavingTwiceOverwritesTheSlot()
+    {
+        int player = CreatePlayer();
+        Assert.True(_service.Save(player));
+        ref StatsComponent savedStats = ref _entities.GetPool<StatsComponent>().Get(player);
+        savedStats.CurrentXP = 10;
+        Assert.True(_service.Save(player));
+
+        SaveData data = Assert.IsType<SaveData>(_service.Load());
+        Assert.Equal(10, data.CurrentXP);
+    }
+
+    private int CreatePlayer()
+    {
+        int player = _entities.CreateEntity();
+
+        _entities.AddComponent(player, new TransformComponent(Microsoft.Xna.Framework.Vector2.Zero));
+        _entities.AddComponent(player, new PlayerTagComponent());
+        _entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            Level = 1,
+            NextLevelXP = 100,
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentStamina = 80f,
+            MaxStamina = 80f,
+            StaminaRegenRate = 16f,
+        });
+        _entities.AddComponent(player, new InventoryComponent());
+        _entities.AddComponent(player, new EquipmentComponent());
+        _entities.AddComponent(player, new SkillComponent());
+
+        return player;
+    }
+
+    private int CreateEnemy()
+    {
+        int enemy = _entities.CreateEntity();
+
+        _entities.AddComponent(enemy, new StatsComponent("DireWolf", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 0f,
+            MaxHealth = 10f,
+        });
+
+        return enemy;
+    }
+
+    private static QuestDefinition Quest(string id, string targetId, int requiredCount)
+    {
+        return new QuestDefinition
+        {
+            Id = id,
+            TitleKey = "quest." + id + ".title",
+            DescriptionKey = "quest." + id + ".description",
+            Objectives = new[]
+            {
+                new QuestObjectiveDefinition
+                {
+                    Type = id == "Gather" ? QuestObjectiveType.CollectItem : QuestObjectiveType.KillArchetype,
+                    TargetId = targetId,
+                    RequiredCount = requiredCount,
+                },
+            },
+            Rewards = new QuestRewardDefinition(),
+        };
+    }
+}

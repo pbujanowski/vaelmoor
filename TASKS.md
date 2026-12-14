@@ -39,5 +39,5 @@
 ## Phase 5: Core Game Loop, AI Audio-Visuals & Polish
 - [x] **T5.1:** AI Sprite & Audio Asset Pipeline (`AssetManifest`, Sprite Animations, `AudioService` & Ambient Loops)
 - [x] **T5.2:** Campfire Hub, Player Death & Respawn Loop (Safe Zone, Dread Reset & Death Penalty)
-- [ ] **T5.3:** Save & Load System (JSON Serialization of Player Stats, Inventory, Equipment & Quests)
+- [x] **T5.3:** Save & Load System (JSON Serialization of Player Stats, Inventory, Equipment & Quests)
 - [ ] **T5.4:** Combat Juiciness (`FloatingCombatText`, Telegraph Decals) & JSON Data Integrity Validator Tests

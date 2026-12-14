@@ -383,6 +383,32 @@ public sealed class HudRenderer : IDisposable
         };
     }
 
+    /// <summary>
+    /// Main menu option under the class picker, for example <c>Continue</c> when a save slot exists (T5.3).
+    /// </summary>
+    public void DrawMenuOption(string label)
+    {
+        if (string.IsNullOrEmpty(label))
+        {
+            return;
+        }
+
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+
+        int width = MeasureTextWidth(label) + (PanelPadding * 2);
+        int height = LineHeight + (PanelPadding * 2);
+        Rectangle panel = new(
+            (_viewport.Width - width) / 2,
+            (_viewport.Height / 2) + 80,
+            width,
+            height);
+
+        DrawPanel(panel);
+        DrawText(label, panel.X + PanelPadding, panel.Y + PanelPadding, _labelColor);
+
+        _spriteBatch.End();
+    }
+
     /// <summary>Draws the whole HUD in screen space. Call once per frame while the world is visible.</summary>
     public void Draw()
     {

@@ -57,7 +57,7 @@ public sealed class InteractionSystemTests : IDisposable
 
         _progression = new ProgressionSystem(_entities, _events, _enemies, catalog);
         _quests = new QuestService(_entities, _events, _questBook, _enemies);
-        _system = new InteractionSystem(_entities, _input, _quests, _progression);
+        _system = new InteractionSystem(_entities, _events, _input, _quests, _progression);
     }
 
     public void Dispose()
@@ -69,10 +69,11 @@ public sealed class InteractionSystemTests : IDisposable
     [Fact]
     public void ConstructorRejectsNullDependencies()
     {
-        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(null!, _input, _quests, _progression));
-        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, null!, _quests, _progression));
-        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, _input, null!, _progression));
-        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, _input, _quests, null!));
+        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(null!, _events, _input, _quests, _progression));
+        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, null!, _input, _quests, _progression));
+        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, _events, null!, _quests, _progression));
+        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, _events, _input, null!, _progression));
+        Assert.Throws<ArgumentNullException>(() => new InteractionSystem(_entities, _events, _input, _quests, null!));
     }
 
     [Fact]
@@ -202,6 +203,31 @@ public sealed class InteractionSystemTests : IDisposable
         InventorySlot slot = Assert.Single(inventory.Items);
         Assert.Equal("WolfFang", slot.ItemId);
         Assert.Equal(1, slot.Quantity);
+    }
+
+    [Fact]
+    public void HandingInAQuestPublishesQuestCompletedOnce()
+    {
+        List<QuestCompletedEvent> published = new();
+        _events.Subscribe<QuestCompletedEvent>(published.Add);
+
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        CreateNpc(new Vector2(30f, 0f), "Hunt");
+
+        PressInteract();
+
+        Assert.Empty(published);
+
+        Kill("DireWolf", player);
+        Kill("DireWolf", player);
+        PressInteract();
+        PressInteract();
+
+        QuestCompletedEvent completed = Assert.Single(published);
+        Assert.Equal(player, completed.PlayerId);
+        Assert.Equal("Hunt", completed.QuestId);
+
+        _events.Unsubscribe<QuestCompletedEvent>(published.Add);
     }
 
     [Fact]
