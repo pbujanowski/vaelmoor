@@ -81,6 +81,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private AssetManager _assets = null!;
     private AudioService _audio = null!;
     private HudRenderer _hud = null!;
+    private FloatingTextSystem _floatingText = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
 
@@ -149,7 +150,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
-        _world.AddSystem(new StealthSystem(_world.Entities, _input, _items));
+        _world.AddSystem(new StealthSystem(_world.Entities, _input, _items, _world.Events));
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
@@ -174,6 +175,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.AddSystem(new AnimationSystem(_world.Entities));
+        _floatingText = new FloatingTextSystem(_world.Entities, _world.Events, _camera, GraphicsDevice, _localization);
+        _world.AddSystem(_floatingText);
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
@@ -219,6 +222,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _progression.Dispose();
         _quests.Dispose();
         _cleanup.Dispose();
+        _floatingText.Dispose();
         _hud.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
@@ -351,6 +355,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _renderer.Draw();
+        _floatingText.Draw();
         _debugRenderer.Draw();
         _hud.Draw();
 

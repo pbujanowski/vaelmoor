@@ -40,4 +40,4 @@
 - [x] **T5.1:** AI Sprite & Audio Asset Pipeline (`AssetManifest`, Sprite Animations, `AudioService` & Ambient Loops)
 - [x] **T5.2:** Campfire Hub, Player Death & Respawn Loop (Safe Zone, Dread Reset & Death Penalty)
 - [x] **T5.3:** Save & Load System (JSON Serialization of Player Stats, Inventory, Equipment & Quests)
-- [ ] **T5.4:** Combat Juiciness (`FloatingCombatText`, Telegraph Decals) & JSON Data Integrity Validator Tests
+- [x] **T5.4:** Combat Juiciness (`FloatingCombatText`, Telegraph Decals) & JSON Data Integrity Validator Tests

@@ -284,6 +284,12 @@ public sealed class MeleeCombatSystem : ISystem
                 continue;
             }
 
+            // The directional melee rule reports its backstab flag as IsCrit; the floating text shows both labels.
+            if (hit.IsCrit)
+            {
+                _events.Publish(new BackstabEvent(hit.SourceId, hit.TargetId));
+            }
+
             _events.Publish(new DamageDealtEvent(hit.SourceId, hit.TargetId, hit.Amount, hit.IsCrit, hit.HitDirection));
 
             if (hit.Died)

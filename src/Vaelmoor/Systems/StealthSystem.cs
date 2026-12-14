@@ -67,6 +67,7 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly InputService _input;
+    private readonly EventBus? _events;
 
     /// <summary>
     /// Creates the system. With the optional <paramref name="items"/> catalogue the lantern can only be lit while a
@@ -75,7 +76,8 @@ public sealed class StealthSystem : ISystem
     public StealthSystem(
         EntityManager entities,
         InputService input,
-        IReadOnlyDictionary<string, ItemDefinition>? items = null)
+        IReadOnlyDictionary<string, ItemDefinition>? items = null,
+        EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -91,6 +93,7 @@ public sealed class StealthSystem : ISystem
         _equipments = entities.GetPool<EquipmentComponent>();
         _items = items;
         _input = input;
+        _events = events;
     }
 
     public void Update(float dt)
@@ -203,6 +206,7 @@ public sealed class StealthSystem : ISystem
         }
 
         ref StatsComponent stats = ref _stats.Get(player);
+        bool wasAtMaxDread = stats.CurrentDread >= StatsComponent.MaxDread;
         float dread = stats.CurrentDread;
 
         if (stealth.IsLanternLit)
@@ -221,6 +225,15 @@ public sealed class StealthSystem : ISystem
 
         if (atMaxDread)
         {
+            if (!wasAtMaxDread)
+            {
+                Vector2 position = _transforms.TryGet(player, out TransformComponent transform)
+                    ? transform.Position
+                    : Vector2.Zero;
+
+                _events?.Publish(new DreadMaxReachedEvent(player, position));
+            }
+
             AttractMonsters(player);
         }
     }

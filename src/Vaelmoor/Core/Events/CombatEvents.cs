@@ -35,6 +35,25 @@ public readonly struct DamageDealtEvent
 }
 
 /// <summary>
+/// Published by the combat system when a melee hit landed on the back of its target (T5.4). Floating combat
+/// text and SFX subscribe to it, so <see cref="DamageDealtEvent"/> stays a plain damage report.
+/// </summary>
+public readonly struct BackstabEvent
+{
+    public BackstabEvent(int attackerId, int targetId)
+    {
+        AttackerId = attackerId;
+        TargetId = targetId;
+    }
+
+    /// <summary>Entity that landed the backstab.</summary>
+    public int AttackerId { get; }
+
+    /// <summary>Entity that was hit from behind.</summary>
+    public int TargetId { get; }
+}
+
+/// <summary>
 /// Published when an entity's health reaches zero. Cleanup, loot, quest and XP systems react to it without
 /// the combat system knowing about them.
 /// </summary>
