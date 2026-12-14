@@ -276,6 +276,58 @@ public sealed class QuestService : IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Restores one accepted quest from a save file (T5.3): its state becomes <see cref="QuestState.InProgress"/>, or
+    /// <see cref="QuestState.ReadyToTurnIn"/> when the saved counters already meet every requirement. Counters are
+    /// clamped to the required count and missing entries load as zero. Returns <see langword="false"/> for an unknown
+    /// or blank id, a completed quest or a quest that is already active.
+    /// </summary>
+    public bool RestoreQuest(string questId, ReadOnlySpan<int> objectiveProgress)
+    {
+        if (string.IsNullOrWhiteSpace(questId)
+            || !_quests.TryGetValue(questId, out QuestDefinition? definition)
+            || _completedQuestIds.Contains(definition.Id)
+            || FindActiveQuest(definition.Id) is not null)
+        {
+            return false;
+        }
+
+        ActiveQuest quest = new(definition);
+        IReadOnlyList<QuestObjectiveDefinition> objectives = definition.Objectives;
+
+        for (int i = 0; i < objectives.Count; i++)
+        {
+            int progress = i < objectiveProgress.Length ? objectiveProgress[i] : 0;
+
+            if (progress > 0)
+            {
+                quest.AddProgress(i, progress);
+            }
+        }
+
+        if (quest.AreObjectivesComplete)
+        {
+            quest.State = QuestState.ReadyToTurnIn;
+        }
+
+        _activeQuests.Add(quest);
+        return true;
+    }
+
+    /// <summary>
+    /// Restores one handed-in quest from a save file (T5.3). Returns <see langword="false"/> for a blank or unknown id,
+    /// or when the quest is already recorded as completed.
+    /// </summary>
+    public bool RestoreCompletedQuest(string questId)
+    {
+        if (string.IsNullOrWhiteSpace(questId) || !_quests.ContainsKey(questId))
+        {
+            return false;
+        }
+
+        return _completedQuestIds.Add(questId);
+    }
+
     /// <summary>Removes both event subscriptions. The bus keeps no reference to the service afterwards.</summary>
     public void Dispose()
     {

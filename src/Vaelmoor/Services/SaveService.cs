@@ -1,0 +1,478 @@
+using System.Diagnostics;
+using System.Text.Json;
+
+using Vaelmoor.Components;
+using Vaelmoor.Models;
+
+namespace Vaelmoor.Services;
+
+/// <summary>
+/// Saves and loads one player slot with <c>System.Text.Json</c> (T5.3).
+/// <para>
+/// The file lives at <c>save_slot_1.json</c> inside
+/// <c>Environment.SpecialFolder.LocalApplicationData/Vaelmoor/</c>. <see cref="Capture"/> turns the live ECS state of a
+/// player into a <see cref="SaveData"/> (class, level and experience, attributes, skill ranks, inventory, equipment,
+/// active and completed quests, last campfire zone, vitals), and <see cref="Apply"/> copies such a snapshot back onto
+/// a player entity. Inventory and equipment go through <see cref="InventoryService"/>, so the class and hand rules are
+/// checked once on load as well.
+/// </para>
+/// <para>
+/// A missing, unreadable or malformed file never throws: it is reported through the warning sink and
+/// <see cref="Load"/> returns <see langword="null"/> (AGENTS.md fallback rule). Saving is not part of the update loop,
+/// so the helper lists here may allocate.
+/// </para>
+/// </summary>
+public sealed class SaveService
+{
+    /// <summary>File name of the single save slot.</summary>
+    public const string SaveFileName = "save_slot_1.json";
+
+    /// <summary>Folder inside the local application data directory that holds the save file.</summary>
+    public const string ApplicationFolderName = "Vaelmoor";
+
+    private static readonly JsonSerializerOptions _jsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    private readonly EntityManager _entities;
+    private readonly QuestService _quests;
+    private readonly InventoryService _inventoryService;
+    private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly Action<string> _warn;
+
+    /// <summary>
+    /// Creates the service. <paramref name="saveDirectory"/> defaults to the local application data folder; a test or
+    /// another host may point it at a temporary directory instead.
+    /// </summary>
+    public SaveService(
+        EntityManager entities,
+        QuestService quests,
+        InventoryService inventoryService,
+        string? saveDirectory = null,
+        Action<string>? warningSink = null)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(quests);
+        ArgumentNullException.ThrowIfNull(inventoryService);
+
+        _entities = entities;
+        _quests = quests;
+        _inventoryService = inventoryService;
+        _stats = entities.GetPool<StatsComponent>();
+        _skills = entities.GetPool<SkillComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
+        _equipment = entities.GetPool<EquipmentComponent>();
+        _warn = warningSink ?? DefaultWarningSink;
+
+        SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
+            ? GetDefaultSaveDirectory()
+            : saveDirectory;
+    }
+
+    /// <summary>Directory that holds the save file.</summary>
+    public string SaveDirectory { get; }
+
+    /// <summary>Full path of <c>save_slot_1.json</c>.</summary>
+    public string SaveFilePath => Path.Combine(SaveDirectory, SaveFileName);
+
+    /// <summary>True when a save file exists, so the main menu can offer <c>Continue</c>.</summary>
+    public bool HasSave => File.Exists(SaveFilePath);
+
+    /// <summary>Save directory under <see cref="Environment.SpecialFolder.LocalApplicationData"/>.</summary>
+    public static string GetDefaultSaveDirectory()
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ApplicationFolderName);
+    }
+
+    /// <summary>
+    /// Snapshot of the player state, or <see langword="null"/> when the entity is missing its stats or skills
+    /// component. <paramref name="lastCampfireZoneId"/> is stored as <see cref="SaveData.LastCampfireZoneId"/>.
+    /// </summary>
+    public SaveData? Capture(int playerId, string lastCampfireZoneId = "")
+    {
+        if (!_entities.IsAlive(playerId)
+            || !_stats.TryGet(playerId, out StatsComponent stats)
+            || !_skills.TryGet(playerId, out SkillComponent skills))
+        {
+            return null;
+        }
+
+        SaveData data = new()
+        {
+            Version = SaveData.CurrentVersion,
+            ClassId = stats.ClassId ?? string.Empty,
+            Level = stats.Level,
+            CurrentXP = stats.CurrentXP,
+            NextLevelXP = stats.NextLevelXP,
+            UnspentAttributePoints = skills.UnspentAttributePoints,
+            UnspentSkillPoints = skills.UnspentSkillPoints,
+            CurrentHealth = stats.CurrentHealth,
+            MaxHealth = stats.MaxHealth,
+            CurrentStamina = stats.CurrentStamina,
+            MaxStamina = stats.MaxStamina,
+            StaminaRegenRate = stats.StaminaRegenRate,
+            CurrentDread = stats.CurrentDread,
+            LastCampfireZoneId = lastCampfireZoneId ?? string.Empty,
+            Attributes = new AttributeSaveData
+            {
+                Strength = stats.Strength,
+                Dexterity = stats.Dexterity,
+                Vitality = stats.Vitality,
+                Endurance = stats.Endurance,
+            },
+        };
+
+        foreach (KeyValuePair<string, int> skill in skills.UnlockedSkills)
+        {
+            if (!string.IsNullOrWhiteSpace(skill.Key) && skill.Value > 0)
+            {
+                data.UnlockedSkills[skill.Key] = skill.Value;
+            }
+        }
+
+        if (_inventories.TryGet(playerId, out InventoryComponent inventory))
+        {
+            for (int i = 0; i < inventory.Items.Count; i++)
+            {
+                InventorySlot slot = inventory.Items[i];
+
+                if (slot.Quantity > 0 && !string.IsNullOrWhiteSpace(slot.ItemId))
+                {
+                    data.InventoryItems.Add(new InventoryItemSaveData
+                    {
+                        ItemId = slot.ItemId,
+                        Quantity = slot.Quantity,
+                    });
+                }
+            }
+        }
+
+        if (_equipment.TryGet(playerId, out EquipmentComponent equipment))
+        {
+            data.EquippedItems = new EquipmentSaveData
+            {
+                MainHandItemId = equipment.MainHandItemId ?? string.Empty,
+                OffHandItemId = equipment.OffHandItemId ?? string.Empty,
+                ArmorItemId = equipment.ArmorItemId ?? string.Empty,
+            };
+        }
+
+        IReadOnlyList<ActiveQuest> activeQuests = _quests.ActiveQuests;
+
+        for (int i = 0; i < activeQuests.Count; i++)
+        {
+            ActiveQuest quest = activeQuests[i];
+            ReadOnlySpan<int> progress = quest.ObjectiveProgress;
+
+            data.ActiveQuests.Add(new ActiveQuestSaveData
+            {
+                QuestId = quest.Definition.Id,
+                ObjectiveProgress = progress.ToArray(),
+            });
+        }
+
+        foreach (string questId in _quests.CompletedQuestIds)
+        {
+            data.CompletedQuestIds.Add(questId);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// Captures the player and writes the slot. Returns <see langword="false"/> when the player has no snapshot or the
+    /// file cannot be written; the warning sink names the reason.
+    /// </summary>
+    public bool Save(int playerId, string lastCampfireZoneId = "")
+    {
+        SaveData? data = Capture(playerId, lastCampfireZoneId);
+
+        if (data is null)
+        {
+            _warn($"Cannot save entity {playerId}: it has no stats or skills component.");
+            return false;
+        }
+
+        return Save(data);
+    }
+
+    /// <summary>Writes a snapshot to the slot. Creates the save directory when it is missing.</summary>
+    public bool Save(SaveData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+
+        try
+        {
+            Directory.CreateDirectory(SaveDirectory);
+            string json = JsonSerializer.Serialize(data, _jsonOptions);
+            File.WriteAllText(SaveFilePath, json);
+            return true;
+        }
+        catch (JsonException exception)
+        {
+            _warn($"Save data could not be serialized ({SaveFilePath}): {exception.Message}");
+            return false;
+        }
+        catch (IOException exception)
+        {
+            _warn($"Save file could not be written ({SaveFilePath}): {exception.Message}");
+            return false;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            _warn($"Save file could not be written ({SaveFilePath}): {exception.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the slot. Returns <see langword="null"/> when the file is missing, has invalid JSON, is empty or comes
+    /// from a newer format.
+    /// </summary>
+    public SaveData? Load()
+    {
+        if (!File.Exists(SaveFilePath))
+        {
+            return null;
+        }
+
+        SaveData? data;
+
+        try
+        {
+            string json = File.ReadAllText(SaveFilePath);
+            data = JsonSerializer.Deserialize<SaveData>(json, _jsonOptions);
+        }
+        catch (JsonException exception)
+        {
+            _warn($"Save file has invalid JSON ({SaveFilePath}): {exception.Message}");
+            return null;
+        }
+        catch (IOException exception)
+        {
+            _warn($"Save file could not be read ({SaveFilePath}): {exception.Message}");
+            return null;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            _warn($"Save file could not be read ({SaveFilePath}): {exception.Message}");
+            return null;
+        }
+
+        if (data is null)
+        {
+            _warn($"Save file is empty or null: {SaveFilePath}");
+            return null;
+        }
+
+        if (data.Version > SaveData.CurrentVersion)
+        {
+            _warn($"Save file version {data.Version} is newer than {SaveData.CurrentVersion}; it is not loaded.");
+            return null;
+        }
+
+        return data;
+    }
+
+    /// <summary>Loads the slot and applies it to the player. Returns <see langword="false"/> when either step fails.</summary>
+    public bool TryLoad(int playerId)
+    {
+        SaveData? data = Load();
+        return data is not null && Apply(playerId, data);
+    }
+
+    /// <summary>
+    /// Copies a snapshot onto a player entity: vitals, level, experience, attributes, skill ranks and unspent points,
+    /// inventory, equipment and quest progress. The class id is not changed, because the player was already created
+    /// from its class. Returns <see langword="false"/> when the entity is gone or has no stats.
+    /// </summary>
+    public bool Apply(int playerId, SaveData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+
+        if (!_entities.IsAlive(playerId) || !_stats.Contains(playerId))
+        {
+            return false;
+        }
+
+        ApplyStats(playerId, data);
+        ApplySkills(playerId, data);
+        ApplyInventory(playerId, data);
+        ApplyEquipment(playerId, data);
+        ApplyQuests(data);
+        return true;
+    }
+
+    private void ApplyStats(int playerId, SaveData data)
+    {
+        ref StatsComponent stats = ref _stats.Get(playerId);
+
+        stats.Level = Math.Max(data.Level, 1);
+        stats.CurrentXP = Math.Max(data.CurrentXP, 0);
+        stats.NextLevelXP = Math.Max(data.NextLevelXP, 0);
+
+        AttributeSaveData attributes = data.Attributes ?? new AttributeSaveData();
+        stats.Strength = Math.Max(attributes.Strength, 0);
+        stats.Dexterity = Math.Max(attributes.Dexterity, 0);
+        stats.Vitality = Math.Max(attributes.Vitality, 0);
+        stats.Endurance = Math.Max(attributes.Endurance, 0);
+
+        if (IsUsableStat(data.MaxHealth))
+        {
+            stats.MaxHealth = data.MaxHealth;
+        }
+
+        if (IsUsableStat(data.MaxStamina))
+        {
+            stats.MaxStamina = data.MaxStamina;
+        }
+
+        if (IsUsableStat(data.StaminaRegenRate))
+        {
+            stats.StaminaRegenRate = data.StaminaRegenRate;
+        }
+
+        stats.CurrentHealth = ClampStat(data.CurrentHealth, stats.MaxHealth);
+        stats.CurrentStamina = ClampStat(data.CurrentStamina, stats.MaxStamina);
+        stats.CurrentDread = Math.Clamp(IsUsableStat(data.CurrentDread) ? data.CurrentDread : 0f, 0f, StatsComponent.MaxDread);
+    }
+
+    private void ApplySkills(int playerId, SaveData data)
+    {
+        if (!_skills.TryGet(playerId, out SkillComponent skills))
+        {
+            return;
+        }
+
+        skills.UnspentAttributePoints = Math.Max(data.UnspentAttributePoints, 0);
+        skills.UnspentSkillPoints = Math.Max(data.UnspentSkillPoints, 0);
+        skills.UnlockedSkills.Clear();
+
+        if (data.UnlockedSkills is null)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<string, int> skill in data.UnlockedSkills)
+        {
+            if (!string.IsNullOrWhiteSpace(skill.Key) && skill.Value > 0)
+            {
+                skills.UnlockedSkills[skill.Key] = skill.Value;
+            }
+        }
+    }
+
+    private void ApplyInventory(int playerId, SaveData data)
+    {
+        if (!_inventories.TryGet(playerId, out InventoryComponent inventory))
+        {
+            return;
+        }
+
+        inventory.Items.Clear();
+
+        if (data.InventoryItems is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < data.InventoryItems.Count && inventory.Items.Count < inventory.MaxSlots; i++)
+        {
+            InventoryItemSaveData? slot = data.InventoryItems[i];
+
+            if (slot is null || slot.Quantity <= 0 || string.IsNullOrWhiteSpace(slot.ItemId))
+            {
+                continue;
+            }
+
+            inventory.Items.Add(new InventorySlot(slot.ItemId, slot.Quantity));
+        }
+    }
+
+    private void ApplyEquipment(int playerId, SaveData data)
+    {
+        if (!_equipment.Contains(playerId))
+        {
+            return;
+        }
+
+        ref EquipmentComponent equipment = ref _equipment.Get(playerId);
+        equipment = new EquipmentComponent();
+
+        EquipmentSaveData saved = data.EquippedItems ?? new EquipmentSaveData();
+
+        // The inventory is already restored, so equipping goes through the regular rules: ownership, class
+        // restriction and the two-handed hand limit.
+        EquipSavedSlot(playerId, saved.ArmorItemId);
+        EquipSavedSlot(playerId, saved.MainHandItemId);
+        EquipSavedSlot(playerId, saved.OffHandItemId);
+    }
+
+    private void EquipSavedSlot(int playerId, string? itemId)
+    {
+        if (!string.IsNullOrWhiteSpace(itemId) && !_inventoryService.EquipItem(playerId, itemId))
+        {
+            _warn($"Saved item '{itemId}' could not be equipped for entity {playerId}; the slot stays empty.");
+        }
+    }
+
+    private void ApplyQuests(SaveData data)
+    {
+        if (data.CompletedQuestIds is not null)
+        {
+            for (int i = 0; i < data.CompletedQuestIds.Count; i++)
+            {
+                _quests.RestoreCompletedQuest(data.CompletedQuestIds[i]);
+            }
+        }
+
+        if (data.ActiveQuests is null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < data.ActiveQuests.Count; i++)
+        {
+            ActiveQuestSaveData? quest = data.ActiveQuests[i];
+
+            if (quest is null || string.IsNullOrWhiteSpace(quest.QuestId))
+            {
+                continue;
+            }
+
+            if (!_quests.RestoreQuest(quest.QuestId, quest.ObjectiveProgress))
+            {
+                _warn($"Saved quest '{quest.QuestId}' could not be restored; it is skipped.");
+            }
+        }
+    }
+
+    private static bool IsUsableStat(float value)
+    {
+        return float.IsFinite(value) && value > 0f;
+    }
+
+    private static float ClampStat(float value, float max)
+    {
+        if (!float.IsFinite(value) || !float.IsFinite(max))
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(value, 0f, max);
+    }
+
+    private static void DefaultWarningSink(string message)
+    {
+        Debug.WriteLine("[SaveService] " + message);
+    }
+}

@@ -1,0 +1,104 @@
+namespace Vaelmoor.Models;
+
+/// <summary>
+/// Persistent attribute block of the player (T5.3). Pure data: <see cref="Services.SaveService"/> copies it to and
+/// from <see cref="Components.StatsComponent"/>.
+/// </summary>
+public sealed class AttributeSaveData
+{
+    public int Strength { get; set; }
+
+    public int Dexterity { get; set; }
+
+    public int Vitality { get; set; }
+
+    public int Endurance { get; set; }
+}
+
+/// <summary>One saved inventory stack (T5.3).</summary>
+public sealed class InventoryItemSaveData
+{
+    /// <summary>Identifier of the item, for example <c>HealingDraught</c>.</summary>
+    public string ItemId { get; set; } = string.Empty;
+
+    /// <summary>Number of items in the stack; a non-positive quantity is ignored on load.</summary>
+    public int Quantity { get; set; }
+}
+
+/// <summary>Saved equipment slots (T5.3). An empty id means the slot was free.</summary>
+public sealed class EquipmentSaveData
+{
+    public string MainHandItemId { get; set; } = string.Empty;
+
+    public string OffHandItemId { get; set; } = string.Empty;
+
+    public string ArmorItemId { get; set; } = string.Empty;
+}
+
+/// <summary>One saved accepted quest with its per-objective counters (T5.3).</summary>
+public sealed class ActiveQuestSaveData
+{
+    /// <summary>Identifier of the quest, for example <c>HuntTheDireWolves</c>.</summary>
+    public string QuestId { get; set; } = string.Empty;
+
+    /// <summary>Counters parallel to the objectives of the quest definition; missing entries load as zero.</summary>
+    public int[] ObjectiveProgress { get; set; } = Array.Empty<int>();
+}
+
+/// <summary>
+/// Serializable save game of one player (T5.3). Pure data transfer object: it holds no gameplay rules and no
+/// references to ECS entities, so <see cref="Services.SaveService"/> can write it with <c>System.Text.Json</c>.
+/// </summary>
+public sealed class SaveData
+{
+    /// <summary>Save format version written by this build.</summary>
+    public const int CurrentVersion = 1;
+
+    /// <summary>Format version of the file; a newer file is refused instead of misread.</summary>
+    public int Version { get; set; } = CurrentVersion;
+
+    /// <summary>Data-driven class identifier, for example <c>Vanguard</c>.</summary>
+    public string ClassId { get; set; } = string.Empty;
+
+    public int Level { get; set; } = 1;
+
+    public int CurrentXP { get; set; }
+
+    /// <summary>Experience needed for the next level at the saved level.</summary>
+    public int NextLevelXP { get; set; }
+
+    /// <summary>Progression points the player has not spent yet.</summary>
+    public int UnspentAttributePoints { get; set; }
+
+    /// <summary>Skill points the player has not spent yet.</summary>
+    public int UnspentSkillPoints { get; set; }
+
+    public AttributeSaveData Attributes { get; set; } = new();
+
+    /// <summary>Skill id to current rank; a missing skill has rank zero.</summary>
+    public Dictionary<string, int> UnlockedSkills { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<InventoryItemSaveData> InventoryItems { get; set; } = new();
+
+    public EquipmentSaveData EquippedItems { get; set; } = new();
+
+    public List<ActiveQuestSaveData> ActiveQuests { get; set; } = new();
+
+    /// <summary>Ids of every handed-in quest.</summary>
+    public List<string> CompletedQuestIds { get; set; } = new();
+
+    /// <summary>Zone of the campfire the player rested at last; empty when the player never rested.</summary>
+    public string LastCampfireZoneId { get; set; } = string.Empty;
+
+    public float CurrentHealth { get; set; }
+
+    public float MaxHealth { get; set; }
+
+    public float CurrentStamina { get; set; }
+
+    public float MaxStamina { get; set; }
+
+    public float StaminaRegenRate { get; set; }
+
+    public float CurrentDread { get; set; }
+}

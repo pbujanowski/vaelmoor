@@ -64,6 +64,15 @@ public sealed class GameStateManager
 
     public bool IsPlaying => State == GameState.Playing;
 
+    /// <summary>True when a save slot exists, so the picker offers <c>Continue</c> (T5.3).</summary>
+    public bool CanContinue { get; private set; }
+
+    /// <summary>Enables or disables the <c>Continue</c> option, normally from <c>SaveService.HasSave</c>.</summary>
+    public void SetCanContinue(bool value)
+    {
+        CanContinue = value;
+    }
+
     public static bool IsValidState(GameState state)
     {
         return state is GameState.ClassSelect or GameState.Playing or GameState.Paused;

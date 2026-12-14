@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
 using Vaelmoor.UI;
@@ -75,6 +76,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ProgressionSystem _progression = null!;
     private QuestService _quests = null!;
     private InventoryService _inventory = null!;
+    private SaveService _save = null!;
     private LocalizationService _localization = null!;
     private AssetManager _assets = null!;
     private AudioService _audio = null!;
@@ -92,6 +94,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
+
+    // Snapshot loaded from the save slot and applied once the continued player exists (T5.3).
+    private SaveData? _pendingSave;
+
+    // Zone of the last rested campfire, stored in every save.
+    private string _lastCampfireZoneId = PlayZoneId;
+
+    private string _continueLabel = string.Empty;
 
     // Reused buffer so a campfire rest respawns the arena without a new list allocation each time.
     private readonly List<int> _respawnScratch = new();
@@ -152,15 +162,17 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items);
+        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
-        _world.AddSystem(new InteractionSystem(_world.Entities, _input, _quests, _progression));
+        _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression));
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_death);
 
         // Campfire hub side effects stay event-driven: the arena respawn and the future save system subscribe.
         _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
+        _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.AddSystem(new AnimationSystem(_world.Entities));
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
@@ -169,6 +181,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
         _states = new GameStateManager(this, _input);
+        _states.SetCanContinue(_save.HasSave);
+        _continueLabel = _localization.Get("menu.continue");
         _audio = new AudioService(_world.Entities, _world.Events, new SoundEffectOutput(_assets, Warn));
 
         _ui = new SpriteBatch(GraphicsDevice);
@@ -197,6 +211,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
+        _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
         _death.Dispose();
         _audio.Dispose();
         _assets.Dispose();
@@ -226,6 +241,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// </summary>
     public void OnStateUpdate(GameState state, float dt)
     {
+        if (state == GameState.ClassSelect)
+        {
+            HandleContinue();
+            return;
+        }
+
         if (state != GameState.Playing)
         {
             return;
@@ -246,6 +267,32 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _hud.Update(dt, _input);
     }
 
+    /// <summary>
+    /// Loads the save slot on the main menu and starts the run with the saved class (T5.3). A broken or empty slot
+    /// disables the option and warns, so the picker still works.
+    /// </summary>
+    private void HandleContinue()
+    {
+        if (!_states.CanContinue || !_input.IsContinuePressed)
+        {
+            return;
+        }
+
+        SaveData? data = _save.Load();
+
+        if (data is null
+            || !Enum.TryParse(data.ClassId, ignoreCase: true, out PlayerClass savedClass)
+            || !Enum.IsDefined(savedClass))
+        {
+            Warn($"Save slot '{_save.SaveFilePath}' cannot be continued; the class picker is used instead.");
+            _states.SetCanContinue(false);
+            return;
+        }
+
+        _pendingSave = data;
+        _states.TrySelectClass((int)savedClass);
+    }
+
     /// <summary>Adds the chosen class to the world once, then keeps the camera on it.</summary>
     private void SpawnPlayerIfNeeded()
     {
@@ -258,6 +305,26 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         Vector2 spawnPosition = new(ArenaWidth * 0.5f, ArenaHeight * 0.5f);
         int player = CreatePlayer(_world.Entities, spawnPosition, selected);
         _spawnedClass = selected;
+
+        if (_pendingSave is not null)
+        {
+            if (_save.Apply(player, _pendingSave))
+            {
+                // The respawn point comes from the save, so a continued run wakes up at its campfire zone. A save
+                // without a rest keeps the default zone instead of blanking it.
+                if (!string.IsNullOrWhiteSpace(_pendingSave.LastCampfireZoneId))
+                {
+                    _lastCampfireZoneId = _pendingSave.LastCampfireZoneId;
+                }
+            }
+            else
+            {
+                Warn("The save snapshot could not be applied; the player keeps its starting loadout.");
+            }
+
+            _pendingSave = null;
+        }
+
         _death.SetFallbackRespawnPoint(spawnPosition);
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
 
@@ -274,6 +341,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         if (state == GameState.ClassSelect)
         {
             DrawClassPicker();
+
+            if (_states.CanContinue)
+            {
+                _hud.DrawMenuOption(_continueLabel);
+            }
+
             return;
         }
 
@@ -535,6 +608,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Destroys the living arena enemies and spawns the zone again when the player rests at a campfire.</summary>
     private void OnCampfireRested(CampfireRestedEvent evt)
     {
+        if (_world.Entities.GetPool<CampfireComponent>().TryGet(evt.CampfireEntity, out CampfireComponent restedCampfire)
+            && !string.IsNullOrWhiteSpace(restedCampfire.ZoneId))
+        {
+            _lastCampfireZoneId = restedCampfire.ZoneId;
+        }
+
         if (!evt.RespawnsZoneEnemies)
         {
             return;
@@ -568,10 +647,22 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
     }
 
-    /// <summary>The save system arrives in T5.3; until then the request is only reported.</summary>
-    private static void OnAutoSaveRequested(AutoSaveRequestedEvent evt)
+    /// <summary>Writes the save slot after a rest at a campfire with auto-save (T5.3).</summary>
+    private void OnAutoSaveRequested(AutoSaveRequestedEvent evt)
     {
-        Warn($"Auto-save at campfire {evt.CampfireEntity} requested; the save system arrives in T5.3.");
+        if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
+        {
+            Warn($"Auto-save at campfire {evt.CampfireEntity} failed.");
+        }
+    }
+
+    /// <summary>Writes the save slot after a quest hand-in, so completed quests survive a restart (T5.3).</summary>
+    private void OnQuestCompleted(QuestCompletedEvent evt)
+    {
+        if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
+        {
+            Warn($"Auto-save after quest '{evt.QuestId}' failed.");
+        }
     }
 
     /// <summary>

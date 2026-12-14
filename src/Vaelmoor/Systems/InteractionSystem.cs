@@ -36,18 +36,22 @@ public sealed class InteractionSystem : ISystem
     private readonly InputService _input;
     private readonly QuestService _quests;
     private readonly ProgressionSystem _progression;
+    private readonly EventBus _events;
 
     public InteractionSystem(
         EntityManager entities,
+        EventBus events,
         InputService input,
         QuestService quests,
         ProgressionSystem progression)
     {
         ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(quests);
         ArgumentNullException.ThrowIfNull(progression);
 
+        _events = events;
         _input = input;
         _quests = quests;
         _progression = progression;
@@ -129,6 +133,9 @@ public sealed class InteractionSystem : ISystem
                 {
                     RecordTransition(definition.Id, QuestState.Completed);
                     GrantRewards(player, definition.Rewards);
+
+                    // The auto-save (T5.3) and other side effects hear about the hand-in through the bus.
+                    _events.Publish(new QuestCompletedEvent(player, definition.Id));
                 }
 
                 break;

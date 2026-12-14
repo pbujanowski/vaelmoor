@@ -4,6 +4,7 @@
   "menu.options": "Options",
   "menu.quit": "Quit",
   "menu.resume": "Resume",
+  "menu.continue": "Continue (Enter)",
   "pause.title": "Paused",
   "hud.health": "Health",
   "hud.stamina": "Stamina",

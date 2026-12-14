@@ -336,6 +336,59 @@ public sealed class QuestServiceTests : IDisposable
     }
 
     [Fact]
+    public void RestoreQuestStoresProgressAndClampsItToTheRequirement()
+    {
+        Assert.True(_service.RestoreQuest("Hunt", new[] { 99 }));
+
+        Assert.Equal(QuestState.ReadyToTurnIn, _service.GetState("Hunt"));
+        Assert.Equal(2, _service.FindActiveQuest("Hunt")!.GetObjectiveProgress(0));
+    }
+
+    [Fact]
+    public void RestoreQuestTreatsMissingCountersAsZero()
+    {
+        Assert.True(_service.RestoreQuest("Mixed", ReadOnlySpan<int>.Empty));
+
+        ActiveQuest quest = Assert.Single(_service.ActiveQuests);
+        Assert.Equal(QuestState.InProgress, _service.GetState("Mixed"));
+        Assert.Equal(0, quest.GetObjectiveProgress(0));
+        Assert.Equal(0, quest.GetObjectiveProgress(1));
+
+        Assert.True(_service.RestoreQuest("Hunt", new[] { 1 }));
+
+        Assert.Equal(QuestState.InProgress, _service.GetState("Hunt"));
+        Assert.Equal(1, _service.FindActiveQuest("Hunt")!.GetObjectiveProgress(0));
+    }
+
+    [Fact]
+    public void RestoreQuestRejectsBlankUnknownCompletedAndActiveQuests()
+    {
+        Assert.False(_service.RestoreQuest(string.Empty, new[] { 1 }));
+        Assert.False(_service.RestoreQuest("Missing", new[] { 1 }));
+
+        Assert.True(_service.RestoreCompletedQuest("Gather"));
+        Assert.False(_service.RestoreQuest("Gather", new[] { 1 }));
+
+        Assert.True(_service.RestoreQuest("Hunt", new[] { 1 }));
+        Assert.False(_service.RestoreQuest("Hunt", new[] { 1 }));
+        Assert.Single(_service.ActiveQuests);
+    }
+
+    [Fact]
+    public void RestoreCompletedQuestRecordsTheQuestOnce()
+    {
+        Assert.False(_service.RestoreCompletedQuest(string.Empty));
+        Assert.False(_service.RestoreCompletedQuest("Missing"));
+
+        Assert.True(_service.RestoreCompletedQuest("hunt"));
+        Assert.False(_service.RestoreCompletedQuest("Hunt"));
+
+        Assert.Equal(QuestState.Completed, _service.GetState("Hunt"));
+        Assert.Single(_service.CompletedQuestIds);
+        Assert.False(_service.AcceptQuest("Hunt"));
+    }
+
+    [Fact]
     public void DisposeUnsubscribesFromBothEvents()
     {
         int player = CreatePlayer();
