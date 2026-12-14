@@ -32,7 +32,7 @@
 ## Phase 4: Progression, Inventory, Skills & Quests
 - [x] **T4.1:** Equipment & Inventory System (Weapons, Armor, Lantern Off-Hand, Consumables)
 - [x] **T4.2:** Experience, Leveling & Class Skill Trees (Sword, Stealth, Bow, Crossbow)
-- [ ] **T4.3:** Event-Driven Quest System & NPC Interaction (`Talk`, `Accept Quest`, `Reward`)
+- [x] **T4.3:** Event-Driven Quest System & NPC Interaction (`Talk`, `Accept Quest`, `Reward`)
 - [ ] **T4.4:** Minimal HUD & Inventory Overlay (Health, Stamina, Dread, Lantern, Active Quest)
 
 ## Phase 5: Core Game Loop, AI Audio-Visuals & Polish
