@@ -1,0 +1,149 @@
+{
+  "items": [
+    {
+      "id": "RustyBlade",
+      "nameKey": "item.rustyBlade.name",
+      "descriptionKey": "item.rustyBlade.description",
+      "type": "Weapon",
+      "weaponType": "Sword",
+      "damage": 8,
+      "defense": 0,
+      "requiredClass": "Vanguard"
+    },
+    {
+      "id": "VanguardSword",
+      "nameKey": "item.vanguardSword.name",
+      "descriptionKey": "item.vanguardSword.description",
+      "type": "Weapon",
+      "weaponType": "Sword",
+      "damage": 14,
+      "defense": 0,
+      "requiredClass": "Vanguard"
+    },
+    {
+      "id": "StalkerDagger",
+      "nameKey": "item.stalkerDagger.name",
+      "descriptionKey": "item.stalkerDagger.description",
+      "type": "Weapon",
+      "weaponType": "Dagger",
+      "damage": 9,
+      "defense": 0,
+      "requiredClass": "Stalker"
+    },
+    {
+      "id": "HunterLongbow",
+      "nameKey": "item.hunterLongbow.name",
+      "descriptionKey": "item.hunterLongbow.description",
+      "type": "Weapon",
+      "weaponType": "Bow",
+      "damage": 11,
+      "defense": 0,
+      "requiredClass": "WitchHunter"
+    },
+    {
+      "id": "WitchHunterCrossbow",
+      "nameKey": "item.witchHunterCrossbow.name",
+      "descriptionKey": "item.witchHunterCrossbow.description",
+      "type": "Weapon",
+      "weaponType": "Crossbow",
+      "damage": 13,
+      "defense": 0,
+      "requiredClass": "WitchHunter"
+    },
+    {
+      "id": "IronShield",
+      "nameKey": "item.ironShield.name",
+      "descriptionKey": "item.ironShield.description",
+      "type": "OffHand",
+      "weaponType": "Shield",
+      "damage": 0,
+      "defense": 8,
+      "requiredClass": "Vanguard"
+    },
+    {
+      "id": "Lantern",
+      "nameKey": "item.lantern.name",
+      "descriptionKey": "item.lantern.description",
+      "type": "OffHand",
+      "weaponType": "Lantern",
+      "damage": 0,
+      "defense": 0,
+      "requiredClass": ""
+    },
+    {
+      "id": "RaggedCloak",
+      "nameKey": "item.raggedCloak.name",
+      "descriptionKey": "item.raggedCloak.description",
+      "type": "Armor",
+      "damage": 0,
+      "defense": 2,
+      "requiredClass": ""
+    },
+    {
+      "id": "VanguardCuirass",
+      "nameKey": "item.vanguardCuirass.name",
+      "descriptionKey": "item.vanguardCuirass.description",
+      "type": "Armor",
+      "damage": 0,
+      "defense": 7,
+      "requiredClass": "Vanguard"
+    },
+    {
+      "id": "HealingDraught",
+      "nameKey": "item.healingDraught.name",
+      "descriptionKey": "item.healingDraught.description",
+      "type": "Consumable",
+      "restoreHealth": 40,
+      "restoreStamina": 0,
+      "reduceDread": 0
+    },
+    {
+      "id": "StaminaTonic",
+      "nameKey": "item.staminaTonic.name",
+      "descriptionKey": "item.staminaTonic.description",
+      "type": "Consumable",
+      "restoreHealth": 0,
+      "restoreStamina": 40,
+      "reduceDread": 0
+    },
+    {
+      "id": "GraveMoss",
+      "nameKey": "item.graveMoss.name",
+      "descriptionKey": "item.graveMoss.description",
+      "type": "Consumable",
+      "restoreHealth": 0,
+      "restoreStamina": 0,
+      "reduceDread": 25
+    },
+    {
+      "id": "BeastHide",
+      "nameKey": "item.beastHide.name",
+      "descriptionKey": "item.beastHide.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "WolfFang",
+      "nameKey": "item.wolfFang.name",
+      "descriptionKey": "item.wolfFang.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "BanditCoin",
+      "nameKey": "item.banditCoin.name",
+      "descriptionKey": "item.banditCoin.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "ArcherArrow",
+      "nameKey": "item.archerArrow.name",
+      "descriptionKey": "item.archerArrow.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "GhoulEssence",
+      "nameKey": "item.ghoulEssence.name",
+      "descriptionKey": "item.ghoulEssence.description",
+      "type": "QuestItem"
+    }
+  ]
+}
