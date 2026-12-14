@@ -4,6 +4,7 @@ using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
+using Vaelmoor.UI;
 
 namespace Vaelmoor;
 
@@ -34,6 +35,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private const int ClassPickerSize = 96;
     private const int ClassPickerGap = 32;
 
+    private const string LocalizationFolderName = "Localization";
+
     /// <summary>Zone the test arena is treated as until the zone loader drives the level itself.</summary>
     private const string PlayZoneId = "CursedWoods";
 
@@ -55,6 +58,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private LootSystem _loot = null!;
     private ProgressionSystem _progression = null!;
     private QuestService _quests = null!;
+    private InventoryService _inventory = null!;
+    private LocalizationService _localization = null!;
+    private HudRenderer _hud = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
 
@@ -63,6 +69,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, ZoneDefinition> _zones = new Dictionary<string, ZoneDefinition>();
     private IReadOnlyDictionary<string, DropTableDefinition> _dropTables = new Dictionary<string, DropTableDefinition>();
     private IReadOnlyDictionary<string, QuestDefinition> _questDefinitions = new Dictionary<string, QuestDefinition>();
+    private IReadOnlyDictionary<string, ItemDefinition> _items = new Dictionary<string, ItemDefinition>();
     private SkillCatalog _skills = SkillCatalog.Empty;
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
@@ -92,6 +99,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _dropTables = DropTableLoader.LoadDropTables(Warn);
         _questDefinitions = QuestLoader.LoadQuests(Warn);
         _skills = SkillLoader.LoadSkills(Warn);
+        _items = ItemLoader.LoadItems(Warn);
+        _localization = LocalizationService.Load(
+            Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
+            warningSink: Warn);
 
         CreateArena(_world.Entities, _enemies);
         CreateQuestGivers(_world.Entities);
@@ -112,10 +123,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
+        _inventory = new InventoryService(_world.Entities, _items);
         _world.AddSystem(new InteractionSystem(_world.Entities, _input, _quests, _progression));
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
+        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
         _states = new GameStateManager(this, _input);
@@ -148,6 +161,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _progression.Dispose();
         _quests.Dispose();
         _cleanup.Dispose();
+        _hud.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
         _ui.Dispose();
@@ -177,6 +191,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         SpawnPlayerIfNeeded();
         _world.Update(dt);
         _renderer.Update(dt);
+        _hud.Update(dt, _input);
     }
 
     /// <summary>Adds the chosen class to the world once, then keeps the camera on it.</summary>
@@ -204,6 +219,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         _renderer.Draw();
         _debugRenderer.Draw();
+        _hud.Draw();
 
         if (state == GameState.Paused)
         {
