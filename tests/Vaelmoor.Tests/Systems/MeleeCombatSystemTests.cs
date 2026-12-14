@@ -255,6 +255,22 @@ public sealed class MeleeCombatSystemTests
     }
 
     [Fact]
+    public void LanternExposedTargetTakesBonusDamage()
+    {
+        int attacker = CreateCombatant(Vector2.Zero, Faction.Player, _right);
+        int target = CreateCombatant(new Vector2(40f, 0f), Faction.HostileMonster, _left);
+        _entities.GetPool<StatsComponent>().Get(target).IsLanternExposed = true;
+        SetState(attacker, ActionState.Attacking, ActionPhase.Active);
+
+        _system.Update(FrameTime);
+
+        float expected = MeleeCombatSystem.DefaultBaseDamage * StealthSystem.LanternDamageMultiplier;
+        DamageDealtEvent hit = Assert.Single(_damageEvents);
+        Assert.Equal(expected, hit.Amount, 3);
+        Assert.Equal(100f - expected, HealthOf(target), 3);
+    }
+
+    [Fact]
     public void FacingTheAttackerWithASmallDotDoesNotBackstab()
     {
         int attacker = CreateCombatant(Vector2.Zero, Faction.Player, _right);

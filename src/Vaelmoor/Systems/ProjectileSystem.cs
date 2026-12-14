@@ -379,6 +379,11 @@ public sealed class ProjectileSystem : ISystem
             ref StatsComponent stats = ref _stats.Get(target);
             float damage = MathF.Max(data.Damage, 0f);
 
+            if (stats.IsLanternExposed)
+            {
+                damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
 
             _events.Publish(new DamageDealtEvent(data.OwnerId, target, damage, isCrit: false, hitDirection));

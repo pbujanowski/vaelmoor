@@ -201,6 +201,11 @@ public sealed class MeleeCombatSystem : ISystem
                 damage *= BackstabMultiplier;
             }
 
+            if (targetStats.IsLanternExposed)
+            {
+                damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
             damage = MathF.Max(damage, 0f);
 
             DefenseOutcome outcome = EvaluateDefense(target, in targetTransform, hitDirection, ref damage);

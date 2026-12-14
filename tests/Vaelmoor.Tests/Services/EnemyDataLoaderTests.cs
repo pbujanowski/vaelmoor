@@ -390,11 +390,28 @@ public sealed class EnemyDataLoaderTests : IDisposable
         Assert.Equal(position, entities.GetPool<TransformComponent>().Get(enemy).Position);
         Assert.Equal(wolf.MoveSpeed, entities.GetPool<VelocityComponent>().Get(enemy).BaseSpeed);
         Assert.Equal(Faction.HostileBeast, entities.GetPool<FactionComponent>().Get(enemy).Faction);
+        Assert.True(entities.GetPool<FactionComponent>().Get(enemy).IsUnaware);
         Assert.Equal(AIState.Patrol, entities.GetPool<AIComponent>().Get(enemy).State);
         Assert.Equal(wolf.MaxHealth, entities.GetPool<StatsComponent>().Get(enemy).MaxHealth);
         Assert.True(entities.HasComponent<ColliderComponent>(enemy));
         Assert.True(entities.HasComponent<SpriteComponent>(enemy));
         Assert.Equal(DataLoader.GetEnemyTextureKey("DireWolf"), entities.GetPool<SpriteComponent>().Get(enemy).TextureKey);
+    }
+
+    [Fact]
+    public void SpawnEnemyDerivesDetectionRangesFromAggroRange()
+    {
+        EnemyDefinition wolf = DataLoader.LoadEnemies()["DireWolf"];
+        EntityManager entities = new();
+
+        int enemy = DataLoader.SpawnEnemy(entities, wolf, Vector2.Zero);
+        DetectionComponent detection = entities.GetPool<DetectionComponent>().Get(enemy);
+
+        Assert.Equal(wolf.AggroRange, detection.VisionRange);
+        Assert.Equal(wolf.AggroRange * DataLoader.EnemyHearingRangeScale, detection.HearingRange, 3);
+        Assert.Equal(DetectionComponent.DefaultVisionAngleDot, detection.VisionAngleDot);
+        Assert.Equal(0f, detection.AwarenessMeter);
+        Assert.Null(detection.SuspectedTargetId);
     }
 
     [Fact]

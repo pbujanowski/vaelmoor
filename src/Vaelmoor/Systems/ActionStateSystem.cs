@@ -369,7 +369,8 @@ public sealed class ActionStateSystem : ISystem
         ref StatsComponent stats = ref _stats.Get(entity);
 
         float maxStamina = MathF.Max(stats.MaxStamina, 0f);
-        float regenerated = stats.CurrentStamina + (stats.StaminaRegenRate * dt);
+        float regenScale = MathF.Max(stats.StaminaRegenMultiplier, 0f);
+        float regenerated = stats.CurrentStamina + (stats.StaminaRegenRate * regenScale * dt);
         stats.CurrentStamina = Math.Clamp(regenerated, 0f, maxStamina);
     }
 }

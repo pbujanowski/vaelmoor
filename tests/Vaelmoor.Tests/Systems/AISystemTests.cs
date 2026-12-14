@@ -348,6 +348,37 @@ public sealed class AISystemTests
     }
 
     [Fact]
+    public void DetectionComponentGatesPlayerAggroUntilAwarenessIsFull()
+    {
+        int agent = CreateAgent(Vector2.Zero, Faction.HostileBeast, aggroRange: 300f);
+        _entities.AddComponent(agent, new DetectionComponent(300f, 0f));
+        CreateTarget(new Vector2(50f, 0f), Faction.Player);
+
+        Step(FrameTime);
+
+        Assert.Equal(AIState.Patrol, AIOf(agent).State);
+        Assert.Null(AIOf(agent).TargetEntityId);
+
+        _entities.GetPool<DetectionComponent>().Get(agent).AwarenessMeter = DetectionComponent.MaxAwareness;
+        _entities.GetPool<AIComponent>().Get(agent).DecisionTimer = 0f;
+        Step(FrameTime);
+
+        Assert.Equal(AIState.Chase, AIOf(agent).State);
+    }
+
+    [Fact]
+    public void DetectionComponentDoesNotGateOtherHostileFactions()
+    {
+        int agent = CreateAgent(Vector2.Zero, Faction.HostileBeast, aggroRange: 300f);
+        _entities.AddComponent(agent, new DetectionComponent(300f, 0f));
+        CreateTarget(new Vector2(50f, 0f), Faction.HostileMonster);
+
+        Step(FrameTime);
+
+        Assert.Equal(AIState.Chase, AIOf(agent).State);
+    }
+
+    [Fact]
     public void PerceptionIsThrottledUntilTheDecisionTimerExpires()
     {
         int agent = CreateAgent(Vector2.Zero, Faction.HostileBeast, aggroRange: 300f);
