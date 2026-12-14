@@ -33,6 +33,7 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ActionStateComponent> _actions;
+    private readonly ComponentPool<SpriteAnimationComponent> _animations;
     private readonly Camera2D _camera;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
@@ -57,6 +58,7 @@ public sealed class RenderSystem : IDisposable
         _velocities = entities.GetPool<VelocityComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
+        _animations = entities.GetPool<SpriteAnimationComponent>();
         _camera = camera;
         _textureLookup = textureLookup;
         _warningSink = warningSink ?? DefaultWarningSink;
@@ -77,6 +79,24 @@ public sealed class RenderSystem : IDisposable
             (int)MathF.Round(position.Y - (height * 0.5f)),
             width,
             height);
+    }
+
+    /// <summary>
+    /// Source rectangle of one frame in a horizontal 64x64 sprite sheet strip. When the texture is smaller than the
+    /// requested frame, the whole texture is returned, so a single sprite (or a broken sheet) still draws.
+    /// </summary>
+    public static Rectangle GetSourceRectangle(int textureWidth, int textureHeight, Point frameSize, int frameIndex)
+    {
+        int frameWidth = frameSize.X > 0 ? frameSize.X : SpriteComponent.DefaultFrameSize.X;
+        int frameHeight = frameSize.Y > 0 ? frameSize.Y : SpriteComponent.DefaultFrameSize.Y;
+        int frame = Math.Max(frameIndex, 0);
+
+        if (textureWidth < (frame + 1) * frameWidth || textureHeight < frameHeight)
+        {
+            return new Rectangle(0, 0, textureWidth, textureHeight);
+        }
+
+        return new Rectangle(frame * frameWidth, 0, frameWidth, frameHeight);
     }
 
     /// <summary>End point of the facing pointer that the greybox silhouette shows.</summary>
@@ -262,8 +282,10 @@ public sealed class RenderSystem : IDisposable
 
             if (texture is not null)
             {
+                int frameIndex = _animations.TryGet(entity, out SpriteAnimationComponent animation) ? animation.FrameIndex : 0;
+                Rectangle source = GetSourceRectangle(texture.Width, texture.Height, sprite.FrameSize, frameIndex);
                 SpriteEffects effects = sprite.FlipX ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-                _spriteBatch.Draw(texture, destination, null, tint, 0f, Vector2.Zero, effects, 0f);
+                _spriteBatch.Draw(texture, destination, source, tint, 0f, Vector2.Zero, effects, 0f);
             }
             else
             {

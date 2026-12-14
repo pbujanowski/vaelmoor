@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Content Include="Data\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Content\Raw\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
