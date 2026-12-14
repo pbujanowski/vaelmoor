@@ -9,9 +9,10 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup), spawns the
+/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Cleanup), spawns the
 /// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
-/// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c>.
+/// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
+/// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables.
 /// </summary>
 public sealed class VaelmoorGame : Game, IGameStateRouter
 {
@@ -47,12 +48,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private DebugRenderSystem _debugRenderer = null!;
     private GameStateManager _states = null!;
     private EntityCleanupSystem _cleanup = null!;
+    private LootSystem _loot = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
 
     private IReadOnlyDictionary<string, ClassDefinition> _classes = new Dictionary<string, ClassDefinition>();
     private IReadOnlyDictionary<string, EnemyDefinition> _enemies = new Dictionary<string, EnemyDefinition>();
     private IReadOnlyDictionary<string, ZoneDefinition> _zones = new Dictionary<string, ZoneDefinition>();
+    private IReadOnlyDictionary<string, DropTableDefinition> _dropTables = new Dictionary<string, DropTableDefinition>();
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
@@ -78,11 +81,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _classes = DataLoader.LoadClasses(Warn);
         _enemies = DataLoader.LoadEnemies(Warn);
         _zones = ZoneLoaderService.LoadZones(Warn);
+        _dropTables = DropTableLoader.LoadDropTables(Warn);
 
         CreateArena(_world.Entities, _enemies);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
 
-        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup.
+        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new StealthSystem(_world.Entities, _input));
@@ -92,6 +96,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
+        _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input);
+        _world.AddSystem(_loot);
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
@@ -123,6 +129,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void UnloadContent()
     {
+        _loot.Dispose();
         _cleanup.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
@@ -256,6 +263,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, stats);
         entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
         entities.AddComponent(player, new StealthComponent());
+        entities.AddComponent(player, new InventoryComponent());
         AddPlayerZone(entities, player);
 
         if (stats.DefensiveStyle == DefensiveStyle.SnapShotDodge)
