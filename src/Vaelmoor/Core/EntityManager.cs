@@ -137,6 +137,23 @@ public sealed class EntityManager
             && ((ComponentPool<T>)pool).Contains(entity);
     }
 
+    /// <summary>
+    /// Appends every live entity ID to <paramref name="destination"/>. The caller owns the list, so a zone reset
+    /// can iterate the live entities without a heap allocation of its own.
+    /// </summary>
+    public void CollectEntities(List<int> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+
+        for (int entity = 0; entity < _nextId; entity++)
+        {
+            if (_alive[entity])
+            {
+                destination.Add(entity);
+            }
+        }
+    }
+
     /// <summary>Destroys every entity and removes every component, keeping pool and ID capacity.</summary>
     public void Clear()
     {

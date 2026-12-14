@@ -11,55 +11,34 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), spawns the
-/// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
+/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), loads
+/// the data-driven zones and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
-/// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables. The arena also holds quest
-/// givers whose quests come from <c>quests.json</c> and are handed in through <see cref="InteractionSystem"/>.
+/// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables. <see cref="ZoneTransitionService"/>
+/// owns the active zone, its walls, enemies, NPCs, campfires and portals, so no zone content is hardcoded here.
 /// </summary>
 public sealed class VaelmoorGame : Game, IGameStateRouter
 {
-    private const string WallTextureKey = "world/wall";
-
     private const float PlayerSpeed = 180f;
 
     private const int PlayerColliderWidth = 28;
     private const int PlayerColliderHeight = 22;
-
-    private const int NpcColliderWidth = 28;
-    private const int NpcColliderHeight = 24;
-
-    private const int ArenaWidth = 1600;
-    private const int ArenaHeight = 1200;
-    private const int WallThickness = 32;
 
     private const int ClassPickerSize = 96;
     private const int ClassPickerGap = 32;
 
     private const string LocalizationFolderName = "Localization";
 
-    /// <summary>Zone the test arena is treated as until the zone loader drives the level itself.</summary>
-    private const string PlayZoneId = "CursedWoods";
+    /// <summary>Zone a new game starts in; the entry point comes from <c>zones.json</c>.</summary>
+    private const string StartZoneId = "VaelmoorCamp";
+
+    /// <summary>Entry tag used when a zone is loaded without a specific arrival point.</summary>
+    private const string DefaultEntryTag = "default";
 
     private static readonly Color _backgroundColor = new(18, 16, 22);
-    private static readonly Color _wallTint = new(96, 90, 106);
     private static readonly Color _pauseOverlayColor = new(0, 0, 0, 150);
     private static readonly Color _classPickerSelectionColor = new(250, 238, 200);
     private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
-
-    // Enemy layout of the test arena. A campfire rest (T5.2) respawns exactly this list.
-    private static readonly (string EnemyId, Vector2 Position)[] _arenaEnemySpawns =
-    {
-        ("DireWolf", new Vector2(320f, 260f)),
-        ("DireWolf", new Vector2(420f, 330f)),
-        ("DeserterBandit", new Vector2(1220f, 260f)),
-        ("DeserterBandit", new Vector2(1300f, 340f)),
-        ("BanditArcher", new Vector2(1140f, 420f)),
-        ("MireGhoul", new Vector2(420f, 960f)),
-        ("MireGhoul", new Vector2(540f, 1040f)),
-    };
-
-    private static readonly Vector2 _campfirePosition = new(ArenaWidth * 0.5f, (ArenaHeight * 0.5f) - 120f);
 
     private readonly GraphicsDeviceManager _graphics;
 
@@ -77,6 +56,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private QuestService _quests = null!;
     private InventoryService _inventory = null!;
     private SaveService _save = null!;
+    private ZoneTransitionService _zoneTransitions = null!;
     private LocalizationService _localization = null!;
     private AssetManager _assets = null!;
     private AudioService _audio = null!;
@@ -100,12 +80,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private SaveData? _pendingSave;
 
     // Zone of the last rested campfire, stored in every save.
-    private string _lastCampfireZoneId = PlayZoneId;
+    private string _lastCampfireZoneId = StartZoneId;
 
     private string _continueLabel = string.Empty;
-
-    // Reused buffer so a campfire rest respawns the arena without a new list allocation each time.
-    private readonly List<int> _respawnScratch = new();
 
     public VaelmoorGame()
     {
@@ -142,10 +119,21 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             Warn);
         _assets = new AssetManager(manifest, AssetManager.GetDefaultRawContentDirectory(), GraphicsDevice, Warn);
 
-        CreateArena(_world.Entities, _enemies);
-        CreateQuestGivers(_world.Entities);
-        CreateCampfire(_world.Entities, _campfirePosition);
-        _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
+        // The zone service owns every wall, enemy, NPC, campfire and portal; VaelmoorGame only starts the first zone.
+        _zoneTransitions = new ZoneTransitionService(
+            _world.Entities,
+            _world.Events,
+            _zones,
+            _enemies,
+            ZoneTransitionService.CreatePngLayoutLoader(GraphicsDevice, Warn),
+            Warn);
+
+        if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, EntityManager.InvalidEntity))
+        {
+            Warn($"The start zone '{StartZoneId}' could not be loaded; the player starts in an empty world.");
+        }
+
+        _camera.SnapTo(_zoneTransitions.SpawnPoint);
 
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
@@ -167,11 +155,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
         _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression));
+        _world.AddSystem(new ZoneTransitionSystem(_world.Entities, _zoneTransitions, _input, _camera));
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_death);
 
-        // Campfire hub side effects stay event-driven: the arena respawn and the future save system subscribe.
+        // Campfire hub side effects stay event-driven: the zone reload, respawn and save system subscribe.
         _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Subscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.AddSystem(new AnimationSystem(_world.Entities));
@@ -181,7 +171,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(_cleanup);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests);
-        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture);
+        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture)
+        {
+            FloorLayer = _zoneTransitions.ActiveFloorLayer,
+        };
+        // The renderer must hear every zone change, including the walk-over portals of ZoneTransitionSystem (T6.1).
+        _world.Events.Subscribe<ZoneChangedEvent>(OnZoneChanged);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
         _states = new GameStateManager(this, _input);
         _states.SetCanContinue(_save.HasSave);
@@ -213,6 +208,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     protected override void UnloadContent()
     {
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Unsubscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
+        _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
         _death.Dispose();
@@ -306,7 +303,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         PlayerClass selected = _states.SelectedClass;
-        Vector2 spawnPosition = new(ArenaWidth * 0.5f, ArenaHeight * 0.5f);
+        Vector2 spawnPosition = _zoneTransitions.SpawnPoint;
         int player = CreatePlayer(_world.Entities, spawnPosition, selected);
         _spawnedClass = selected;
 
@@ -315,7 +312,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             if (_save.Apply(player, _pendingSave))
             {
                 // The respawn point comes from the save, so a continued run wakes up at its campfire zone. A save
-                // without a rest keeps the default zone instead of blanking it.
+                // without a rest keeps the start zone instead of blanking it.
                 if (!string.IsNullOrWhiteSpace(_pendingSave.LastCampfireZoneId))
                 {
                     _lastCampfireZoneId = _pendingSave.LastCampfireZoneId;
@@ -329,14 +326,16 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _pendingSave = null;
         }
 
-        _death.SetFallbackRespawnPoint(spawnPosition);
-        _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
-
-        // Announce the starting zone once, so the ambience crossfades in and later systems hear the zone change.
-        if (_zones.TryGetValue(PlayZoneId, out ZoneDefinition? zone))
+        // A continued save wakes up in the zone of its last rest, not in the start zone.
+        if (!string.Equals(_lastCampfireZoneId, _zoneTransitions.ActiveZoneId, StringComparison.OrdinalIgnoreCase)
+            && !_zoneTransitions.LoadZone(_lastCampfireZoneId, DefaultEntryTag, player))
         {
-            _world.Events.Publish(new ZoneChangedEvent(PlayZoneId, zone.AmbientAudioKey));
+            Warn($"The saved campfire zone '{_lastCampfireZoneId}' could not be loaded; the run continues in '{_zoneTransitions.ActiveZoneId}'.");
         }
+
+        spawnPosition = _world.Entities.GetPool<TransformComponent>().Get(player).Position;
+        _death.SetFallbackRespawnPoint(spawnPosition);
+        _camera.SnapTo(spawnPosition);
     }
 
     /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
@@ -536,12 +535,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     }
 
     /// <summary>
-    /// Attaches the lighting context of the play zone, so the stealth system can raise Dread in a dark zone.
+    /// Attaches the lighting context of the active zone, so the stealth system can raise Dread in a dark zone.
     /// A missing zone file simply leaves the player without a zone component (AGENTS.md fallback rule).
     /// </summary>
     private void AddPlayerZone(EntityManager entities, int player)
     {
-        if (_zones.TryGetValue(PlayZoneId, out ZoneDefinition? zone))
+        if (_zoneTransitions.ActiveZone is ZoneDefinition zone)
         {
             entities.AddComponent(player, ZoneLoaderService.CreateZoneComponent(zone));
         }
@@ -574,43 +573,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     }
 
     /// <summary>
-    /// Builds the closed test arena: four border walls, two interior obstacles and separated enemy clusters
-    /// (wolves, bandits with an archer, ghouls) so inter-faction warfare, telegraphed attacks and ranged combat
-    /// can be tested live. Missing enemy definitions are skipped with a single warning each.
+    /// Reloads the zone of the rested campfire, so every enemy comes back, and keeps the player at the campfire
+    /// instead of an entry point. The zone id is remembered for saves and for the death respawn.
     /// </summary>
-    private static void CreateArena(EntityManager entities, IReadOnlyDictionary<string, EnemyDefinition> enemies)
-    {
-        float halfThickness = WallThickness * 0.5f;
-
-        AddWall(entities, ArenaWidth * 0.5f, halfThickness, ArenaWidth, WallThickness);
-        AddWall(entities, ArenaWidth * 0.5f, ArenaHeight - halfThickness, ArenaWidth, WallThickness);
-        AddWall(entities, halfThickness, ArenaHeight * 0.5f, WallThickness, ArenaHeight);
-        AddWall(entities, ArenaWidth - halfThickness, ArenaHeight * 0.5f, WallThickness, ArenaHeight);
-
-        AddWall(entities, 520f, 500f, 180, 180);
-        AddWall(entities, 1120f, 820f, 220, 120);
-
-        for (int i = 0; i < _arenaEnemySpawns.Length; i++)
-        {
-            SpawnEnemy(entities, enemies, _arenaEnemySpawns[i].EnemyId, _arenaEnemySpawns[i].Position);
-        }
-    }
-
-    /// <summary>
-    /// Places the campfire hub near the arena spawn. Its sprite falls back to a warm greybox rectangle until the
-    /// asset pipeline supplies <c>world/campfire</c> art (AGENTS.md fallback rule).
-    /// </summary>
-    private static void CreateCampfire(EntityManager entities, Vector2 position)
-    {
-        int campfire = entities.CreateEntity();
-
-        entities.AddComponent(campfire, new TransformComponent(position));
-        entities.AddComponent(campfire, new FactionComponent(Faction.NeutralNPC));
-        entities.AddComponent(campfire, new SpriteComponent("world/campfire", new Point(48, 48), new Color(240, 150, 60)));
-        entities.AddComponent(campfire, new CampfireComponent("CampOfVaelmoor", PlayZoneId));
-    }
-
-    /// <summary>Destroys the living arena enemies and spawns the zone again when the player rests at a campfire.</summary>
     private void OnCampfireRested(CampfireRestedEvent evt)
     {
         if (_world.Entities.GetPool<CampfireComponent>().TryGet(evt.CampfireEntity, out CampfireComponent restedCampfire)
@@ -624,32 +589,50 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
-        ComponentPool<FactionComponent> factions = _world.Entities.GetPool<FactionComponent>();
-        ReadOnlySpan<int> ids = factions.Entities;
-        _respawnScratch.Clear();
+        string zoneId = _zoneTransitions.ActiveZoneId;
 
-        for (int i = 0; i < ids.Length; i++)
+        if (string.IsNullOrWhiteSpace(zoneId))
         {
-            int entity = ids[i];
-            Faction faction = factions.Get(entity).Faction;
-
-            if (faction is Faction.HostileBeast or Faction.HostileBandit or Faction.HostileMonster)
-            {
-                _respawnScratch.Add(entity);
-            }
+            return;
         }
 
-        for (int i = 0; i < _respawnScratch.Count; i++)
+        if (!_zoneTransitions.LoadZone(zoneId, DefaultEntryTag, evt.PlayerId, evt.RestPosition))
         {
-            _world.Entities.DestroyEntity(_respawnScratch[i]);
+            Warn($"The zone '{zoneId}' could not be respawned after the campfire rest.");
+        }
+    }
+
+    /// <summary>Points the renderer at the floor of the zone that was just loaded (AGENTS.md event-driven rule).</summary>
+    private void OnZoneChanged(ZoneChangedEvent evt)
+    {
+        _renderer.FloorLayer = _zoneTransitions.ActiveFloorLayer;
+    }
+
+    /// <summary>
+    /// Wakes the player up in the zone of the last rested campfire. A death in another zone reloads that zone and
+    /// puts the player on the campfire respawn point, so a CursedWoods death sends the player back to the camp.
+    /// </summary>
+    private void OnPlayerRespawned(PlayerRespawnedEvent evt)
+    {
+        if (_world.Entities.GetPool<CampfireComponent>().TryGet(evt.CampfireEntity, out CampfireComponent campfire)
+            && !string.IsNullOrWhiteSpace(campfire.ZoneId))
+        {
+            _lastCampfireZoneId = campfire.ZoneId;
         }
 
-        _respawnScratch.Clear();
-
-        for (int i = 0; i < _arenaEnemySpawns.Length; i++)
+        if (string.IsNullOrWhiteSpace(_lastCampfireZoneId)
+            || string.Equals(_lastCampfireZoneId, _zoneTransitions.ActiveZoneId, StringComparison.OrdinalIgnoreCase))
         {
-            SpawnEnemy(_world.Entities, _enemies, _arenaEnemySpawns[i].EnemyId, _arenaEnemySpawns[i].Position);
+            _camera.SnapTo(evt.RespawnPosition);
+            return;
         }
+
+        if (!_zoneTransitions.LoadZone(_lastCampfireZoneId, DefaultEntryTag, evt.PlayerId, evt.RespawnPosition))
+        {
+            Warn($"The respawn zone '{_lastCampfireZoneId}' could not be loaded; the player stays where it died.");
+        }
+
+        _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(evt.PlayerId).Position);
     }
 
     /// <summary>Writes the save slot after a rest at a campfire with auto-save (T5.3).</summary>
@@ -670,62 +653,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
     }
 
-    /// <summary>
-    /// Places the quest givers near the arena spawn. Their names are localization keys and their quest ids point
-    /// into <c>quests.json</c>; a quest that failed to load simply leaves the NPC without a hand-in.
-    /// </summary>
-    private static void CreateQuestGivers(EntityManager entities)
-    {
-        SpawnNpc(entities, new Vector2(680f, 700f), "Warden", "npc.warden.name", "HuntTheDireWolves");
-        SpawnNpc(entities, new Vector2(920f, 700f), "Quartermaster", "npc.quartermaster.name", "BreakTheBandits");
-        SpawnNpc(entities, new Vector2(800f, 800f), "MossWitch", "npc.mossWitch.name", "GatherGraveMoss");
-    }
-
-    /// <summary>
-    /// Builds a neutral, solid NPC with a greybox sprite, so it blocks movement and is drawn at its center
-    /// (center-origin rule) until the asset pipeline supplies <c>npc/{id}</c> art.
-    /// </summary>
-    private static void SpawnNpc(EntityManager entities, Vector2 position, string npcId, string nameKey, string questId)
-    {
-        int npc = entities.CreateEntity();
-
-        entities.AddComponent(npc, new TransformComponent(position));
-        entities.AddComponent(npc, new FactionComponent(Faction.NeutralNPC));
-        entities.AddComponent(npc, new ColliderComponent(NpcColliderWidth, NpcColliderHeight, isSolid: true));
-        entities.AddComponent(npc, new SpriteComponent("npc/" + npcId.ToLowerInvariant()));
-        entities.AddComponent(npc, new SpriteAnimationComponent(AnimationClip.Idle));
-        entities.AddComponent(npc, new NPCComponent(npcId, nameKey, questId));
-    }
-
-    private static void SpawnEnemy(EntityManager entities, IReadOnlyDictionary<string, EnemyDefinition> enemies, string enemyId, Vector2 position)
-    {
-        if (!enemies.TryGetValue(enemyId, out EnemyDefinition? definition))
-        {
-            Warn($"Enemy '{enemyId}' is missing from the enemy data; the arena spawn is skipped.");
-            return;
-        }
-
-        DataLoader.SpawnEnemy(entities, definition, position);
-    }
-
     private static void Warn(string message)
     {
         System.Diagnostics.Debug.WriteLine("[VaelmoorGame] " + message);
-    }
-
-    /// <summary>
-    /// Adds a solid block whose transform sits at its geometric center (center-origin rule), so its collider
-    /// and its sprite cover exactly the same pixels.
-    /// </summary>
-    private static void AddWall(EntityManager entities, float centerX, float centerY, int width, int height)
-    {
-        int wall = entities.CreateEntity();
-
-        entities.AddComponent(wall, new TransformComponent(new Vector2(centerX, centerY)));
-        entities.AddComponent(wall, new ColliderComponent(
-            new Rectangle(0, 0, width, height),
-            Vector2.Zero,
-            isSolid: true));
-        entities.AddComponent(wall, new SpriteComponent(WallTextureKey, new Point(width, height), _wallTint));
     }
 }

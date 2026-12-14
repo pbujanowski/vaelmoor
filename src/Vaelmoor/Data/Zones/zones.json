@@ -4,45 +4,74 @@
       "id": "VaelmoorCamp",
       "kind": "Safe",
       "mapPath": "Data/Maps/vaelmoor_camp.png",
-      "groundTextureKey": "zone/camp/ground",
-      "wallTextureKey": "world/wall",
-      "ambientAudioKey": "ambient/camp",
-      "biomeTags": [
-        "Camp"
+      "groundTextureKey": "zone_camp_ground",
+      "wallTextureKey": "world_wall",
+      "ambientAudioKey": "ambient_camp",
+      "biomeTags": [ "Camp" ],
+      "enemyWeights": {},
+      "entryPoints": {
+        "default": { "x": 8, "y": 6 },
+        "from_woods": { "x": 13, "y": 8 }
+      },
+      "campfires": [
+        { "id": "CampOfVaelmoor", "x": 8, "y": 4 }
       ],
-      "enemyWeights": {}
+      "npcs": [
+        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "x": 5, "y": 5 },
+        { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "x": 11, "y": 8 },
+        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "x": 8, "y": 9 }
+      ],
+      "portals": [
+        { "x": 14, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false }
+      ]
     },
     {
       "id": "CursedWoods",
       "kind": "Dark",
       "mapPath": "Data/Maps/cursed_woods.png",
-      "groundTextureKey": "zone/woods/ground",
-      "wallTextureKey": "world/wall",
-      "ambientAudioKey": "ambient/woods",
-      "biomeTags": [
-        "Forest"
-      ],
+      "groundTextureKey": "zone_woods_ground",
+      "wallTextureKey": "world_wall",
+      "ambientAudioKey": "ambient_woods",
+      "biomeTags": [ "Forest" ],
       "enemyWeights": {
-        "Beast": 3,
-        "Human": 2,
-        "Monster": 0
-      }
+        "Beast": 50,
+        "Human": 50
+      },
+      "entryPoints": {
+        "default": { "x": 3, "y": 7 },
+        "from_camp": { "x": 5, "y": 7 },
+        "from_swamp": { "x": 16, "y": 7 }
+      },
+      "campfires": [
+        { "id": "WoodsWatchfire", "x": 10, "y": 7 }
+      ],
+      "npcs": [],
+      "portals": [
+        { "x": 1, "y": 7, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_woods", "requiresInteract": false },
+        { "x": 18, "y": 7, "targetZoneId": "AshSwamp", "targetEntryTag": "from_woods", "requiresInteract": false }
+      ]
     },
     {
       "id": "AshSwamp",
       "kind": "Dark",
       "mapPath": "Data/Maps/ash_swamp.png",
-      "groundTextureKey": "zone/swamp/ground",
-      "wallTextureKey": "world/wall",
-      "ambientAudioKey": "ambient/swamp",
-      "biomeTags": [
-        "Mire"
-      ],
+      "groundTextureKey": "zone_swamp_ground",
+      "wallTextureKey": "world_wall",
+      "ambientAudioKey": "ambient_swamp",
+      "biomeTags": [ "Mire" ],
       "enemyWeights": {
-        "Monster": 3,
-        "Beast": 2,
-        "Human": 0
-      }
+        "Monster": 70,
+        "Beast": 30
+      },
+      "entryPoints": {
+        "default": { "x": 3, "y": 7 },
+        "from_woods": { "x": 5, "y": 7 }
+      },
+      "campfires": [],
+      "npcs": [],
+      "portals": [
+        { "x": 1, "y": 7, "targetZoneId": "CursedWoods", "targetEntryTag": "from_swamp", "requiresInteract": false }
+      ]
     }
   ]
 }

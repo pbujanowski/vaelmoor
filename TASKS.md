@@ -41,3 +41,6 @@
 - [x] **T5.2:** Campfire Hub, Player Death & Respawn Loop (Safe Zone, Dread Reset & Death Penalty)
 - [x] **T5.3:** Save & Load System (JSON Serialization of Player Stats, Inventory, Equipment & Quests)
 - [x] **T5.4:** Combat Juiciness (`FloatingCombatText`, Telegraph Decals) & JSON Data Integrity Validator Tests
+
+## Phase 6: World Layout & Zone Transitions
+- [x] **T6.1:** Data-Driven Zone Switching, Portals & Zero-Alloc World Reset

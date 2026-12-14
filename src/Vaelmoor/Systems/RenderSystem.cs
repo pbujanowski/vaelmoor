@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Services;
 
 namespace Vaelmoor.Systems;
 
@@ -45,6 +46,13 @@ public sealed class RenderSystem : IDisposable
 
     private bool _missingTextureWarned;
     private float _flashTime;
+
+    /// <summary>
+    /// Ground tiles of the active zone. Drawn before the Y-sorted entities and culled to the camera viewport, so a
+    /// zone needs no floor entity and the draw cost follows the visible tiles (T6.1). <see langword="null"/> draws
+    /// no floor.
+    /// </summary>
+    public ZoneFloorLayer? FloorLayer { get; set; }
 
     public RenderSystem(EntityManager entities, GraphicsDevice graphicsDevice, Camera2D camera, Func<string, Texture2D?>? textureLookup = null, Action<string>? warningSink = null)
     {
@@ -263,6 +271,8 @@ public sealed class RenderSystem : IDisposable
     {
         _spriteBatch.Begin(transformMatrix: _camera.GetViewMatrix(), samplerState: SamplerState.PointClamp);
 
+        DrawFloor();
+
         ReadOnlySpan<int> spriteEntities = _sprites.Entities;
         EnsureSortCapacity(spriteEntities.Length);
 
@@ -296,6 +306,60 @@ public sealed class RenderSystem : IDisposable
         }
 
         _spriteBatch.End();
+    }
+
+    /// <summary>
+    /// Draws the walkable floor tiles that the camera can see, in world space, before the sorted entities. The loop
+    /// walks the visible tile range only and never allocates.
+    /// </summary>
+    private void DrawFloor()
+    {
+        ZoneFloorLayer? floor = FloorLayer;
+
+        if (floor is null)
+        {
+            return;
+        }
+
+        ZoneMapLayout layout = floor.Layout;
+
+        if (layout.IsEmpty)
+        {
+            return;
+        }
+
+        float zoom = MathF.Max(_camera.Zoom, 0.01f);
+        float halfWidth = _camera.ViewportWidth / (2f * zoom);
+        float halfHeight = _camera.ViewportHeight / (2f * zoom);
+        int tileSize = layout.TileSize;
+        int minX = Math.Clamp((int)MathF.Floor((_camera.Position.X - halfWidth) / tileSize), 0, layout.Width - 1);
+        int maxX = Math.Clamp((int)MathF.Ceiling((_camera.Position.X + halfWidth) / tileSize), 0, layout.Width - 1);
+        int minY = Math.Clamp((int)MathF.Floor((_camera.Position.Y - halfHeight) / tileSize), 0, layout.Height - 1);
+        int maxY = Math.Clamp((int)MathF.Ceiling((_camera.Position.Y + halfHeight) / tileSize), 0, layout.Height - 1);
+        Texture2D? texture = ResolveTexture(floor.GroundTextureKey);
+        Color greybox = GetGreyboxColor(floor.GroundTextureKey);
+
+        for (int y = minY; y <= maxY; y++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                if (layout.GetTile(x, y) != ZoneTile.Floor)
+                {
+                    continue;
+                }
+
+                Rectangle destination = new(x * tileSize, y * tileSize, tileSize, tileSize);
+
+                if (texture is not null)
+                {
+                    _spriteBatch.Draw(texture, destination, Color.White);
+                }
+                else
+                {
+                    _spriteBatch.Draw(_pixel, destination, greybox);
+                }
+            }
+        }
     }
 
     private static Color FromHsv(float hue, float saturation, float value)
