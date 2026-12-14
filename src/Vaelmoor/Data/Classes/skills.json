@@ -1,0 +1,89 @@
+{
+  "leveling": {
+    "attributePointsPerLevel": 2,
+    "skillPointsPerLevel": 1,
+    "healthPerLevel": 8,
+    "staminaPerLevel": 5,
+    "healthPerAttributePoint": 6,
+    "staminaPerAttributePoint": 4,
+    "staminaRegenPerEndurancePoint": 0.5,
+    "nextLevelXpMultiplier": 1.5,
+    "maxLevel": 30,
+    "healOnLevelUp": true
+  },
+  "skills": [
+    {
+      "id": "SwordMastery",
+      "nameKey": "skill.swordMastery.name",
+      "descriptionKey": "skill.swordMastery.description",
+      "classId": "Vanguard",
+      "kind": "Passive",
+      "maxRank": 5,
+      "modifiers": [
+        {
+          "stat": "Strength",
+          "valuePerRank": 1
+        },
+        {
+          "stat": "MaxHealth",
+          "valuePerRank": 4
+        }
+      ]
+    },
+    {
+      "id": "Stealth",
+      "nameKey": "skill.stealth.name",
+      "descriptionKey": "skill.stealth.description",
+      "classId": "Stalker",
+      "kind": "Passive",
+      "maxRank": 5,
+      "modifiers": [
+        {
+          "stat": "Dexterity",
+          "valuePerRank": 1
+        },
+        {
+          "stat": "MoveSpeedPercent",
+          "valuePerRank": 0.02
+        }
+      ]
+    },
+    {
+      "id": "Archery",
+      "nameKey": "skill.archery.name",
+      "descriptionKey": "skill.archery.description",
+      "classId": "WitchHunter",
+      "kind": "Passive",
+      "maxRank": 5,
+      "modifiers": [
+        {
+          "stat": "Dexterity",
+          "valuePerRank": 1
+        },
+        {
+          "stat": "MaxStamina",
+          "valuePerRank": 3
+        }
+      ]
+    },
+    {
+      "id": "CrossbowExpert",
+      "nameKey": "skill.crossbowExpert.name",
+      "descriptionKey": "skill.crossbowExpert.description",
+      "classId": "WitchHunter",
+      "kind": "Active",
+      "maxRank": 3,
+      "activeAbilityId": "PiercingBolt",
+      "modifiers": [
+        {
+          "stat": "Strength",
+          "valuePerRank": 1
+        },
+        {
+          "stat": "MaxStamina",
+          "valuePerRank": 4
+        }
+      ]
+    }
+  ]
+}

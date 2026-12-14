@@ -9,7 +9,7 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Cleanup), spawns the
+/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Cleanup), spawns the
 /// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
 /// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables.
@@ -49,6 +49,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private GameStateManager _states = null!;
     private EntityCleanupSystem _cleanup = null!;
     private LootSystem _loot = null!;
+    private ProgressionSystem _progression = null!;
     private SpriteBatch _ui = null!;
     private Texture2D _pixel = null!;
 
@@ -56,6 +57,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, EnemyDefinition> _enemies = new Dictionary<string, EnemyDefinition>();
     private IReadOnlyDictionary<string, ZoneDefinition> _zones = new Dictionary<string, ZoneDefinition>();
     private IReadOnlyDictionary<string, DropTableDefinition> _dropTables = new Dictionary<string, DropTableDefinition>();
+    private SkillCatalog _skills = SkillCatalog.Empty;
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
@@ -82,11 +84,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _enemies = DataLoader.LoadEnemies(Warn);
         _zones = ZoneLoaderService.LoadZones(Warn);
         _dropTables = DropTableLoader.LoadDropTables(Warn);
+        _skills = SkillLoader.LoadSkills(Warn);
 
         CreateArena(_world.Entities, _enemies);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
 
-        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Cleanup.
+        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new StealthSystem(_world.Entities, _input));
@@ -98,6 +101,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input);
         _world.AddSystem(_loot);
+        _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
+        _world.AddSystem(_progression);
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
@@ -130,6 +135,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     protected override void UnloadContent()
     {
         _loot.Dispose();
+        _progression.Dispose();
         _cleanup.Dispose();
         _debugRenderer.Dispose();
         _renderer.Dispose();
@@ -265,6 +271,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new StealthComponent());
         entities.AddComponent(player, new InventoryComponent());
         entities.AddComponent(player, new EquipmentComponent());
+        entities.AddComponent(player, new SkillComponent());
         AddPlayerZone(entities, player);
 
         if (stats.DefensiveStyle == DefensiveStyle.SnapShotDodge)
