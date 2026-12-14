@@ -21,6 +21,7 @@ public sealed class InputService
     public const Keys LanternKey = Keys.F;
     public const Keys DebugToggleKey = Keys.F1;
     public const Keys PauseKey = Keys.Escape;
+    public const Keys RespawnKey = Keys.R;
     public const Keys ClassSelectKey1 = Keys.D1;
     public const Keys ClassSelectKey2 = Keys.D2;
     public const Keys ClassSelectKey3 = Keys.D3;
@@ -74,6 +75,9 @@ public sealed class InputService
 
     public bool IsPausePressed { get; private set; }
 
+    /// <summary>Respawn request on the death overlay (T5.2). Keyboard only: the gamepad has no free face button.</summary>
+    public bool IsRespawnPressed { get; private set; }
+
     /// <summary>Class picked this frame: 1, 2 or 3; 0 when no class key was pressed.</summary>
     public int ClassSelectionPressed { get; private set; }
 
@@ -113,6 +117,7 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, DebugToggleButton);
         IsPausePressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
             || IsButtonPressed(gamePad, previousGamePad, PauseButton);
+        IsRespawnPressed = IsKeyPressed(keyboard, previousKeyboard, RespawnKey);
         ClassSelectionPressed = ReadClassSelection(keyboard, previousKeyboard);
 
         _previousKeyboard = keyboard;

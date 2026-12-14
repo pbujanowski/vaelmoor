@@ -1,0 +1,99 @@
+using Microsoft.Xna.Framework;
+
+namespace Vaelmoor;
+
+/// <summary>
+/// Published by <see cref="Systems.PlayerDeathSystem"/> when the player entity dies (T5.2). The HUD, audio and
+/// the later save system (T5.3) subscribe to it instead of being called by the death system directly
+/// (AGENTS.md event-driven rule).
+/// </summary>
+public readonly struct PlayerDiedEvent
+{
+    public PlayerDiedEvent(int playerId, int lostXp, int remainingXp, Vector2 deathPosition)
+    {
+        PlayerId = playerId;
+        LostXp = lostXp;
+        RemainingXp = remainingXp;
+        DeathPosition = deathPosition;
+    }
+
+    /// <summary>Player entity whose health reached zero.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Unspent experience deducted by the death penalty.</summary>
+    public int LostXp { get; }
+
+    /// <summary>Unspent experience left after the penalty.</summary>
+    public int RemainingXp { get; }
+
+    /// <summary>World position where the player died, for the death overlay and later effects.</summary>
+    public Vector2 DeathPosition { get; }
+}
+
+/// <summary>
+/// Published by <see cref="Systems.PlayerDeathSystem"/> after the player respawned at the last rested campfire.
+/// </summary>
+public readonly struct PlayerRespawnedEvent
+{
+    public PlayerRespawnedEvent(int playerId, int campfireEntity, Vector2 respawnPosition)
+    {
+        PlayerId = playerId;
+        CampfireEntity = campfireEntity;
+        RespawnPosition = respawnPosition;
+    }
+
+    /// <summary>Player entity that came back.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Campfire the player woke up at; <see cref="EntityManager.InvalidEntity"/> when no campfire was rested yet.</summary>
+    public int CampfireEntity { get; }
+
+    /// <summary>World position the player was moved to.</summary>
+    public Vector2 RespawnPosition { get; }
+}
+
+/// <summary>
+/// Published by <see cref="Systems.CampfireSystem"/> after the player rested at a campfire: vitals are restored,
+/// Dread is cleared and the zone may respawn its enemies (T5.2).
+/// </summary>
+public readonly struct CampfireRestedEvent
+{
+    public CampfireRestedEvent(int campfireEntity, int playerId, Vector2 restPosition, bool respawnsZoneEnemies)
+    {
+        CampfireEntity = campfireEntity;
+        PlayerId = playerId;
+        RestPosition = restPosition;
+        RespawnsZoneEnemies = respawnsZoneEnemies;
+    }
+
+    /// <summary>Campfire entity the player used.</summary>
+    public int CampfireEntity { get; }
+
+    /// <summary>Player entity that rested.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Campfire center, which becomes the next respawn point.</summary>
+    public Vector2 RestPosition { get; }
+
+    /// <summary>True when the campfire also respawns the enemies of the zone.</summary>
+    public bool RespawnsZoneEnemies { get; }
+}
+
+/// <summary>
+/// Published by <see cref="Systems.CampfireSystem"/> when a campfire with auto-save is used. The save system
+/// (T5.3) subscribes to it; until then nothing listens, and the rest still works (AGENTS.md fallback rule).
+/// </summary>
+public readonly struct AutoSaveRequestedEvent
+{
+    public AutoSaveRequestedEvent(int playerId, int campfireEntity)
+    {
+        PlayerId = playerId;
+        CampfireEntity = campfireEntity;
+    }
+
+    /// <summary>Player entity whose progress must be saved.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Campfire that asked for the save.</summary>
+    public int CampfireEntity { get; }
+}
