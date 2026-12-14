@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Services;
 
 namespace Vaelmoor.Systems;
 
@@ -45,6 +46,9 @@ public sealed class MeleeCombatSystem : ISystem
     /// <summary>Damage added per point of Dexterity until weapon scaling is data-driven (T4.1).</summary>
     public const float DefaultDexterityDamageScale = 0.25f;
 
+    /// <summary>Lowest damage a landed hit keeps after the flat armor and shield Defense is subtracted.</summary>
+    public const float MinimumLandedDamage = 1f;
+
     /// <summary>Length of the hitstop that a player hit triggers, in seconds.</summary>
     public const float HitstopDuration = 0.04f;
 
@@ -63,13 +67,23 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<FactionComponent> _factions;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<DefenseComponent> _defenses;
+    private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
 
     // Reused every swing; the list never reallocates once it has grown to the largest multi-hit swing.
     private readonly List<PendingHit> _pendingHits = new(InitialHitCapacity);
 
-    public MeleeCombatSystem(EntityManager entities, EventBus events, Camera2D? camera = null)
+    /// <summary>
+    /// Creates the system. The optional <paramref name="items"/> catalogue wires the equipped weapon damage and
+    /// the equipped armor/shield Defense into the hit; without it the system keeps the fixed placeholder damage.
+    /// </summary>
+    public MeleeCombatSystem(
+        EntityManager entities,
+        EventBus events,
+        Camera2D? camera = null,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -81,6 +95,8 @@ public sealed class MeleeCombatSystem : ISystem
         _factions = entities.GetPool<FactionComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
+        _equipments = entities.GetPool<EquipmentComponent>();
+        _items = items;
         _events = events;
         _camera = camera;
     }
@@ -214,6 +230,8 @@ public sealed class MeleeCombatSystem : ISystem
 
             if (dealsDamage)
             {
+                // Equipped shield and armor subtract flat Defense from a landed hit, but never below the floor.
+                damage = MathF.Max(damage - CalculateEquipmentDefense(target), MinimumLandedDamage);
                 targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
                 died = targetStats.CurrentHealth <= 0f;
 
@@ -281,6 +299,11 @@ public sealed class MeleeCombatSystem : ISystem
     {
         float damage = MathF.Max(BaseDamage, 0f);
 
+        if (_equipments.TryGet(attacker, out EquipmentComponent equipment))
+        {
+            damage += GetEquippedItemDamage(equipment.MainHandItemId);
+        }
+
         if (!_stats.Contains(attacker))
         {
             return damage;
@@ -290,6 +313,40 @@ public sealed class MeleeCombatSystem : ISystem
         damage += MathF.Max(stats.Strength, 0) * StrengthDamageScale;
         damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
         return MathF.Max(damage, 0f);
+    }
+
+    /// <summary>Bonus damage of the equipped main-hand item, or <c>0</c> without item data.</summary>
+    private float GetEquippedItemDamage(string? itemId)
+    {
+        return TryGetEquippedItem(itemId, out ItemDefinition item) ? MathF.Max(item.Damage, 0f) : 0f;
+    }
+
+    /// <summary>Flat Defense of the equipped off-hand item plus the worn armor, or <c>0</c> without item data.</summary>
+    private float CalculateEquipmentDefense(int target)
+    {
+        if (!_equipments.TryGet(target, out EquipmentComponent equipment))
+        {
+            return 0f;
+        }
+
+        return GetEquippedItemDefense(equipment.OffHandItemId) + GetEquippedItemDefense(equipment.ArmorItemId);
+    }
+
+    private float GetEquippedItemDefense(string? itemId)
+    {
+        return TryGetEquippedItem(itemId, out ItemDefinition item) ? MathF.Max(item.Defense, 0f) : 0f;
+    }
+
+    private bool TryGetEquippedItem(string? itemId, out ItemDefinition item)
+    {
+        if (_items is not null && !string.IsNullOrEmpty(itemId) && _items.TryGetValue(itemId, out ItemDefinition? found))
+        {
+            item = found;
+            return true;
+        }
+
+        item = null!;
+        return false;
     }
 
     /// <summary>
