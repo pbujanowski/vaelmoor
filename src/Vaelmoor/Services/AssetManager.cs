@@ -80,6 +80,9 @@ public sealed class AssetManifest
 
     public int Count => _entries.Count;
 
+    /// <summary>Every manifest entry, so validators and debug tools can walk the whole catalogue.</summary>
+    public IReadOnlyCollection<AssetEntry> Entries => _entries.Values;
+
     /// <summary>Loads <c>{assetsDirectory}/manifest.json</c>, for example <c>Data/Assets</c>.</summary>
     public static AssetManifest LoadFromDirectory(string assetsDirectory, Action<string>? warningSink = null)
     {

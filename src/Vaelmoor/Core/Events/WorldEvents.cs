@@ -3,6 +3,25 @@ using Microsoft.Xna.Framework;
 namespace Vaelmoor;
 
 /// <summary>
+/// Published by <see cref="Systems.StealthSystem"/> when the Dread meter of the player reaches its maximum (T5.4).
+/// Floating combat text subscribes to it, so the stealth system never calls the UI directly.
+/// </summary>
+public readonly struct DreadMaxReachedEvent
+{
+    public DreadMaxReachedEvent(int playerId, Vector2 position)
+    {
+        PlayerId = playerId;
+        Position = position;
+    }
+
+    /// <summary>Player entity whose Dread reached the maximum.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>World position of the player when the meter filled.</summary>
+    public Vector2 Position { get; }
+}
+
+/// <summary>
 /// Published by <see cref="Systems.PlayerDeathSystem"/> when the player entity dies (T5.2). The HUD, audio and
 /// the later save system (T5.3) subscribe to it instead of being called by the death system directly
 /// (AGENTS.md event-driven rule).
