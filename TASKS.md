@@ -26,7 +26,7 @@
 - [x] **T3.2:** Enemy AI State Machine & Inter-Faction Warfare (`Beasts` vs `Bandits` vs `Monsters`)
 - [x] **T3.2b:** Wire Data-Driven Classes & Enemies into `VaelmoorGame`, Fix Enemy Swing Timings & Death Cleanup
 - [x] **T3.3:** Image-Based Zone Map Loader (Color-Coded PNG -> Tilemap & Spawns) & Biome Manager
-- [ ] **T3.4:** Stealth, Awareness & Lantern Darkness System (Vision Cone + Noise + Light/Dread Trade-off)
+- [x] **T3.4:** Stealth, Awareness & Lantern Darkness System (Vision Cone + Noise + Light/Dread Trade-off)
 - [ ] **T3.5:** World Loot & Pickup System (`WorldDropComponent`, Drop Tables & `ItemCollectedEvent`)
 
 ## Phase 4: Progression, Inventory, Skills & Quests

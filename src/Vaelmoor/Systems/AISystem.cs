@@ -10,7 +10,9 @@ namespace Vaelmoor.Systems;
 /// <para>
 /// Patrol wanders around <see cref="AIComponent.SpawnOrigin"/> and scans for ANY living entity that the own
 /// <see cref="FactionComponent"/> is hostile to, so beasts, bandits and monsters fight each other as well as the
-/// player (AGENTS.md inter-faction warfare). Chase closes the distance and faces the target; a dead target or a
+/// player (AGENTS.md inter-faction warfare). An agent with a <see cref="DetectionComponent"/> only acquires the
+/// player once the stealth system filled its awareness meter (T3.4); other factions stay perceivable at all times.
+/// Chase closes the distance and faces the target; a dead target or a
 /// target beyond <see cref="LeashMultiplier"/> times the aggro range drops the target and sends the entity home.
 /// Attack stops the entity and starts a telegraphed swing through <see cref="ActionStateSystem.TryStartAction"/>,
 /// so the hit always runs Windup -> Active -> Recovery and the player can read, parry or dodge it. Facing is locked
@@ -68,6 +70,7 @@ public sealed class AISystem : ISystem
     private readonly ComponentPool<FactionComponent> _factions;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ActionStateComponent> _actions;
+    private readonly ComponentPool<DetectionComponent> _detections;
     private readonly ActionStateSystem _actionStates;
 
     // Advances once per update; it feeds the deterministic wander headings without per-entity state.
@@ -85,6 +88,7 @@ public sealed class AISystem : ISystem
         _factions = entities.GetPool<FactionComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
+        _detections = entities.GetPool<DetectionComponent>();
         _actionStates = actionStates;
     }
 
@@ -166,6 +170,9 @@ public sealed class AISystem : ISystem
         FactionComponent selfFaction = _factions.Get(entity);
         Vector2 position = _transforms.Get(entity).Position;
 
+        // A sensor (T3.4) owns player aggro: the stealth system has to fill its awareness meter first.
+        bool gatesPlayerOnAwareness = _detections.TryGet(entity, out DetectionComponent detection);
+
         int closest = EntityManager.InvalidEntity;
         float closestSquared = float.MaxValue;
 
@@ -180,6 +187,11 @@ public sealed class AISystem : ISystem
                 || !_transforms.Contains(candidate)
                 || !selfFaction.IsHostileTo(factions[i].Faction)
                 || IsDead(candidate))
+            {
+                continue;
+            }
+
+            if (gatesPlayerOnAwareness && factions[i].Faction == Faction.Player && !detection.IsFullyAware)
             {
                 continue;
             }

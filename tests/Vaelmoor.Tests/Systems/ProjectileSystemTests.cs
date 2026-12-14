@@ -229,6 +229,23 @@ public sealed class ProjectileSystemTests
     }
 
     [Fact]
+    public void LanternExposedTargetTakesBonusDamageFromProjectiles()
+    {
+        int shooter = CreateShooter(Vector2.Zero, _right, Faction.Player, damage: 15f, speed: 100f, maxRange: 1000f);
+        int target = CreateTarget(new Vector2(60f, 0f), Faction.HostileMonster);
+        _entities.GetPool<StatsComponent>().Get(target).IsLanternExposed = true;
+        StartSwing(shooter);
+
+        _system.Update(FrameTime);
+        _system.Update(0.5f);
+
+        float expected = 15f * StealthSystem.LanternDamageMultiplier;
+        DamageDealtEvent hit = Assert.Single(_damageEvents);
+        Assert.Equal(expected, hit.Amount, 3);
+        Assert.Equal(100f - expected, HealthOf(target), 3);
+    }
+
+    [Fact]
     public void KillingHitPublishesEntityDied()
     {
         int shooter = CreateShooter(Vector2.Zero, _right, Faction.Player, damage: 20f, speed: 100f);

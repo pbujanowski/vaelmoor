@@ -9,7 +9,7 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup), spawns the
+/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup), spawns the
 /// test arena and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c>.
 /// </summary>
@@ -28,6 +28,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     private const int ClassPickerSize = 96;
     private const int ClassPickerGap = 32;
+
+    /// <summary>Zone the test arena is treated as until the zone loader drives the level itself.</summary>
+    private const string PlayZoneId = "CursedWoods";
 
     private static readonly Color _backgroundColor = new(18, 16, 22);
     private static readonly Color _wallTint = new(96, 90, 106);
@@ -49,6 +52,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     private IReadOnlyDictionary<string, ClassDefinition> _classes = new Dictionary<string, ClassDefinition>();
     private IReadOnlyDictionary<string, EnemyDefinition> _enemies = new Dictionary<string, EnemyDefinition>();
+    private IReadOnlyDictionary<string, ZoneDefinition> _zones = new Dictionary<string, ZoneDefinition>();
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
@@ -73,13 +77,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         _classes = DataLoader.LoadClasses(Warn);
         _enemies = DataLoader.LoadEnemies(Warn);
+        _zones = ZoneLoaderService.LoadZones(Warn);
 
         CreateArena(_world.Entities, _enemies);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
 
-        // Deterministic order: Input (polled in Update) -> AI -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup.
+        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
+        _world.AddSystem(new StealthSystem(_world.Entities, _input));
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
@@ -249,6 +255,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
         entities.AddComponent(player, stats);
         entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
+        entities.AddComponent(player, new StealthComponent());
+        AddPlayerZone(entities, player);
 
         if (stats.DefensiveStyle == DefensiveStyle.SnapShotDodge)
         {
@@ -256,6 +264,18 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         return player;
+    }
+
+    /// <summary>
+    /// Attaches the lighting context of the play zone, so the stealth system can raise Dread in a dark zone.
+    /// A missing zone file simply leaves the player without a zone component (AGENTS.md fallback rule).
+    /// </summary>
+    private void AddPlayerZone(EntityManager entities, int player)
+    {
+        if (_zones.TryGetValue(PlayZoneId, out ZoneDefinition? zone))
+        {
+            entities.AddComponent(player, ZoneLoaderService.CreateZoneComponent(zone));
+        }
     }
 
     /// <summary>

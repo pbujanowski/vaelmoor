@@ -59,6 +59,18 @@ public struct StatsComponent
     /// <summary>Current Dread in the <c>0..MaxDread</c> range. The Lantern lowers it.</summary>
     public float CurrentDread;
 
+    /// <summary>
+    /// Multiplier applied to <see cref="StaminaRegenRate"/>. <see cref="Systems.StealthSystem"/> lowers it while
+    /// the player is at maximum Dread (T3.4); everyone else keeps the default <c>1.0</c>.
+    /// </summary>
+    public float StaminaRegenMultiplier;
+
+    /// <summary>
+    /// True while a lit lantern exposes this entity's weakness, so incoming attacks deal bonus damage (T3.4).
+    /// Written by <see cref="Systems.StealthSystem"/> for monsters near the lamp and read by the combat systems.
+    /// </summary>
+    public bool IsLanternExposed;
+
     public StatsComponent(string classId, DefensiveStyle defensiveStyle)
     {
         ClassId = classId ?? string.Empty;
@@ -76,5 +88,7 @@ public struct StatsComponent
         MaxStamina = 0f;
         StaminaRegenRate = 0f;
         CurrentDread = 0f;
+        StaminaRegenMultiplier = 1f;
+        IsLanternExposed = false;
     }
 }

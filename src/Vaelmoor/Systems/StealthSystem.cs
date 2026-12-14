@@ -1,0 +1,440 @@
+using Microsoft.Xna.Framework;
+using Vaelmoor;
+using Vaelmoor.Components;
+using Vaelmoor.Services;
+
+namespace Vaelmoor.Systems;
+
+/// <summary>
+/// Stealth, perception and Lantern/Dread trade-off (T3.4).
+/// <para>
+/// Toggles the player's crouch and lantern, derives the noise level and visibility multiplier, and feeds the
+/// vision cone and hearing radius of every enemy's <see cref="DetectionComponent"/>. Awareness fills up while the
+/// player is visible or audible and decays otherwise; at <see cref="DetectionComponent.MaxAwareness"/> the enemy
+/// switches its <see cref="AIComponent"/> to <see cref="AIState.Chase"/> and drops its unaware flag, so a stealth
+/// opener still earns backstab damage (<see cref="FactionComponent.IsUnaware"/>).
+/// </para>
+/// <para>
+/// A lit lantern exposes nearby <see cref="Faction.HostileMonster"/> entities to <see cref="LanternDamageMultiplier"/>
+/// damage and lets Dread decay. An unlit lantern in a <see cref="ZoneKind.Dark"/> zone lets Dread rise; at maximum
+/// Dread the player regenerates stamina at <see cref="MaxDreadStaminaRegenMultiplier"/> and attracts nearby monsters.
+/// </para>
+/// <para>
+/// Runs after <see cref="AISystem"/> and before <see cref="ActionStateSystem"/> in the deterministic order.
+/// Writes only component pools and iterates spans, so it allocates nothing per frame.
+/// </para>
+/// </summary>
+public sealed class StealthSystem : ISystem
+{
+    /// <summary>Damage multiplier applied to an exposed monster while the lantern is lit.</summary>
+    public const float LanternDamageMultiplier = 1.25f;
+
+    /// <summary>Radius in pixels in which a lit lantern exposes monster weaknesses.</summary>
+    public const float LanternWeaknessRadius = 220f;
+
+    /// <summary>Dread removed per second while the lantern is lit.</summary>
+    public const float DreadDecayPerSecond = 4f;
+
+    /// <summary>Dread gained per second in a dark zone while the lantern is unlit.</summary>
+    public const float DreadRisePerSecond = 6f;
+
+    /// <summary>Radius in pixels in which maximum Dread attracts monsters.</summary>
+    public const float DreadAttractRadius = 320f;
+
+    /// <summary>Stamina regeneration multiplier at maximum Dread: -20%.</summary>
+    public const float MaxDreadStaminaRegenMultiplier = 0.8f;
+
+    /// <summary>Awareness per second gained by a player in full view at the closest range.</summary>
+    public const float VisionAwarenessPerSecond = 120f;
+
+    /// <summary>Awareness per second gained through the hearing radius.</summary>
+    public const float HearingAwarenessPerSecond = 80f;
+
+    /// <summary>Awareness lost per second without any sight or sound stimulus.</summary>
+    public const float AwarenessDecayPerSecond = 30f;
+
+    /// <summary>Share of the vision gain kept at the very edge of the effective vision range.</summary>
+    public const float VisionProximityFloor = 0.5f;
+
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<DetectionComponent> _detections;
+    private readonly ComponentPool<AIComponent> _ais;
+    private readonly ComponentPool<FactionComponent> _factions;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly InputService _input;
+
+    public StealthSystem(EntityManager entities, InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(input);
+
+        _players = entities.GetPool<PlayerTagComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
+        _detections = entities.GetPool<DetectionComponent>();
+        _ais = entities.GetPool<AIComponent>();
+        _factions = entities.GetPool<FactionComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _stats = entities.GetPool<StatsComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _input = input;
+    }
+
+    public void Update(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+
+        ClearLanternExposure();
+
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            UpdatePlayer(players[i], step);
+        }
+
+        if (TryGetLivingPlayer(out int player, out Vector2 playerPosition, out StealthComponent stealth))
+        {
+            UpdateDetection(player, playerPosition, in stealth, step);
+        }
+    }
+
+    /// <summary>Toggles crouch and lantern, then refreshes visibility, noise, Dread and lantern exposure.</summary>
+    private void UpdatePlayer(int player, float dt)
+    {
+        if (!_stealths.Contains(player) || IsDead(player))
+        {
+            return;
+        }
+
+        ref StealthComponent stealth = ref _stealths.Get(player);
+
+        if (_input.IsCrouchPressed)
+        {
+            stealth.IsCrouching = !stealth.IsCrouching;
+        }
+
+        if (_input.IsLanternPressed)
+        {
+            stealth.IsLanternLit = !stealth.IsLanternLit;
+        }
+
+        float visibility = stealth.IsLanternLit
+            ? StealthComponent.LanternLitVisibilityMultiplier
+            : StealthComponent.LanternUnlitVisibilityMultiplier;
+
+        if (stealth.IsCrouching)
+        {
+            visibility *= StealthComponent.CrouchVisibilityMultiplier;
+        }
+
+        stealth.VisibilityMultiplier = visibility;
+
+        float noise = _input.MoveDirection.LengthSquared() > 0f
+            ? StealthComponent.MovingNoiseLevel
+            : StealthComponent.IdleNoiseLevel;
+
+        if (stealth.IsCrouching)
+        {
+            noise *= StealthComponent.CrouchNoiseMultiplier;
+        }
+
+        stealth.NoiseLevel = noise;
+
+        UpdateDread(player, ref stealth, dt);
+        ExposeNearbyMonsters(player, in stealth);
+    }
+
+    /// <summary>Resets the exposure flag of every entity, so a lantern that went out stops granting bonus damage.</summary>
+    private void ClearLanternExposure()
+    {
+        ReadOnlySpan<int> entities = _stats.Entities;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            _stats.Get(entities[i]).IsLanternExposed = false;
+        }
+    }
+
+    /// <summary>
+    /// Lit lantern: Dread decays. Unlit lantern in a dark zone: Dread rises. At maximum Dread the player keeps the
+    /// <see cref="MaxDreadStaminaRegenMultiplier"/> penalty and nearby monsters are drawn to the player.
+    /// </summary>
+    private void UpdateDread(int player, ref StealthComponent stealth, float dt)
+    {
+        if (!_stats.Contains(player))
+        {
+            return;
+        }
+
+        ref StatsComponent stats = ref _stats.Get(player);
+        float dread = stats.CurrentDread;
+
+        if (stealth.IsLanternLit)
+        {
+            dread -= DreadDecayPerSecond * dt;
+        }
+        else if (IsDarkZone(player))
+        {
+            dread += DreadRisePerSecond * dt;
+        }
+
+        stats.CurrentDread = Math.Clamp(dread, 0f, StatsComponent.MaxDread);
+
+        bool atMaxDread = stats.CurrentDread >= StatsComponent.MaxDread;
+        stats.StaminaRegenMultiplier = atMaxDread ? MaxDreadStaminaRegenMultiplier : 1f;
+
+        if (atMaxDread)
+        {
+            AttractMonsters(player);
+        }
+    }
+
+    private bool IsDarkZone(int player)
+    {
+        return _zones.TryGet(player, out ZoneComponent zone) && zone.Kind == ZoneKind.Dark;
+    }
+
+    /// <summary>Marks every <see cref="Faction.HostileMonster"/> inside the lantern radius as exposed to bonus damage.</summary>
+    private void ExposeNearbyMonsters(int player, in StealthComponent stealth)
+    {
+        if (!stealth.IsLanternLit || !_transforms.Contains(player))
+        {
+            return;
+        }
+
+        Vector2 playerPosition = _transforms.Get(player).Position;
+        float radiusSquared = LanternWeaknessRadius * LanternWeaknessRadius;
+
+        ReadOnlySpan<int> factionEntities = _factions.Entities;
+        ReadOnlySpan<FactionComponent> factions = _factions.Components;
+
+        for (int i = 0; i < factionEntities.Length; i++)
+        {
+            if (factions[i].Faction != Faction.HostileMonster)
+            {
+                continue;
+            }
+
+            int monster = factionEntities[i];
+
+            if (!_transforms.Contains(monster) || !_stats.Contains(monster))
+            {
+                continue;
+            }
+
+            if (Vector2.DistanceSquared(playerPosition, _transforms.Get(monster).Position) > radiusSquared)
+            {
+                continue;
+            }
+
+            _stats.Get(monster).IsLanternExposed = true;
+        }
+    }
+
+    /// <summary>At maximum Dread every nearby monster switches to a chase on the player.</summary>
+    private void AttractMonsters(int player)
+    {
+        if (!_transforms.Contains(player))
+        {
+            return;
+        }
+
+        Vector2 playerPosition = _transforms.Get(player).Position;
+        float radiusSquared = DreadAttractRadius * DreadAttractRadius;
+
+        ReadOnlySpan<int> factionEntities = _factions.Entities;
+        ReadOnlySpan<FactionComponent> factions = _factions.Components;
+
+        for (int i = 0; i < factionEntities.Length; i++)
+        {
+            if (factions[i].Faction != Faction.HostileMonster)
+            {
+                continue;
+            }
+
+            int monster = factionEntities[i];
+
+            if (!_transforms.Contains(monster) || !_ais.Contains(monster))
+            {
+                continue;
+            }
+
+            if (Vector2.DistanceSquared(playerPosition, _transforms.Get(monster).Position) > radiusSquared)
+            {
+                continue;
+            }
+
+            ref AIComponent ai = ref _ais.Get(monster);
+            ai.State = AIState.Chase;
+            ai.TargetEntityId = player;
+            ai.DecisionTimer = 0f;
+        }
+    }
+
+    /// <summary>
+    /// Fills or decays the awareness of every sensor. Vision uses the effective range scaled by visibility and the
+    /// frontal cone; hearing uses the range scaled by the player's noise. Full awareness starts the chase.
+    /// </summary>
+    private void UpdateDetection(int player, Vector2 playerPosition, in StealthComponent stealth, float dt)
+    {
+        ReadOnlySpan<int> sensors = _detections.Entities;
+
+        for (int i = 0; i < sensors.Length; i++)
+        {
+            int enemy = sensors[i];
+
+            if (!_transforms.Contains(enemy) || !_ais.Contains(enemy) || !_factions.Contains(enemy))
+            {
+                continue;
+            }
+
+            ref DetectionComponent detection = ref _detections.Get(enemy);
+            TransformComponent enemyTransform = _transforms.Get(enemy);
+            float distanceSquared = Vector2.DistanceSquared(enemyTransform.Position, playerPosition);
+
+            float gain = 0f;
+
+            if (IsHeard(in detection, distanceSquared, stealth.NoiseLevel))
+            {
+                gain = HearingAwarenessPerSecond;
+            }
+
+            if (TryGetVisionFactor(in detection, in enemyTransform, playerPosition, stealth.VisibilityMultiplier, out float visionFactor))
+            {
+                gain = MathF.Max(gain, VisionAwarenessPerSecond * visionFactor);
+            }
+
+            detection.AwarenessMeter = gain > 0f
+                ? MathF.Min(detection.AwarenessMeter + (gain * dt), DetectionComponent.MaxAwareness)
+                : MathF.Max(detection.AwarenessMeter - (AwarenessDecayPerSecond * dt), 0f);
+
+            ApplyAwarenessState(enemy, player, ref detection);
+        }
+    }
+
+    private static bool IsHeard(in DetectionComponent detection, float distanceSquared, float noiseLevel)
+    {
+        float range = detection.HearingRange * MathF.Max(noiseLevel, 0f);
+        return range > 0f && distanceSquared <= range * range;
+    }
+
+    /// <summary>
+    /// True when the player is inside the visibility-scaled frontal cone. The factor combines the visibility
+    /// multiplier with a proximity falloff, so a closer player raises awareness faster.
+    /// </summary>
+    private static bool TryGetVisionFactor(
+        in DetectionComponent detection,
+        in TransformComponent enemyTransform,
+        Vector2 playerPosition,
+        float visibilityMultiplier,
+        out float factor)
+    {
+        factor = 0f;
+
+        if (visibilityMultiplier <= 0f)
+        {
+            return false;
+        }
+
+        float range = detection.VisionRange * visibilityMultiplier;
+
+        if (range <= 0f)
+        {
+            return false;
+        }
+
+        Vector2 toPlayer = playerPosition - enemyTransform.Position;
+        float distanceSquared = toPlayer.LengthSquared();
+
+        if (distanceSquared > range * range)
+        {
+            return false;
+        }
+
+        float distance = MathF.Sqrt(distanceSquared);
+
+        if (distance > 0f)
+        {
+            Vector2 facing = NormalizeOrDown(enemyTransform.FacingDirection);
+
+            if (Vector2.Dot(facing, toPlayer / distance) < detection.VisionAngleDot)
+            {
+                return false;
+            }
+        }
+
+        float proximity = 1f - (VisionProximityFloor * (distance / range));
+        factor = visibilityMultiplier * MathF.Max(proximity, 0f);
+        return true;
+    }
+
+    /// <summary>
+    /// Full awareness starts a chase on the player. Any partial awareness clears the unaware flag and records the
+    /// suspicion; zero awareness makes the entity backstab-able again unless it is still chasing the player.
+    /// </summary>
+    private void ApplyAwarenessState(int enemy, int player, ref DetectionComponent detection)
+    {
+        ref AIComponent ai = ref _ais.Get(enemy);
+        ref FactionComponent faction = ref _factions.Get(enemy);
+        bool chasingPlayer = ai.TargetEntityId == player;
+
+        if (detection.AwarenessMeter >= DetectionComponent.MaxAwareness)
+        {
+            detection.SuspectedTargetId = player;
+            faction.IsUnaware = false;
+            ai.TargetEntityId = player;
+            ai.State = AIState.Chase;
+            ai.DecisionTimer = 0f;
+            return;
+        }
+
+        if (detection.AwarenessMeter > 0f)
+        {
+            detection.SuspectedTargetId = player;
+            faction.IsUnaware = false;
+            return;
+        }
+
+        detection.SuspectedTargetId = null;
+        faction.IsUnaware = !chasingPlayer;
+    }
+
+    private bool TryGetLivingPlayer(out int player, out Vector2 position, out StealthComponent stealth)
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int candidate = players[i];
+
+            if (!_transforms.Contains(candidate)
+                || !_stealths.TryGet(candidate, out stealth)
+                || IsDead(candidate))
+            {
+                continue;
+            }
+
+            player = candidate;
+            position = _transforms.Get(candidate).Position;
+            return true;
+        }
+
+        player = EntityManager.InvalidEntity;
+        position = default;
+        stealth = default;
+        return false;
+    }
+
+    private bool IsDead(int entity)
+    {
+        return _stats.TryGet(entity, out StatsComponent stats) && stats.CurrentHealth <= 0f;
+    }
+
+    private static Vector2 NormalizeOrDown(Vector2 facing)
+    {
+        return facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
+    }
+}

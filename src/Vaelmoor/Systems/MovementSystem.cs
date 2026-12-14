@@ -18,6 +18,7 @@ public sealed class MovementSystem : ISystem
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ColliderComponent> _colliders;
+    private readonly ComponentPool<StealthComponent> _stealths;
     private readonly InputService _input;
 
     public MovementSystem(EntityManager entities, InputService input)
@@ -29,6 +30,7 @@ public sealed class MovementSystem : ISystem
         _velocities = entities.GetPool<VelocityComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _colliders = entities.GetPool<ColliderComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
         _input = input;
     }
 
@@ -63,7 +65,10 @@ public sealed class MovementSystem : ISystem
             }
 
             ref VelocityComponent velocity = ref _velocities.Get(entity);
-            velocity.Velocity = direction * velocity.BaseSpeed;
+            float speedScale = _stealths.TryGet(entity, out StealthComponent stealth) && stealth.IsCrouching
+                ? StealthComponent.CrouchSpeedMultiplier
+                : 1f;
+            velocity.Velocity = direction * velocity.BaseSpeed * speedScale;
 
             if (isMoving && !_input.IsBlockHeld)
             {

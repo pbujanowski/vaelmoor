@@ -123,6 +123,9 @@ public static class DataLoader
     /// <summary>Placeholder stamina regeneration of an enemy per second.</summary>
     public const float EnemyStaminaRegenRate = 10f;
 
+    /// <summary>Hearing range of an enemy as a fraction of its aggro range (T3.4).</summary>
+    public const float EnemyHearingRangeScale = 0.6f;
+
     /// <summary>Collider width of an enemy body in pixels.</summary>
     public const int EnemyColliderWidth = 32;
 
@@ -343,8 +346,9 @@ public static class DataLoader
 
     /// <summary>
     /// Spawns one fully wired enemy entity from its definition: transform, velocity, faction, AI, stats,
-    /// action state with the definition's swing timings, collider and sprite. An enemy that fights at range
-    /// (attack range above <see cref="RangedEnemyRangeThreshold"/>, such as <c>BanditArcher</c>) also gets a
+    /// action state with the definition's swing timings, collider and sprite. The enemy starts unaware and gets a
+    /// <see cref="DetectionComponent"/> whose ranges are derived from its aggro range (T3.4). An enemy that fights
+    /// at range (attack range above <see cref="RangedEnemyRangeThreshold"/>, such as <c>BanditArcher</c>) also gets a
     /// <see cref="RangedWeaponComponent"/> sized to that range. Returns the new entity id.
     /// </summary>
     public static int SpawnEnemy(EntityManager entities, EnemyDefinition definition, Vector2 position)
@@ -356,8 +360,11 @@ public static class DataLoader
 
         entities.AddComponent(enemy, new TransformComponent(position));
         entities.AddComponent(enemy, new VelocityComponent(definition.MoveSpeed));
-        entities.AddComponent(enemy, new FactionComponent(definition.Faction));
+        entities.AddComponent(enemy, new FactionComponent(definition.Faction, isUnaware: true));
         entities.AddComponent(enemy, CreateAIComponent(definition, position));
+        entities.AddComponent(enemy, new DetectionComponent(
+            definition.AggroRange,
+            definition.AggroRange * EnemyHearingRangeScale));
         entities.AddComponent(enemy, CreateEnemyStats(definition));
         entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
         {
