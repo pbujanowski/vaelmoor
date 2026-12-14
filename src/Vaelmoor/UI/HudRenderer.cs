@@ -84,6 +84,8 @@ public sealed class HudRenderer : IDisposable
     private static readonly Color _hintColor = new(160, 156, 170);
     private static readonly Color _lanternLitColor = new(252, 226, 112);
     private static readonly Color _lanternUnlitColor = new(78, 72, 88);
+    private static readonly Color _gameOverVeilColor = new(0, 0, 0, 170);
+    private static readonly Color _gameOverTitleColor = new(206, 58, 58);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -110,6 +112,9 @@ public sealed class HudRenderer : IDisposable
     private readonly string _inventoryEmptyLabel;
     private readonly string _inventoryHintLabel;
     private readonly string _inventoryCloseLabel;
+    private readonly string _gameOverTitleLabel;
+    private readonly string _gameOverXpLostLabel;
+    private readonly string _gameOverRespawnLabel;
 
     private float _selectionRepeatTimer;
 
@@ -153,6 +158,9 @@ public sealed class HudRenderer : IDisposable
         _inventoryEmptyLabel = localization.Get("hud.inventory.empty");
         _inventoryHintLabel = localization.Get("hud.inventory.hint");
         _inventoryCloseLabel = localization.Get("hud.inventory.close");
+        _gameOverTitleLabel = localization.Get("hud.gameOver.title");
+        _gameOverXpLostLabel = localization.Get("hud.gameOver.xpLost");
+        _gameOverRespawnLabel = localization.Get("hud.gameOver.respawn");
     }
 
     /// <summary>True while the interactive inventory overlay is shown.</summary>
@@ -393,6 +401,39 @@ public sealed class HudRenderer : IDisposable
         {
             DrawInventory(player);
         }
+
+        _spriteBatch.End();
+    }
+
+    /// <summary>
+    /// Death overlay (T5.2): a dark veil, the death title, the lost experience and the respawn hint. Drawn by the
+    /// game on top of the world while <see cref="Systems.PlayerDeathSystem.IsPlayerDead"/> is true.
+    /// </summary>
+    public void DrawGameOver(int lostXp)
+    {
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+
+        int widest = Math.Max(MeasureTextWidth(_gameOverTitleLabel), MeasureTextWidth(_gameOverRespawnLabel));
+        int panelWidth = Math.Max(widest + (PanelPadding * 2), 260);
+        int panelHeight = (PanelPadding * 2) + (LineHeight * 3) + 8;
+        Rectangle panel = new(
+            (_viewport.Width - panelWidth) / 2,
+            (_viewport.Height - panelHeight) / 2,
+            panelWidth,
+            panelHeight);
+
+        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, _viewport.Width, _viewport.Height), _gameOverVeilColor);
+        DrawPanel(panel);
+
+        int y = panel.Y + PanelPadding;
+        DrawText(_gameOverTitleLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverTitleLabel)) / 2), y, _gameOverTitleColor);
+
+        y += LineHeight + 4;
+        int x = DrawText(_gameOverXpLostLabel, panel.X + PanelPadding, y, _hintColor);
+        DrawNumber(lostXp, x + 6, y, _labelColor);
+
+        y += LineHeight;
+        DrawText(_gameOverRespawnLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverRespawnLabel)) / 2), y, _labelColor);
 
         _spriteBatch.End();
     }

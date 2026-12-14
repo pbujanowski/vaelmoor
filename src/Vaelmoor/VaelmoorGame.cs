@@ -46,6 +46,20 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private static readonly Color _classPickerSelectionColor = new(250, 238, 200);
     private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
 
+    // Enemy layout of the test arena. A campfire rest (T5.2) respawns exactly this list.
+    private static readonly (string EnemyId, Vector2 Position)[] _arenaEnemySpawns =
+    {
+        ("DireWolf", new Vector2(320f, 260f)),
+        ("DireWolf", new Vector2(420f, 330f)),
+        ("DeserterBandit", new Vector2(1220f, 260f)),
+        ("DeserterBandit", new Vector2(1300f, 340f)),
+        ("BanditArcher", new Vector2(1140f, 420f)),
+        ("MireGhoul", new Vector2(420f, 960f)),
+        ("MireGhoul", new Vector2(540f, 1040f)),
+    };
+
+    private static readonly Vector2 _campfirePosition = new(ArenaWidth * 0.5f, (ArenaHeight * 0.5f) - 120f);
+
     private readonly GraphicsDeviceManager _graphics;
 
     private World _world = null!;
@@ -55,6 +69,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private DebugRenderSystem _debugRenderer = null!;
     private GameStateManager _states = null!;
     private EntityCleanupSystem _cleanup = null!;
+    private CampfireSystem _campfire = null!;
+    private PlayerDeathSystem _death = null!;
     private LootSystem _loot = null!;
     private ProgressionSystem _progression = null!;
     private QuestService _quests = null!;
@@ -76,6 +92,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
+
+    // Reused buffer so a campfire rest respawns the arena without a new list allocation each time.
+    private readonly List<int> _respawnScratch = new();
 
     public VaelmoorGame()
     {
@@ -114,6 +133,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         CreateArena(_world.Entities, _enemies);
         CreateQuestGivers(_world.Entities);
+        CreateCampfire(_world.Entities, _campfirePosition);
         _camera.SnapTo(new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f));
 
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
@@ -132,7 +152,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items);
+        _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
+        _world.AddSystem(_campfire);
         _world.AddSystem(new InteractionSystem(_world.Entities, _input, _quests, _progression));
+        _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
+        _world.AddSystem(_death);
+
+        // Campfire hub side effects stay event-driven: the arena respawn and the future save system subscribe.
+        _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.AddSystem(new AnimationSystem(_world.Entities));
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
@@ -167,6 +195,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void UnloadContent()
     {
+        _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
+        _death.Dispose();
         _audio.Dispose();
         _assets.Dispose();
         _loot.Dispose();
@@ -224,8 +255,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         PlayerClass selected = _states.SelectedClass;
-        int player = CreatePlayer(_world.Entities, new Vector2(ArenaWidth * 0.5f, ArenaHeight * 0.5f), selected);
+        Vector2 spawnPosition = new(ArenaWidth * 0.5f, ArenaHeight * 0.5f);
+        int player = CreatePlayer(_world.Entities, spawnPosition, selected);
         _spawnedClass = selected;
+        _death.SetFallbackRespawnPoint(spawnPosition);
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(player).Position);
 
         // Announce the starting zone once, so the ambience crossfades in and later systems hear the zone change.
@@ -247,6 +280,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Draw();
         _debugRenderer.Draw();
         _hud.Draw();
+
+        if (_death.IsPlayerDead)
+        {
+            _hud.DrawGameOver(_death.LastLostXp);
+        }
 
         if (state == GameState.Paused)
         {
@@ -474,13 +512,66 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         AddWall(entities, 520f, 500f, 180, 180);
         AddWall(entities, 1120f, 820f, 220, 120);
 
-        SpawnEnemy(entities, enemies, "DireWolf", new Vector2(320f, 260f));
-        SpawnEnemy(entities, enemies, "DireWolf", new Vector2(420f, 330f));
-        SpawnEnemy(entities, enemies, "DeserterBandit", new Vector2(1220f, 260f));
-        SpawnEnemy(entities, enemies, "DeserterBandit", new Vector2(1300f, 340f));
-        SpawnEnemy(entities, enemies, "BanditArcher", new Vector2(1140f, 420f));
-        SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(420f, 960f));
-        SpawnEnemy(entities, enemies, "MireGhoul", new Vector2(540f, 1040f));
+        for (int i = 0; i < _arenaEnemySpawns.Length; i++)
+        {
+            SpawnEnemy(entities, enemies, _arenaEnemySpawns[i].EnemyId, _arenaEnemySpawns[i].Position);
+        }
+    }
+
+    /// <summary>
+    /// Places the campfire hub near the arena spawn. Its sprite falls back to a warm greybox rectangle until the
+    /// asset pipeline supplies <c>world/campfire</c> art (AGENTS.md fallback rule).
+    /// </summary>
+    private static void CreateCampfire(EntityManager entities, Vector2 position)
+    {
+        int campfire = entities.CreateEntity();
+
+        entities.AddComponent(campfire, new TransformComponent(position));
+        entities.AddComponent(campfire, new FactionComponent(Faction.NeutralNPC));
+        entities.AddComponent(campfire, new SpriteComponent("world/campfire", new Point(48, 48), new Color(240, 150, 60)));
+        entities.AddComponent(campfire, new CampfireComponent("CampOfVaelmoor", PlayZoneId));
+    }
+
+    /// <summary>Destroys the living arena enemies and spawns the zone again when the player rests at a campfire.</summary>
+    private void OnCampfireRested(CampfireRestedEvent evt)
+    {
+        if (!evt.RespawnsZoneEnemies)
+        {
+            return;
+        }
+
+        ComponentPool<FactionComponent> factions = _world.Entities.GetPool<FactionComponent>();
+        ReadOnlySpan<int> ids = factions.Entities;
+        _respawnScratch.Clear();
+
+        for (int i = 0; i < ids.Length; i++)
+        {
+            int entity = ids[i];
+            Faction faction = factions.Get(entity).Faction;
+
+            if (faction is Faction.HostileBeast or Faction.HostileBandit or Faction.HostileMonster)
+            {
+                _respawnScratch.Add(entity);
+            }
+        }
+
+        for (int i = 0; i < _respawnScratch.Count; i++)
+        {
+            _world.Entities.DestroyEntity(_respawnScratch[i]);
+        }
+
+        _respawnScratch.Clear();
+
+        for (int i = 0; i < _arenaEnemySpawns.Length; i++)
+        {
+            SpawnEnemy(_world.Entities, _enemies, _arenaEnemySpawns[i].EnemyId, _arenaEnemySpawns[i].Position);
+        }
+    }
+
+    /// <summary>The save system arrives in T5.3; until then the request is only reported.</summary>
+    private static void OnAutoSaveRequested(AutoSaveRequestedEvent evt)
+    {
+        Warn($"Auto-save at campfire {evt.CampfireEntity} requested; the save system arrives in T5.3.");
     }
 
     /// <summary>
