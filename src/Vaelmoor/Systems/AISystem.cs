@@ -46,6 +46,12 @@ public sealed class AISystem : ISystem
     /// <summary>Frames a wander heading is kept before the entity picks a new one.</summary>
     public const int WanderDirectionFrames = 90;
 
+    /// <summary>Distance in pixels at which a guard-capable enemy raises its guard (T7.1b).</summary>
+    public const float GuardTriggerRange = 110f;
+
+    /// <summary>Facing dot product an enemy needs before it raises its guard against a target.</summary>
+    public const float GuardFacingDotThreshold = 0.5f;
+
     private const float InvSqrt2 = 0.70710678f;
 
     // The 8 directions plus two idle picks, so a patrolling enemy sometimes stands still.
@@ -71,6 +77,7 @@ public sealed class AISystem : ISystem
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<DetectionComponent> _detections;
+    private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ActionStateSystem _actionStates;
 
     // Advances once per update; it feeds the deterministic wander headings without per-entity state.
@@ -89,6 +96,7 @@ public sealed class AISystem : ISystem
         _stats = entities.GetPool<StatsComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
         _detections = entities.GetPool<DetectionComponent>();
+        _defenses = entities.GetPool<DefenseComponent>();
         _actionStates = actionStates;
     }
 
@@ -114,6 +122,7 @@ public sealed class AISystem : ISystem
             ai.DecisionTimer = MathF.Max(ai.DecisionTimer - step, 0f);
 
             UpdateAgent(entity, ref ai, _transforms.Get(entity).Position);
+            RefreshGuard(entity, in ai);
         }
     }
 
@@ -215,6 +224,65 @@ public sealed class AISystem : ISystem
         ai.TargetEntityId = closest;
         ai.State = AIState.Chase;
         return true;
+    }
+
+    /// <summary>
+    /// Writes the guard intent of a guard-capable enemy (T7.1b): it wants its guard up while a target closes in or
+    /// is winding up an attack in front of it. <see cref="DefenseSystem"/> turns the intent into the real guard and
+    /// owns the timing rules.
+    /// </summary>
+    private void RefreshGuard(int entity, in AIComponent ai)
+    {
+        if (!_defenses.Contains(entity))
+        {
+            return;
+        }
+
+        ref DefenseComponent defense = ref _defenses.Get(entity);
+        defense.WantsGuard = defense.GuardCapable && ShouldGuard(entity, in ai);
+    }
+
+    private bool ShouldGuard(int entity, in AIComponent ai)
+    {
+        if (ai.State is not (AIState.Chase or AIState.Attack))
+        {
+            return false;
+        }
+
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition) || !_transforms.Contains(entity))
+        {
+            return false;
+        }
+
+        Vector2 toTarget = targetPosition - _transforms.Get(entity).Position;
+        float distanceSquared = toTarget.LengthSquared();
+
+        if (distanceSquared > GuardTriggerRange * GuardTriggerRange)
+        {
+            return false;
+        }
+
+        Vector2 direction = NormalizeOrZero(toTarget);
+
+        if (direction == Vector2.Zero)
+        {
+            return true;
+        }
+
+        if (Vector2.Dot(NormalizeOrZero(_transforms.Get(entity).FacingDirection), direction) < GuardFacingDotThreshold)
+        {
+            return false;
+        }
+
+        if (_actions.TryGet(ai.TargetEntityId ?? EntityManager.InvalidEntity, out ActionStateComponent targetState)
+            && targetState.CurrentPhase == ActionPhase.Windup)
+        {
+            return true;
+        }
+
+        // The target walks toward the enemy, so the enemy plants its feet and guards.
+        return _velocities.TryGet(ai.TargetEntityId ?? EntityManager.InvalidEntity, out VelocityComponent targetVelocity)
+            && Vector2.Dot(targetVelocity.Velocity, -direction) > 0f;
     }
 
     /// <summary>True when the stored target is still alive, hostile and has a position.</summary>

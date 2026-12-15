@@ -86,6 +86,7 @@ public sealed class AssetIntegrityTests
     {
         "sfx_sword_swing",
         "sfx_parry",
+        "sfx_guard_clank",
         "sfx_entity_die",
         "sfx_item_pickup",
         "sfx_bow_shoot",

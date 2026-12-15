@@ -27,6 +27,35 @@ public readonly struct HitDefendedEvent
     public DefenseOutcome Outcome { get; }
 }
 
+/// <summary>
+/// Published when a hit landed on the raised directional guard of an entity (T7.1b). The guard absorbs most of the
+/// damage, so the attacker gets a metallic clank, a spark burst and a small recoil instead of full damage.
+/// <see cref="Systems.DefenseSystem"/> builds the guard meter from it and <see cref="Services.AudioService"/> plays
+/// <c>sfx_guard_clank</c>.
+/// </summary>
+public readonly struct GuardClankEvent
+{
+    public GuardClankEvent(int defenderId, int attackerId, Vector2 hitDirection, float guardDamage)
+    {
+        DefenderId = defenderId;
+        AttackerId = attackerId;
+        HitDirection = hitDirection;
+        GuardDamage = guardDamage;
+    }
+
+    /// <summary>Entity that held the guard.</summary>
+    public int DefenderId { get; }
+
+    /// <summary>Entity whose attack clanged off the guard.</summary>
+    public int AttackerId { get; }
+
+    /// <summary>Normalized direction of the hit, from the attacker toward the defender.</summary>
+    public Vector2 HitDirection { get; }
+
+    /// <summary>Damage the guard absorbed before it was reduced, so the meter grows with the weight of the strike.</summary>
+    public float GuardDamage { get; }
+}
+
 /// <summary>Published when a Stalker dashes behind an attacking enemy. SFX and VFX subscribe to it.</summary>
 public readonly struct ShadowstepEvent
 {

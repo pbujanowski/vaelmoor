@@ -175,7 +175,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(_cleanup);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests);
-        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture)
+        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
         };
@@ -460,7 +460,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
         entities.AddComponent(player, new SpriteAnimationComponent(AnimationClip.Idle));
         entities.AddComponent(player, stats);
-        entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle));
+        entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle) { GuardCapable = true });
+        entities.AddComponent(player, new VisualTransformComponent(GetClassWeaponTextureKey(playerClass), GetClassShieldTextureKey(playerClass)));
         entities.AddComponent(player, new StealthComponent());
         entities.AddComponent(player, new InventoryComponent());
         entities.AddComponent(player, new EquipmentComponent());
@@ -474,6 +475,23 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         ApplyStartingLoadout(player, playerClass);
         return player;
+    }
+
+    /// <summary>Detached weapon overlay of a class (T7.1b): the fixed affinity weapon of the rigid class.</summary>
+    private static string GetClassWeaponTextureKey(PlayerClass playerClass)
+    {
+        return playerClass switch
+        {
+            PlayerClass.Stalker => "wpn_dagger",
+            PlayerClass.WitchHunter => "wpn_crossbow",
+            _ => "wpn_sword",
+        };
+    }
+
+    /// <summary>Detached shield overlay of a class (T7.1b): only the Vanguard carries one.</summary>
+    private static string GetClassShieldTextureKey(PlayerClass playerClass)
+    {
+        return playerClass == PlayerClass.Vanguard ? "shd_iron" : string.Empty;
     }
 
     /// <summary>

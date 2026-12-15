@@ -58,6 +58,15 @@ public sealed class MeleeCombatSystem : ISystem
     /// <summary>Camera micro-shake duration used on player hits, in seconds.</summary>
     public const float CameraShakeDuration = 0.08f;
 
+    /// <summary>
+    /// Damage multiplier of a hit that lands on a raised directional guard (T7.1b). The guard absorbs most of the
+    /// strike; the guard meter grows instead.
+    /// </summary>
+    public const float GuardDamageMultiplier = 0.2f;
+
+    /// <summary>Recoil impulse in pixels per second that a clanging attacker gets pushed back with (T7.1b).</summary>
+    public const float GuardRecoilForce = 90f;
+
     private const int InitialHitCapacity = 8;
 
     private readonly ComponentPool<ActionStateComponent> _actions;
@@ -225,9 +234,15 @@ public sealed class MeleeCombatSystem : ISystem
 
             damage = MathF.Max(damage, 0f);
 
-            DefenseOutcome outcome = EvaluateDefense(target, in targetTransform, hitDirection, ref damage);
-            bool dealsDamage = outcome is DefenseOutcome.None or DefenseOutcome.Blocked;
+            DefenseOutcome outcome = EvaluateDefense(target, in targetTransform, hitDirection, ref damage, out float guardDamage);
+            bool dealsDamage = outcome is DefenseOutcome.None or DefenseOutcome.Blocked or DefenseOutcome.Guarded;
             bool died = false;
+
+            if (outcome == DefenseOutcome.Guarded && _velocities.Contains(attacker))
+            {
+                // A clanged strike bounces the attacker back, so a frontal guard visibly repels the swing.
+                _velocities.Get(attacker).Velocity -= hitDirection * GuardRecoilForce;
+            }
 
             if (dealsDamage)
             {
@@ -253,7 +268,8 @@ public sealed class MeleeCombatSystem : ISystem
                 isBackstab,
                 hitDirection,
                 died,
-                outcome));
+                outcome,
+                guardDamage));
         }
 
         if (_pendingHits.Count == 0)
@@ -278,7 +294,11 @@ public sealed class MeleeCombatSystem : ISystem
         {
             PendingHit hit = _pendingHits[i];
 
-            if (hit.Outcome != DefenseOutcome.None)
+            if (hit.Outcome == DefenseOutcome.Guarded)
+            {
+                _events.Publish(new GuardClankEvent(hit.TargetId, hit.SourceId, hit.HitDirection, hit.GuardDamage));
+            }
+            else if (hit.Outcome != DefenseOutcome.None)
             {
                 _events.Publish(new HitDefendedEvent(hit.TargetId, hit.SourceId, hit.Outcome));
             }
@@ -417,8 +437,15 @@ public sealed class MeleeCombatSystem : ISystem
     /// Applies the defensive state that <see cref="DefenseSystem"/> wrote to the target: invulnerability removes the
     /// hit, a frontal block scales the damage, and a frontal parry removes it. Any other hit lands unchanged.
     /// </summary>
-    private DefenseOutcome EvaluateDefense(int target, in TransformComponent targetTransform, Vector2 hitDirection, ref float damage)
+    private DefenseOutcome EvaluateDefense(
+        int target,
+        in TransformComponent targetTransform,
+        Vector2 hitDirection,
+        ref float damage,
+        out float guardDamage)
     {
+        guardDamage = 0f;
+
         if (!_defenses.TryGet(target, out DefenseComponent defense))
         {
             return DefenseOutcome.None;
@@ -430,24 +457,38 @@ public sealed class MeleeCombatSystem : ISystem
             return DefenseOutcome.Evaded;
         }
 
-        if (!defense.IsBlocking || !IsFrontal(targetTransform.FacingDirection, hitDirection))
+        if (defense.IsBlocking && IsFrontal(targetTransform.FacingDirection, hitDirection))
+        {
+            if (defense.ParryWindowRemaining > 0f)
+            {
+                damage = 0f;
+                return DefenseOutcome.Parried;
+            }
+
+            damage *= MathF.Max(defense.BlockedDamageMultiplier, 0f);
+            return DefenseOutcome.Blocked;
+        }
+
+        // A guard only covers the 110 degree arc around the facing direction; a flanking strike goes through.
+        if (!defense.IsGuarding || !IsInsideGuardArc(targetTransform.FacingDirection, hitDirection))
         {
             return DefenseOutcome.None;
         }
 
-        if (defense.ParryWindowRemaining > 0f)
-        {
-            damage = 0f;
-            return DefenseOutcome.Parried;
-        }
-
-        damage *= MathF.Max(defense.BlockedDamageMultiplier, 0f);
-        return DefenseOutcome.Blocked;
+        guardDamage = MathF.Max(damage, 0f);
+        damage *= MathF.Max(GuardDamageMultiplier, 0f);
+        return DefenseOutcome.Guarded;
     }
 
     private static bool IsFrontal(Vector2 defenderFacing, Vector2 hitDirection)
     {
         return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) > DefenseSystem.FrontalBlockDotThreshold;
+    }
+
+    /// <summary>True when the hit comes from inside the guard arc of the defender (T7.1b).</summary>
+    private static bool IsInsideGuardArc(Vector2 defenderFacing, Vector2 hitDirection)
+    {
+        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) >= DefenseSystem.GuardArcDotThreshold;
     }
 
     private bool IsDead(int entity)
@@ -479,7 +520,15 @@ public sealed class MeleeCombatSystem : ISystem
 
     private readonly struct PendingHit
     {
-        public PendingHit(int sourceId, int targetId, float amount, bool isCrit, Vector2 hitDirection, bool died, DefenseOutcome outcome)
+        public PendingHit(
+            int sourceId,
+            int targetId,
+            float amount,
+            bool isCrit,
+            Vector2 hitDirection,
+            bool died,
+            DefenseOutcome outcome,
+            float guardDamage)
         {
             SourceId = sourceId;
             TargetId = targetId;
@@ -488,6 +537,7 @@ public sealed class MeleeCombatSystem : ISystem
             HitDirection = hitDirection;
             Died = died;
             Outcome = outcome;
+            GuardDamage = guardDamage;
         }
 
         public int SourceId { get; }
@@ -503,5 +553,8 @@ public sealed class MeleeCombatSystem : ISystem
         public bool Died { get; }
 
         public DefenseOutcome Outcome { get; }
+
+        /// <summary>Damage the target's guard absorbed before the reduction; zero for every other outcome.</summary>
+        public float GuardDamage { get; }
     }
 }

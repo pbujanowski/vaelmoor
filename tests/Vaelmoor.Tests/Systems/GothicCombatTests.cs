@@ -1,0 +1,341 @@
+using Microsoft.Xna.Framework;
+using Vaelmoor;
+using Vaelmoor.Components;
+using Vaelmoor.Services;
+using Vaelmoor.Systems;
+using Xunit;
+
+namespace Vaelmoor.Tests.Systems;
+
+/// <summary>
+/// Gothic rhythmic combat gate for T7.1b: directional guards of the player and the intelligent humanoids, the guard
+/// clank, the flanking and post-recovery bypass windows, the guard break stagger and the detached weapon pose layer.
+/// </summary>
+public sealed class GothicCombatTests
+{
+    private const float FrameTime = 1f / 60f;
+
+    private static readonly Vector2 _right = new(1f, 0f);
+    private static readonly Vector2 _left = new(-1f, 0f);
+
+    /// <summary>Facing 120 degrees away from the hit direction: a flanking strike, but not a backstab.</summary>
+    private static readonly Vector2 _flankFacing = new(0.5f, -0.866f);
+
+    private readonly EntityManager _entities = new();
+    private readonly EventBus _events = new();
+    private readonly Camera2D _camera = new(1280, 720);
+    private readonly InputService _input = new();
+    private readonly List<GuardClankEvent> _clanks = new();
+    private readonly MeleeCombatSystem _combat;
+    private readonly DefenseSystem _defense;
+    private readonly AnimationSystem _animation;
+
+    public GothicCombatTests()
+    {
+        _events.Subscribe<GuardClankEvent>(_clanks.Add);
+        _combat = new MeleeCombatSystem(_entities, _events, _camera);
+        _defense = new DefenseSystem(_entities, _events, _input);
+        _animation = new AnimationSystem(_entities);
+    }
+
+    [Fact]
+    public void FrontalStrikeOnARaisedGuardClanksForReducedDamageAndBuildsTheMeter()
+    {
+        int attacker = CreateAttacker(Vector2.Zero, _right);
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        _defense.Update(FrameTime);
+        _combat.Update(FrameTime);
+
+        GuardClankEvent clank = Assert.Single(_clanks);
+        Assert.Equal(enemy, clank.DefenderId);
+        Assert.Equal(attacker, clank.AttackerId);
+        Assert.Equal(1f, clank.HitDirection.X, 3);
+
+        float expectedDamage = MeleeCombatSystem.DefaultBaseDamage * MeleeCombatSystem.GuardDamageMultiplier;
+        Assert.Equal(100f - expectedDamage, HealthOf(enemy), 3);
+        Assert.True(GuardMeterOf(enemy) > 0f, "A clanged strike must wear the guard down.");
+    }
+
+    [Fact]
+    public void FlankingStrikeOutsideOneHundredTenDegreesBypassesTheGuard()
+    {
+        CreateAttacker(Vector2.Zero, _right);
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _flankFacing);
+
+        _defense.Update(FrameTime);
+        _combat.Update(FrameTime);
+
+        Assert.Empty(_clanks);
+        Assert.Equal(100f - MeleeCombatSystem.DefaultBaseDamage, HealthOf(enemy), 3);
+        Assert.Equal(0f, GuardMeterOf(enemy));
+    }
+
+    [Fact]
+    public void GuardDropsForTheCounterWindowRightAfterTheOwnAttackRecovery()
+    {
+        CreateAttacker(Vector2.Zero, _right);
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        _defense.Update(FrameTime);
+        Assert.True(IsGuarding(enemy), "The guard must be up before the enemy attacks.");
+
+        SetState(enemy, ActionState.Attacking, ActionPhase.Recovery);
+        _defense.Update(FrameTime);
+        Assert.False(IsGuarding(enemy), "An attacking enemy cannot guard.");
+
+        SetState(enemy, ActionState.Idle, ActionPhase.None);
+        _defense.Update(FrameTime);
+
+        Assert.False(IsGuarding(enemy), "The guard must stay down right after the own recovery.");
+        Assert.Equal(DefenseSystem.PostAttackGuardDrop, GuardDropOf(enemy), 3);
+
+        _combat.Update(FrameTime);
+
+        Assert.Empty(_clanks);
+        Assert.Equal(100f - MeleeCombatSystem.DefaultBaseDamage, HealthOf(enemy), 3);
+    }
+
+    [Fact]
+    public void GuardMeterAtTheThresholdStaggersTheHolderAndResets()
+    {
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        _defense.Update(FrameTime);
+
+        ref DefenseComponent defense = ref _entities.GetPool<DefenseComponent>().Get(enemy);
+        defense.GuardBreakMeter = DefenseSystem.GuardBreakThreshold;
+        _defense.Update(FrameTime);
+
+        Assert.Equal(ActionState.Staggered, StateOf(enemy).CurrentState);
+        Assert.Equal(0f, GuardMeterOf(enemy));
+        Assert.False(IsGuarding(enemy));
+    }
+
+    [Fact]
+    public void FullGuardMeterStillBreaksWhenTheGuardComesDownOnTheSameFrame()
+    {
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        _defense.Update(FrameTime);
+        Assert.True(IsGuarding(enemy), "The guard must be up before the break.");
+
+        // The holder starts its own attack as the meter fills: the guard comes down, but the full meter must still stagger.
+        _entities.GetPool<DefenseComponent>().Get(enemy).GuardBreakMeter = DefenseSystem.GuardBreakThreshold;
+        SetState(enemy, ActionState.Attacking, ActionPhase.Windup);
+        _defense.Update(FrameTime);
+
+        Assert.Equal(ActionState.Staggered, StateOf(enemy).CurrentState);
+        Assert.Equal(0f, GuardMeterOf(enemy));
+    }
+
+    [Fact]
+    public void RepeatedFrontalHitsBreakTheGuardStanceOpen()
+    {
+        int attacker = CreateAttacker(Vector2.Zero, _right);
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        _defense.Update(FrameTime);
+
+        // 10 damage per strike builds (10 * 2.5) + 5 = 30 meter, so the fourth clank breaks the stance.
+        for (int swing = 0; swing < 4; swing++)
+        {
+            ResetSwing(attacker);
+            _combat.Update(FrameTime);
+            _defense.Update(FrameTime);
+        }
+
+        Assert.Equal(4, _clanks.Count);
+        Assert.Equal(ActionState.Staggered, StateOf(enemy).CurrentState);
+    }
+
+    [Theory]
+    [InlineData("wpn_sword", WeaponPose.WindupOverhead)]
+    [InlineData("wpn_halberd", WeaponPose.WindupOverhead)]
+    [InlineData("wpn_dagger", WeaponPose.WindupSide)]
+    [InlineData("wpn_crossbow", WeaponPose.WindupSide)]
+    public void WeaponPoseReadsTheIncomingStrike(string weaponKey, WeaponPose expected)
+    {
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+        _entities.AddComponent(enemy, new VisualTransformComponent(weaponKey, "shd_iron"));
+
+        SetState(enemy, ActionState.Attacking, ActionPhase.Windup);
+        _animation.Update(FrameTime);
+
+        Assert.Equal(expected, PoseOf(enemy));
+    }
+
+    [Fact]
+    public void WeaponPoseFollowsGuardFollowThroughAndStagger()
+    {
+        int enemy = CreateGuardedEnemy(Vector2.Zero, _right);
+        _entities.AddComponent(enemy, new VisualTransformComponent("wpn_sword", "shd_iron"));
+
+        _defense.Update(FrameTime);
+        _animation.Update(FrameTime);
+        Assert.Equal(WeaponPose.GuardRaised, PoseOf(enemy));
+
+        SetState(enemy, ActionState.Attacking, ActionPhase.Active);
+        _animation.Update(FrameTime);
+        Assert.Equal(WeaponPose.StrikeFollowThrough, PoseOf(enemy));
+
+        SetState(enemy, ActionState.Staggered, ActionPhase.None);
+        _animation.Update(FrameTime);
+        Assert.Equal(WeaponPose.Staggered, PoseOf(enemy));
+
+        SetState(enemy, ActionState.Idle, ActionPhase.None);
+        _entities.GetPool<DefenseComponent>().Get(enemy).WantsGuard = false;
+        _defense.Update(FrameTime);
+        _animation.Update(FrameTime);
+        Assert.Equal(WeaponPose.Idle, PoseOf(enemy));
+    }
+
+    [Fact]
+    public void GuardRaisedMovesTheWeaponSocketInFrontOfAnIdleSocket()
+    {
+        Vector2 facing = _right;
+        Vector2 idle = WeaponPoseRules.ResolveWeaponSocket(facing, WeaponPose.Idle);
+        Vector2 guard = WeaponPoseRules.ResolveWeaponSocket(facing, WeaponPose.GuardRaised);
+
+        Assert.True(guard.X > idle.X, "The raised guard must reach further forward than the idle stance.");
+        Assert.True(WeaponPoseRules.ResolveWeaponAngle(facing, WeaponPose.GuardRaised)
+            != WeaponPoseRules.ResolveWeaponAngle(facing, WeaponPose.Idle));
+    }
+
+    [Fact]
+    public void HumanoidEnemyRaisesItsGuardAgainstAnApproachingPlayer()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        InputService input = new();
+        ActionStateSystem actionStates = new(entities, input);
+        AISystem ai = new(entities, actionStates);
+
+        int enemy = entities.CreateEntity();
+        entities.AddComponent(enemy, new TransformComponent(Vector2.Zero, _right));
+        entities.AddComponent(enemy, new VelocityComponent(100f));
+        entities.AddComponent(enemy, new FactionComponent(Faction.HostileBandit));
+        entities.AddComponent(enemy, new AIComponent("Human", Vector2.Zero, 300f, 40f));
+        entities.AddComponent(enemy, new StatsComponent("DeserterBandit", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(enemy, new DefenseComponent(DefensiveStyle.ParryBlock) { GuardCapable = true });
+
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(new Vector2(70f, 0f), _left));
+        entities.AddComponent(player, new VelocityComponent(180f) { Velocity = new Vector2(-180f, 0f) });
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+
+        ai.Update(FrameTime);
+        Assert.True(entities.GetPool<DefenseComponent>().Get(enemy).WantsGuard);
+
+        DefenseSystem defense = new(entities, events, input);
+        defense.Update(FrameTime);
+
+        Assert.True(entities.GetPool<DefenseComponent>().Get(enemy).IsGuarding);
+    }
+
+    [Fact]
+    public void BeastWithoutGuardCapabilityNeverRaisesAGuard()
+    {
+        int enemy = CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+        _entities.GetPool<DefenseComponent>().Get(enemy).GuardCapable = false;
+
+        _defense.Update(FrameTime);
+
+        Assert.False(IsGuarding(enemy));
+    }
+
+    private int CreateAttacker(Vector2 position, Vector2 facing)
+    {
+        int entity = _entities.CreateEntity();
+
+        _entities.AddComponent(entity, new TransformComponent(position, facing));
+        _entities.AddComponent(entity, new VelocityComponent(180f));
+        _entities.AddComponent(entity, new PlayerTagComponent());
+        _entities.AddComponent(entity, new FactionComponent(Faction.Player));
+        _entities.AddComponent(entity, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        _entities.AddComponent(entity, new ActionStateComponent(ActionState.Attacking, ActionPhase.Active));
+
+        return entity;
+    }
+
+    private int CreateGuardedEnemy(Vector2 position, Vector2 facing)
+    {
+        int entity = _entities.CreateEntity();
+
+        _entities.AddComponent(entity, new TransformComponent(position, facing));
+        _entities.AddComponent(entity, new VelocityComponent(100f));
+        _entities.AddComponent(entity, new FactionComponent(Faction.HostileBandit));
+        _entities.AddComponent(entity, new StatsComponent("DeserterBandit", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        _entities.AddComponent(entity, new ActionStateComponent(ActionPhase.None));
+        _entities.AddComponent(entity, new DefenseComponent(DefensiveStyle.ParryBlock)
+        {
+            GuardCapable = true,
+            WantsGuard = true,
+        });
+
+        return entity;
+    }
+
+    private void ResetSwing(int attacker)
+    {
+        ref ActionStateComponent action = ref _entities.GetPool<ActionStateComponent>().Get(attacker);
+        action.CurrentState = ActionState.Attacking;
+        action.CurrentPhase = ActionPhase.Active;
+        action.HasHitThisSwing = false;
+    }
+
+    private void SetState(int entity, ActionState state, ActionPhase phase)
+    {
+        ref ActionStateComponent action = ref _entities.GetPool<ActionStateComponent>().Get(entity);
+        action.CurrentState = state;
+        action.CurrentPhase = phase;
+    }
+
+    private ActionStateComponent StateOf(int entity)
+    {
+        return _entities.GetPool<ActionStateComponent>().Get(entity);
+    }
+
+    private float HealthOf(int entity)
+    {
+        return _entities.GetPool<StatsComponent>().Get(entity).CurrentHealth;
+    }
+
+    private float GuardMeterOf(int entity)
+    {
+        return _entities.GetPool<DefenseComponent>().Get(entity).GuardBreakMeter;
+    }
+
+    private float GuardDropOf(int entity)
+    {
+        return _entities.GetPool<DefenseComponent>().Get(entity).GuardDropRemaining;
+    }
+
+    private bool IsGuarding(int entity)
+    {
+        return _entities.GetPool<DefenseComponent>().Get(entity).IsGuarding;
+    }
+
+    private WeaponPose PoseOf(int entity)
+    {
+        return _entities.GetPool<VisualTransformComponent>().Get(entity).Pose;
+    }
+}

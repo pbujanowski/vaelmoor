@@ -35,6 +35,7 @@
     { "key": "zone_swamp_ground", "path": "Sprites/zone_swamp_ground.png" },
     { "key": "sfx_sword_swing", "path": "Audio/sfx_sword_swing.wav" },
     { "key": "sfx_parry", "path": "Audio/sfx_parry.wav" },
+    { "key": "sfx_guard_clank", "path": "Audio/sfx_guard_clank.wav" },
     { "key": "sfx_entity_die", "path": "Audio/sfx_entity_die.wav" },
     { "key": "sfx_item_pickup", "path": "Audio/sfx_item_pickup.wav" },
     { "key": "sfx_bow_shoot", "path": "Audio/sfx_bow_shoot.wav" },

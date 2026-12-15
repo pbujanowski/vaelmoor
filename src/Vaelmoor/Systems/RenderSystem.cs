@@ -27,6 +27,27 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Detached weapon/shield raw texture size in pixels (T7.1).</summary>
     public const int WeaponTexturePixelSize = 64;
 
+    /// <summary>World-space length of a detached weapon overlay (T7.1b).</summary>
+    public const float WeaponWorldSize = 26f;
+
+    /// <summary>World-space size of a detached shield overlay (T7.1b).</summary>
+    public const float ShieldWorldSize = 20f;
+
+    /// <summary>Thickness of the greybox line that replaces a missing weapon or shield overlay (T7.1b).</summary>
+    public const float GearGreyboxThickness = 3f;
+
+    /// <summary>Fixed number of spark lines of the guard-clank burst pool (T7.1b).</summary>
+    public const int MaxSparks = 24;
+
+    /// <summary>Spark lines that one guard clank spawns.</summary>
+    public const int SparksPerClank = 6;
+
+    /// <summary>Lifetime of a guard-clank spark, in seconds.</summary>
+    public const float SparkLifetime = 0.18f;
+
+    /// <summary>Maximum length of a guard-clank spark, in world units.</summary>
+    public const float SparkLength = 10f;
+
     /// <summary>Windup flash toggles per second.</summary>
     public const float WindupFlashRate = 8f;
 
@@ -42,6 +63,7 @@ public sealed class RenderSystem : IDisposable
     private static readonly Color _worldPortalColor = new(64, 220, 230);
     private static readonly Color _darknessColor = new(0, 0, 0);
     private static readonly Color _lanternGlowColor = new(242, 161, 60);
+    private static readonly Color _sparkColor = new(255, 210, 122);
 
     /// <summary>Side length in pixels of the generated radial light and glow textures (T6.5).</summary>
     public const int LightTextureSize = 128;
@@ -62,6 +84,8 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<ZoneComponent> _zones;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<VisualTransformComponent> _visuals;
+    private readonly EventBus? _events;
     private readonly Camera2D _camera;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
@@ -73,6 +97,10 @@ public sealed class RenderSystem : IDisposable
     // Pre-allocated, reused every frame so Draw() never allocates in steady state.
     private RenderEntry[] _sortBuffer = new RenderEntry[InitialSortCapacity];
 
+    // Fixed spark pool of the guard-clank burst (T7.1b); filled round-robin and never grown.
+    private readonly Spark[] _sparks = new Spark[MaxSparks];
+
+    private int _nextSpark;
     private bool _missingTextureWarned;
     private float _flashTime;
 
@@ -83,7 +111,17 @@ public sealed class RenderSystem : IDisposable
     /// </summary>
     public ZoneFloorLayer? FloorLayer { get; set; }
 
-    public RenderSystem(EntityManager entities, GraphicsDevice graphicsDevice, Camera2D camera, Func<string, Texture2D?>? textureLookup = null, Action<string>? warningSink = null)
+    /// <summary>
+    /// Creates the renderer. Pass <paramref name="events"/> to draw the guard-clank spark burst; without it the
+    /// renderer is a pure sprite pass.
+    /// </summary>
+    public RenderSystem(
+        EntityManager entities,
+        GraphicsDevice graphicsDevice,
+        Camera2D camera,
+        Func<string, Texture2D?>? textureLookup = null,
+        Action<string>? warningSink = null,
+        EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -99,6 +137,8 @@ public sealed class RenderSystem : IDisposable
         _stealths = entities.GetPool<StealthComponent>();
         _zones = entities.GetPool<ZoneComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _visuals = entities.GetPool<VisualTransformComponent>();
+        _events = events;
         _camera = camera;
         _textureLookup = textureLookup;
         _warningSink = warningSink ?? DefaultWarningSink;
@@ -108,6 +148,11 @@ public sealed class RenderSystem : IDisposable
         _pixel.SetData(new[] { Color.White });
         _lightTexture = CreateRadialTexture(graphicsDevice, _darknessColor);
         _glowTexture = CreateRadialTexture(graphicsDevice, _lanternGlowColor);
+
+        if (_events is not null)
+        {
+            _events.Subscribe<GuardClankEvent>(OnGuardClank);
+        }
     }
 
     /// <summary>
@@ -430,6 +475,7 @@ public sealed class RenderSystem : IDisposable
     {
         float step = MathF.Max(dt, 0f);
         _flashTime += step;
+        AdvanceSparks(step);
 
         if (TryGetPlayerPosition(out Vector2 playerPosition))
         {
@@ -480,8 +526,11 @@ public sealed class RenderSystem : IDisposable
                 _spriteBatch.Draw(_pixel, destination, MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint));
             }
 
+            DrawDetachedGear(entity, in transform, tint);
             DrawFacingPointer(entity, transform, destination);
         }
+
+        DrawSparks();
 
         _spriteBatch.End();
 
@@ -789,8 +838,128 @@ public sealed class RenderSystem : IDisposable
         Array.Resize(ref _sortBuffer, newSize);
     }
 
+    /// <summary>
+    /// Draws the detached weapon and shield overlays of an entity at its hand and shoulder sockets (T7.1b). A missing
+    /// overlay falls back to a greybox line, so the pose stays readable without an asset.
+    /// </summary>
+    private void DrawDetachedGear(int entity, in TransformComponent transform, Color tint)
+    {
+        if (!_visuals.TryGet(entity, out VisualTransformComponent visual))
+        {
+            return;
+        }
+
+        if (visual.ShieldTextureKey.Length > 0)
+        {
+            DrawGearOverlay(visual.ShieldTextureKey, transform.Position + visual.ShieldSocket, visual.ShieldAngle, ShieldWorldSize, tint);
+        }
+
+        if (visual.WeaponTextureKey.Length > 0)
+        {
+            DrawGearOverlay(visual.WeaponTextureKey, transform.Position + visual.WeaponSocket, visual.WeaponAngle, WeaponWorldSize, tint);
+        }
+    }
+
+    private void DrawGearOverlay(string textureKey, Vector2 position, float angle, float worldSize, Color tint)
+    {
+        Texture2D? texture = ResolveTexture(textureKey);
+
+        if (texture is null)
+        {
+            _spriteBatch.Draw(
+                _pixel,
+                position,
+                null,
+                MultiplyTint(GetGreyboxColor(textureKey), tint),
+                angle,
+                new Vector2(0.5f),
+                new Vector2(worldSize, GearGreyboxThickness),
+                SpriteEffects.None,
+                0f);
+            return;
+        }
+
+        float scale = worldSize / texture.Width;
+        Vector2 origin = new(texture.Width * 0.5f, texture.Height * 0.5f);
+        _spriteBatch.Draw(texture, position, null, tint, angle, origin, scale, SpriteEffects.None, 0f);
+    }
+
+    /// <summary>Queues a metallic spark burst at the guard of the defender (T7.1b). Runs inside the event handler.</summary>
+    private void OnGuardClank(GuardClankEvent evt)
+    {
+        if (!_transforms.TryGet(evt.DefenderId, out TransformComponent transform))
+        {
+            return;
+        }
+
+        Vector2 hitDirection = evt.HitDirection.LengthSquared() > 0f ? Vector2.Normalize(evt.HitDirection) : new Vector2(1f, 0f);
+        float centerAngle = MathF.Atan2(hitDirection.Y, hitDirection.X) + MathF.PI;
+
+        for (int i = 0; i < SparksPerClank; i++)
+        {
+            float spread = (((i / (float)(SparksPerClank - 1)) - 0.5f) * 1.8f);
+            _sparks[_nextSpark] = new Spark(transform.Position, centerAngle + spread, SparkLifetime);
+            _nextSpark = (_nextSpark + 1) % MaxSparks;
+        }
+    }
+
+    private void AdvanceSparks(float dt)
+    {
+        for (int i = 0; i < _sparks.Length; i++)
+        {
+            ref Spark spark = ref _sparks[i];
+
+            if (spark.Remaining <= 0f)
+            {
+                continue;
+            }
+
+            spark.Remaining = MathF.Max(spark.Remaining - dt, 0f);
+        }
+    }
+
+    /// <summary>Draws the live spark lines; the burst shrinks and fades out towards the end of its lifetime.</summary>
+    private void DrawSparks()
+    {
+        for (int i = 0; i < _sparks.Length; i++)
+        {
+            ref Spark spark = ref _sparks[i];
+
+            if (spark.Remaining <= 0f)
+            {
+                continue;
+            }
+
+            float progress = 1f - (spark.Remaining / SparkLifetime);
+            Vector2 direction = new(MathF.Cos(spark.Angle), MathF.Sin(spark.Angle));
+            DrawLine(spark.Origin, spark.Origin + (direction * (SparkLength * progress)), _sparkColor, 2f);
+        }
+    }
+
+    /// <summary>One spark line of the guard-clank burst.</summary>
+    private struct Spark
+    {
+        public Spark(Vector2 origin, float angle, float remaining)
+        {
+            Origin = origin;
+            Angle = angle;
+            Remaining = remaining;
+        }
+
+        public Vector2 Origin;
+
+        public float Angle;
+
+        public float Remaining;
+    }
+
     public void Dispose()
     {
+        if (_events is not null)
+        {
+            _events.Unsubscribe<GuardClankEvent>(OnGuardClank);
+        }
+
         _spriteBatch.Dispose();
         _pixel.Dispose();
         _lightTexture.Dispose();

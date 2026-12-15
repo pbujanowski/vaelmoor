@@ -136,6 +136,12 @@ public static class DataLoader
     /// <summary>Collider height of an enemy body in pixels.</summary>
     public const int EnemyColliderHeight = 24;
 
+    /// <summary>Weapon overlay of an intelligent humanoid enemy (T7.1b).</summary>
+    public const string HumanoidWeaponTextureKey = "wpn_sword";
+
+    /// <summary>Shield overlay of an intelligent humanoid enemy (T7.1b).</summary>
+    public const string HumanoidShieldTextureKey = "shd_iron";
+
     /// <summary>An enemy with a longer attack range than this fights at range and gets a ranged weapon.</summary>
     public const float RangedEnemyRangeThreshold = 100f;
 
@@ -379,6 +385,14 @@ public static class DataLoader
         entities.AddComponent(enemy, new ColliderComponent(EnemyColliderWidth, EnemyColliderHeight, isSolid: false));
         entities.AddComponent(enemy, new SpriteComponent(GetEnemyTextureKey(definition.Id)));
         entities.AddComponent(enemy, new SpriteAnimationComponent(AnimationClip.Idle));
+
+        // Intelligent humanoids (Cultist, Deserter Bandit, archers) fight with the Gothic directional guard and a
+        // detached weapon/shield layer; beasts and monsters stay unguarded (T7.1b).
+        if (definition.Archetype == EnemyArchetype.Human)
+        {
+            entities.AddComponent(enemy, new DefenseComponent(DefensiveStyle.ParryBlock) { GuardCapable = true });
+            entities.AddComponent(enemy, new VisualTransformComponent(HumanoidWeaponTextureKey, HumanoidShieldTextureKey));
+        }
 
         if (definition.AttackRange > RangedEnemyRangeThreshold)
         {
