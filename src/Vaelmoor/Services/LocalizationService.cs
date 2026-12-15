@@ -6,6 +6,8 @@ namespace Vaelmoor.Services;
 /// <summary>
 /// Loads a flat JSON string dictionary for one language.
 /// A missing file, bad JSON or missing key never crashes the game; it logs one warning and uses a fallback.
+/// <see cref="SetLanguage"/> swaps the strings in place and raises <see cref="Changed"/> once per real switch,
+/// so screens that cached localized text can refresh it without polling (T7.3).
 /// </summary>
 public sealed class LocalizationService
 {
@@ -15,8 +17,14 @@ public sealed class LocalizationService
 
     private readonly Dictionary<string, string> _strings;
     private readonly Action<string> _warningSink;
+    private readonly string _localizationDirectory;
 
     public LocalizationService(IReadOnlyDictionary<string, string> strings, string language = DefaultLanguage, Action<string>? warningSink = null)
+        : this(strings, language, warningSink, string.Empty)
+    {
+    }
+
+    private LocalizationService(IReadOnlyDictionary<string, string> strings, string language, Action<string>? warningSink, string localizationDirectory)
     {
         ArgumentNullException.ThrowIfNull(strings);
         ArgumentException.ThrowIfNullOrWhiteSpace(language);
@@ -29,11 +37,55 @@ public sealed class LocalizationService
 
         Language = language;
         _warningSink = warningSink ?? DefaultWarningSink;
+        _localizationDirectory = localizationDirectory;
     }
 
-    public string Language { get; }
+    /// <summary>Fires once per real language switch from <see cref="SetLanguage"/>; never fires for the same language.</summary>
+    public event Action<LocalizationChangedEvent>? Changed;
+
+    public string Language { get; private set; }
 
     public int Count => _strings.Count;
+
+    /// <summary>
+    /// Loads <c>Data/Localization/{language}.json</c> into this live instance and raises <see cref="Changed"/>
+    /// once when the active language really changes. A file that cannot be read keeps the current strings, so the
+    /// screen never goes blank (AGENTS.md fallback rule). Returns <see langword="true"/> when the language switched.
+    /// </summary>
+    public bool SetLanguage(string language)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(language);
+
+        if (string.Equals(language, Language, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (_localizationDirectory.Length == 0)
+        {
+            _warningSink($"Cannot switch language to '{language}': this service was not loaded from a directory.");
+            return false;
+        }
+
+        LocalizationService next = Load(_localizationDirectory, language, _warningSink);
+
+        if (string.Equals(next.Language, Language, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string previousLanguage = Language;
+        _strings.Clear();
+
+        foreach (KeyValuePair<string, string> pair in next._strings)
+        {
+            _strings[pair.Key] = pair.Value;
+        }
+
+        Language = next.Language;
+        Changed?.Invoke(new LocalizationChangedEvent(Language, previousLanguage));
+        return true;
+    }
 
     /// <summary>
     /// Loads <c>Data/Localization/{language}.json</c>. If that file is unavailable, falls back to <see cref="DefaultLanguage"/>.
@@ -47,17 +99,17 @@ public sealed class LocalizationService
 
         if (TryLoadFile(Path.Combine(localizationDirectory, language + FileExtension), warn, out Dictionary<string, string> strings))
         {
-            return new LocalizationService(strings, language, warn);
+            return new LocalizationService(strings, language, warn, localizationDirectory);
         }
 
         if (!string.Equals(language, DefaultLanguage, StringComparison.OrdinalIgnoreCase)
             && TryLoadFile(Path.Combine(localizationDirectory, DefaultLanguage + FileExtension), warn, out strings))
         {
             warn($"Falling back to '{DefaultLanguage}' localization for '{language}'.");
-            return new LocalizationService(strings, DefaultLanguage, warn);
+            return new LocalizationService(strings, DefaultLanguage, warn, localizationDirectory);
         }
 
-        return new LocalizationService(new Dictionary<string, string>(), language, warn);
+        return new LocalizationService(new Dictionary<string, string>(), language, warn, localizationDirectory);
     }
 
     /// <summary>Returns the localized text, or the key itself (with a warning) when it is missing.</summary>

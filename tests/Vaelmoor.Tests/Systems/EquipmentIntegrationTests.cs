@@ -159,12 +159,32 @@ public sealed class EquipmentIntegrationTests
     public void LanternCannotBeLitWithoutALanternInTheOffHand()
     {
         FakeInputSource source = new();
-        StealthSystem system = new(_entities, source.Input, _items);
+        List<LanternUnavailableEvent> notifications = new();
+        _events.Subscribe<LanternUnavailableEvent>(notifications.Add);
+        StealthSystem system = new(_entities, source.Input, _items, _events);
         int player = CreateStealthPlayer(new EquipmentComponent());
 
         Step(source, system, FrameTime, Keys.F);
 
         Assert.False(StealthOf(player).IsLanternLit);
+        LanternUnavailableEvent notification = Assert.Single(notifications);
+        Assert.Equal(LanternUnavailableReason.NotEquipped, notification.Reason);
+    }
+
+    [Fact]
+    public void PressingLanternWithAShieldEquippedPublishesANotEquippedNotification()
+    {
+        FakeInputSource source = new();
+        List<LanternUnavailableEvent> notifications = new();
+        _events.Subscribe<LanternUnavailableEvent>(notifications.Add);
+        StealthSystem system = new(_entities, source.Input, _items, _events);
+        int player = CreateStealthPlayer(new EquipmentComponent { OffHandItemId = IronShield });
+
+        Step(source, system, FrameTime, Keys.F);
+
+        Assert.False(StealthOf(player).IsLanternLit);
+        LanternUnavailableEvent notification = Assert.Single(notifications);
+        Assert.Equal(LanternUnavailableReason.NotEquipped, notification.Reason);
     }
 
     [Fact]

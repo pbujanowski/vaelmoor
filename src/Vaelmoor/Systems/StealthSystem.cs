@@ -152,12 +152,28 @@ public sealed class StealthSystem : ISystem
         if (!canLightLantern)
         {
             // A shield, an empty hand or a two-handed bow pushes the lantern into the pack, so the light goes out.
+            if (_input.IsLanternPressed)
+            {
+                PublishLanternUnavailable(player, LanternUnavailableReason.NotEquipped);
+            }
+
             stealth.IsLanternLit = false;
         }
         else if (_input.IsLanternPressed)
         {
-            // An empty flask cannot be lit again; an already burning lantern can always be put out.
-            stealth.IsLanternLit = !stealth.IsLanternLit && HasLanternFuel(player);
+            // An already burning lantern can always be put out; an empty flask cannot be lit again.
+            if (stealth.IsLanternLit)
+            {
+                stealth.IsLanternLit = false;
+            }
+            else if (HasLanternFuel(player))
+            {
+                stealth.IsLanternLit = true;
+            }
+            else
+            {
+                PublishLanternUnavailable(player, LanternUnavailableReason.NoOil);
+            }
         }
 
         BurnLanternFuel(player, ref stealth, dt);
@@ -227,7 +243,13 @@ public sealed class StealthSystem : ISystem
         {
             stats.LanternFuel = 0f;
             stealth.IsLanternLit = false;
+            PublishLanternUnavailable(player, LanternUnavailableReason.NoOil);
         }
+    }
+
+    private void PublishLanternUnavailable(int player, LanternUnavailableReason reason)
+    {
+        _events?.Publish(new LanternUnavailableEvent(player, GetPositionOrZero(player), reason));
     }
 
     /// <summary>

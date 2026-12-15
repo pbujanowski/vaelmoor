@@ -144,6 +144,52 @@ public sealed class LocalizationServiceTests : IDisposable
         Assert.Equal("Zdrowie", polish.Get("hud.health"));
     }
 
+    [Fact]
+    public void SetLanguageSwitchesStringsAndFiresChangedOnce()
+    {
+        WriteLanguageFile("en", """{ "hud.health": "Health" }""");
+        WriteLanguageFile("pl", """{ "hud.health": "Zdrowie" }""");
+        LocalizationService service = LocalizationService.Load(_directory, "en");
+        List<LocalizationChangedEvent> changes = new();
+        service.Changed += changes.Add;
+
+        Assert.True(service.SetLanguage("pl"));
+
+        Assert.Equal("pl", service.Language);
+        Assert.Equal("Zdrowie", service.Get("hud.health"));
+        LocalizationChangedEvent change = Assert.Single(changes);
+        Assert.Equal("pl", change.Language);
+        Assert.Equal("en", change.PreviousLanguage);
+    }
+
+    [Fact]
+    public void SetLanguageToTheActiveLanguageFiresNoEvent()
+    {
+        WriteLanguageFile("en", """{ "hud.health": "Health" }""");
+        LocalizationService service = LocalizationService.Load(_directory, "en");
+        List<LocalizationChangedEvent> changes = new();
+        service.Changed += changes.Add;
+
+        Assert.False(service.SetLanguage("en"));
+
+        Assert.Empty(changes);
+    }
+
+    [Fact]
+    public void SetLanguageWithUnknownFileKeepsTheCurrentLanguage()
+    {
+        WriteLanguageFile("en", """{ "hud.health": "Health" }""");
+        LocalizationService service = LocalizationService.Load(_directory, "en");
+        List<LocalizationChangedEvent> changes = new();
+        service.Changed += changes.Add;
+
+        Assert.False(service.SetLanguage("de"));
+
+        Assert.Equal("en", service.Language);
+        Assert.Equal("Health", service.Get("hud.health"));
+        Assert.Empty(changes);
+    }
+
     private void WriteLanguageFile(string language, string json)
     {
         File.WriteAllText(Path.Combine(_directory, language + ".json"), json);

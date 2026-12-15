@@ -90,6 +90,18 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Vertical axis magnitude below which the selection does not move.</summary>
     public const float SelectionDeadZone = 0.5f;
 
+    /// <summary>Horizontal padding inside one legend key badge in 1080p screen pixels (4 * 1.5).</summary>
+    public const int LegendBadgePadding = 6;
+
+    /// <summary>Vertical padding inside one legend key badge in 1080p screen pixels (2 * 1.5).</summary>
+    public const int LegendBadgeVerticalPadding = 3;
+
+    /// <summary>Gap between the key badge and its action label in 1080p screen pixels (6 * 1.5).</summary>
+    public const int LegendColumnGap = 9;
+
+    /// <summary>Vertical gap between two legend rows in 1080p screen pixels (3 * 1.5).</summary>
+    public const int LegendRowGap = 4;
+
     private const int PanelPadding = 18;
     private const int BorderThickness = 2;
 
@@ -109,6 +121,10 @@ public sealed class HudRenderer : IDisposable
     private static readonly Color _lanternUnlitColor = new(78, 72, 88);
     private static readonly Color _gameOverVeilColor = new(0, 0, 0, 170);
     private static readonly Color _gameOverTitleColor = new(206, 58, 58);
+    private static readonly Color _legendBackingColor = new(18, 16, 22, 200);
+    private static readonly Color _legendBorderColor = new(70, 64, 78, 220);
+    private static readonly Color _legendBadgeColor = new(207, 198, 180);
+    private static readonly Color _legendLabelColor = new(131, 120, 104);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -117,27 +133,36 @@ public sealed class HudRenderer : IDisposable
     private readonly ComponentPool<StealthComponent> _stealth;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly LocalizationService _localization;
+    private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
     private readonly InventoryService _inventoryService;
     private readonly QuestService _quests;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<NPCComponent> _npcs;
+    private readonly ComponentPool<CampfireComponent> _campfires;
+    private readonly ComponentPool<WorldDropComponent> _drops;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ControlLegendCache _legend;
+    private readonly Action<InputDeviceChangedEvent> _inputDeviceHandler;
+    private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly GraphicsDevice _graphicsDevice;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
 
-    private readonly string _healthLabel;
-    private readonly string _staminaLabel;
-    private readonly string _dreadLabel;
-    private readonly string _lanternLabel;
-    private readonly string _levelLabel;
-    private readonly string _questHeaderLabel;
-    private readonly string _questNoneLabel;
-    private readonly string _inventoryTitleLabel;
-    private readonly string _inventoryEmptyLabel;
-    private readonly string _inventoryHintLabel;
-    private readonly string _inventoryCloseLabel;
-    private readonly string _gameOverTitleLabel;
-    private readonly string _gameOverXpLostLabel;
-    private readonly string _gameOverRespawnLabel;
+    private string _healthLabel = string.Empty;
+    private string _staminaLabel = string.Empty;
+    private string _dreadLabel = string.Empty;
+    private string _lanternLabel = string.Empty;
+    private string _levelLabel = string.Empty;
+    private string _questHeaderLabel = string.Empty;
+    private string _questNoneLabel = string.Empty;
+    private string _inventoryTitleLabel = string.Empty;
+    private string _inventoryEmptyLabel = string.Empty;
+    private string _inventoryHintLabel = string.Empty;
+    private string _inventoryCloseLabel = string.Empty;
+    private string _gameOverTitleLabel = string.Empty;
+    private string _gameOverXpLostLabel = string.Empty;
+    private string _gameOverRespawnLabel = string.Empty;
 
     private float _selectionRepeatTimer;
     private float _elapsedSeconds;
@@ -148,7 +173,8 @@ public sealed class HudRenderer : IDisposable
         LocalizationService localization,
         IReadOnlyDictionary<string, ItemDefinition> items,
         InventoryService inventoryService,
-        QuestService quests)
+        QuestService quests,
+        EventBus events)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -156,36 +182,41 @@ public sealed class HudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(inventoryService);
         ArgumentNullException.ThrowIfNull(quests);
+        ArgumentNullException.ThrowIfNull(events);
 
         _stats = entities.GetPool<StatsComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _stealth = entities.GetPool<StealthComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _localization = localization;
+        _events = events;
         _items = items;
         _inventoryService = inventoryService;
         _quests = quests;
+        _transforms = entities.GetPool<TransformComponent>();
+        _npcs = entities.GetPool<NPCComponent>();
+        _campfires = entities.GetPool<CampfireComponent>();
+        _drops = entities.GetPool<WorldDropComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+
+        // The legend caches its five badge and label strings on construction and on every real state change (T7.3).
+        _legend = new ControlLegendCache(localization);
+        _inputDeviceHandler = OnInputDeviceChanged;
+        _zoneHandler = OnLegendZoneChanged;
+        events.Subscribe(_inputDeviceHandler);
+        events.Subscribe(_zoneHandler);
 
         _graphicsDevice = graphicsDevice;
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _pixel = new Texture2D(graphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
 
-        _healthLabel = localization.Get("hud.health");
-        _staminaLabel = localization.Get("hud.stamina");
-        _dreadLabel = localization.Get("hud.dread");
-        _lanternLabel = localization.Get("hud.lantern");
-        _levelLabel = localization.Get("hud.level");
-        _questHeaderLabel = localization.Get("hud.quest.header");
-        _questNoneLabel = localization.Get("hud.quest.none");
-        _inventoryTitleLabel = localization.Get("hud.inventory.title");
-        _inventoryEmptyLabel = localization.Get("hud.inventory.empty");
-        _inventoryHintLabel = localization.Get("hud.inventory.hint");
-        _inventoryCloseLabel = localization.Get("hud.inventory.close");
-        _gameOverTitleLabel = localization.Get("hud.gameOver.title");
-        _gameOverXpLostLabel = localization.Get("hud.gameOver.xpLost");
-        _gameOverRespawnLabel = localization.Get("hud.gameOver.respawn");
+        RefreshStaticLabels();
+        _localization.Changed += OnLocalizationChanged;
     }
+
+    /// <summary>State and string cache of the input-aware control legend (T7.3).</summary>
+    public ControlLegendCache Legend => _legend;
 
     /// <summary>True while the interactive inventory overlay is shown.</summary>
     public bool IsInventoryOpen { get; private set; }
@@ -252,6 +283,26 @@ public sealed class HudRenderer : IDisposable
     public static Rectangle AnchorTopRight(int virtualWidth, int width, int height, int margin)
     {
         return new Rectangle(virtualWidth - margin - width, margin, width, height);
+    }
+
+    /// <summary>Anchors a panel rectangle to the bottom-right corner of the virtual viewport.</summary>
+    public static Rectangle AnchorBottomRight(int virtualWidth, int virtualHeight, int width, int height, int margin)
+    {
+        return new Rectangle(virtualWidth - margin - width, virtualHeight - margin - height, width, height);
+    }
+
+    /// <summary>
+    /// True when two centers are within <paramref name="range"/> of each other. A negative or non-finite range is
+    /// never in reach, so a bad data value cannot light up the contextual legend row (T7.3).
+    /// </summary>
+    public static bool IsWithinRange(Vector2 a, Vector2 b, float range)
+    {
+        if (!float.IsFinite(range) || range < 0f)
+        {
+            return false;
+        }
+
+        return Vector2.DistanceSquared(a, b) <= range * range;
     }
 
     /// <summary>Anchors a panel rectangle to the geometric center of the virtual viewport.</summary>
@@ -388,6 +439,14 @@ public sealed class HudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(input);
 
         _elapsedSeconds += MathF.Max(dt, 0f);
+
+        // The legend toggle must work even while the inventory overlay owns the other inputs.
+        if (input.IsLegendTogglePressed)
+        {
+            _legend.ToggleLegendVisible();
+        }
+
+        UpdateLegendState(input.ActiveDevice);
 
         if (input.IsInventoryPressed)
         {
@@ -526,6 +585,7 @@ public sealed class HudRenderer : IDisposable
         }
 
         DrawQuestTracker(viewport.X);
+        DrawControlLegend(viewport);
 
         if (IsInventoryOpen)
         {
@@ -575,8 +635,178 @@ public sealed class HudRenderer : IDisposable
 
     public void Dispose()
     {
+        _localization.Changed -= OnLocalizationChanged;
+        _legend?.Dispose();
+        _events?.Unsubscribe(_inputDeviceHandler);
+        _events?.Unsubscribe(_zoneHandler);
         _spriteBatch.Dispose();
         _pixel.Dispose();
+    }
+
+    /// <summary>Re-resolves every cached HUD label in the active language (T7.3).</summary>
+    private void RefreshStaticLabels()
+    {
+        _healthLabel = _localization.Get("hud.health");
+        _staminaLabel = _localization.Get("hud.stamina");
+        _dreadLabel = _localization.Get("hud.dread");
+        _lanternLabel = _localization.Get("hud.lantern");
+        _levelLabel = _localization.Get("hud.level");
+        _questHeaderLabel = _localization.Get("hud.quest.header");
+        _questNoneLabel = _localization.Get("hud.quest.none");
+        _inventoryTitleLabel = _localization.Get("hud.inventory.title");
+        _inventoryEmptyLabel = _localization.Get("hud.inventory.empty");
+        _inventoryHintLabel = _localization.Get("hud.inventory.hint");
+        _inventoryCloseLabel = _localization.Get("hud.inventory.close");
+        _gameOverTitleLabel = _localization.Get("hud.gameOver.title");
+        _gameOverXpLostLabel = _localization.Get("hud.gameOver.xpLost");
+        _gameOverRespawnLabel = _localization.Get("hud.gameOver.respawn");
+    }
+
+    /// <summary>Refreshes the HUD labels and the legend after a language switch (T7.3).</summary>
+    private void OnLocalizationChanged(LocalizationChangedEvent evt)
+    {
+        RefreshStaticLabels();
+        _legend.Refresh();
+    }
+
+    /// <summary>
+    /// Re-reads the lantern, zone and interactable state and refreshes the legend strings only when one of them
+    /// really changed, so the frame path stays allocation free (T7.3).
+    /// </summary>
+    private void UpdateLegendState(InputDeviceType activeDevice)
+    {
+        int player = FindPlayer();
+        bool isLanternLit = player >= 0 && _stealth.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
+
+        // Without a player the camp rules apply, so a fresh run starts with a fully lit legend.
+        bool isZoneSafe = player < 0 || (_zones.TryGet(player, out ZoneComponent zone) && zone.IsSafe);
+        bool isInteractableInRange = player >= 0 && IsInteractableInRange(player);
+
+        bool changed = _legend.SetDevice(activeDevice);
+        changed |= _legend.SetLanternLit(isLanternLit);
+        changed |= _legend.SetZoneSafe(isZoneSafe);
+        changed |= _legend.SetInteractableInRange(isInteractableInRange);
+
+        if (changed)
+        {
+            _legend.Refresh();
+        }
+    }
+
+    /// <summary>True when an NPC, campfire or world drop is inside its own interact range of the player.</summary>
+    private bool IsInteractableInRange(int player)
+    {
+        if (!_transforms.TryGet(player, out TransformComponent playerTransform))
+        {
+            return false;
+        }
+
+        Vector2 position = playerTransform.Position;
+        ReadOnlySpan<int> npcs = _npcs.Entities;
+
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            if (_transforms.TryGet(npcs[i], out TransformComponent transform)
+                && _npcs.TryGet(npcs[i], out NPCComponent npc)
+                && IsWithinRange(position, transform.Position, npc.InteractRange))
+            {
+                return true;
+            }
+        }
+
+        ReadOnlySpan<int> campfires = _campfires.Entities;
+
+        for (int i = 0; i < campfires.Length; i++)
+        {
+            if (_transforms.TryGet(campfires[i], out TransformComponent transform)
+                && _campfires.TryGet(campfires[i], out CampfireComponent campfire)
+                && IsWithinRange(position, transform.Position, campfire.InteractRange))
+            {
+                return true;
+            }
+        }
+
+        ReadOnlySpan<int> drops = _drops.Entities;
+
+        for (int i = 0; i < drops.Length; i++)
+        {
+            if (_transforms.TryGet(drops[i], out TransformComponent transform)
+                && _drops.TryGet(drops[i], out WorldDropComponent drop)
+                && IsWithinRange(position, transform.Position, drop.PickupRadius * WorldDropComponent.InteractRadiusMultiplier))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void OnInputDeviceChanged(InputDeviceChangedEvent evt)
+    {
+        if (_legend.SetDevice(evt.NewDevice))
+        {
+            _legend.Refresh();
+        }
+    }
+
+    private void OnLegendZoneChanged(ZoneChangedEvent evt)
+    {
+        // The zone id only changes the dimming, which UpdateLegendState applies; a refresh keeps the cached strings in step.
+        _legend.Refresh();
+    }
+
+    /// <summary>
+    /// Compact control legend pill-bar in the bottom-right corner: five rows of a bordered key badge and a muted
+    /// action label, all from the cache, so no string is built here (T7.3).
+    /// </summary>
+    private void DrawControlLegend(Point virtualViewport)
+    {
+        if (!_legend.IsLegendVisible)
+        {
+            return;
+        }
+
+        ReadOnlySpan<string> badges = _legend.Badges;
+        ReadOnlySpan<string> labels = _legend.Labels;
+        int textHeight = GlyphHeight * TextScale;
+        int badgeHeight = textHeight + (LegendBadgeVerticalPadding * 2);
+        int badgeTextWidth = 0;
+        int labelTextWidth = 0;
+
+        for (int i = 0; i < ControlLegendCache.SlotCount; i++)
+        {
+            badgeTextWidth = Math.Max(badgeTextWidth, MeasureTextWidth(badges[i]));
+            labelTextWidth = Math.Max(labelTextWidth, MeasureTextWidth(labels[i]));
+        }
+
+        int badgeWidth = badgeTextWidth + (LegendBadgePadding * 2);
+        int panelWidth = (PanelPadding * 2) + badgeWidth + LegendColumnGap + labelTextWidth;
+        int panelHeight = (PanelPadding * 2) + (ControlLegendCache.SlotCount * badgeHeight)
+            + ((ControlLegendCache.SlotCount - 1) * LegendRowGap);
+        Rectangle panel = AnchorBottomRight(virtualViewport.X, virtualViewport.Y, panelWidth, panelHeight, Margin);
+
+        float alpha = _legend.Alpha;
+        _spriteBatch.Draw(_pixel, panel, _legendBackingColor * alpha);
+        DrawBorder(panel, BorderThickness, _legendBorderColor * alpha);
+
+        int y = panel.Y + PanelPadding;
+
+        for (int i = 0; i < ControlLegendCache.SlotCount; i++)
+        {
+            Rectangle badge = new(panel.X + PanelPadding, y, badgeWidth, badgeHeight);
+            DrawBorder(badge, BorderThickness, _legendBadgeColor * alpha);
+
+            int badgeTextX = badge.X + ((badgeWidth - MeasureTextWidth(badges[i])) / 2);
+            DrawText(badges[i], badgeTextX, badge.Y + LegendBadgeVerticalPadding, _legendBadgeColor * alpha);
+
+            DrawText(
+                labels[i],
+                badge.Right + LegendColumnGap,
+                badge.Y + LegendBadgeVerticalPadding,
+                _legendLabelColor * alpha);
+
+            y += badgeHeight + LegendRowGap;
+        }
     }
 
     /// <summary>Health, stamina and Dread bars plus the lantern indicator and the level/class line.</summary>

@@ -33,6 +33,12 @@ public enum FloatingTextKind
 
     /// <summary>Terrified warning tag, published when Dread crosses 80 (T6.4).</summary>
     DreadTerrified,
+
+    /// <summary>Lantern key pressed while no lantern sits in the off-hand slot.</summary>
+    LanternNotEquipped,
+
+    /// <summary>Lantern key pressed or lit lantern burned out with an empty oil flask.</summary>
+    LanternNoOil,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -123,6 +129,12 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the Terrified warning tag (T6.4).</summary>
     public const string DreadTerrifiedLocalizationKey = "combat.text.dreadTerrified";
 
+    /// <summary>Localization key of the missing-lantern warning.</summary>
+    public const string LanternNotEquippedLocalizationKey = "combat.text.lanternNotEquipped";
+
+    /// <summary>Localization key of the empty-oil warning.</summary>
+    public const string LanternNoOilLocalizationKey = "combat.text.lanternNoOil";
+
     // Fallback labels for a headless system without a localization service. Player-facing text comes from JSON.
     private static readonly string _critLabel = "CRIT!";
     private static readonly string _backstabLabel = "BACKSTAB!";
@@ -131,6 +143,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly string _dreadMaxLabel = "DREAD MAX";
     private static readonly string _dreadRattledLabel = "RATTLED";
     private static readonly string _dreadTerrifiedLabel = "TERRIFIED";
+    private static readonly string _lanternNotEquippedLabel = "NO LANTERN";
+    private static readonly string _lanternNoOilLabel = "NO OIL";
 
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
@@ -140,6 +154,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _dreadMaxColor = new(190, 122, 255);
     private static readonly Color _dreadRattledColor = new(216, 116, 96);
     private static readonly Color _dreadTerrifiedColor = new(238, 70, 66);
+    private static readonly Color _lanternNotEquippedColor = new(226, 170, 92);
+    private static readonly Color _lanternNoOilColor = new(240, 150, 64);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -150,12 +166,14 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private readonly Texture2D? _pixel;
     private readonly FloatingText[] _popups = new FloatingText[MaxPopups];
     private readonly string[] _labels = new string[Enum.GetValues<FloatingTextKind>().Length];
+    private readonly LocalizationService? _localization;
 
     private readonly Action<DamageDealtEvent> _damageHandler;
     private readonly Action<BackstabEvent> _backstabHandler;
     private readonly Action<HitDefendedEvent> _defendedHandler;
     private readonly Action<DreadMaxReachedEvent> _dreadMaxHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
+    private readonly Action<LanternUnavailableEvent> _lanternUnavailableHandler;
 
     private int _nextSlot;
     private int _spawnCount;
@@ -182,12 +200,10 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _transforms = entities.GetPool<TransformComponent>();
         _events = events;
         _camera = camera;
+        _localization = localization;
 
         // Resolve the tag text once, so drawing stays a plain array lookup (AGENTS.md localization rule).
-        for (int kind = 0; kind < _labels.Length; kind++)
-        {
-            _labels[kind] = ResolveLabel((FloatingTextKind)kind, localization);
-        }
+        RefreshLabels();
 
         if (graphicsDevice is not null)
         {
@@ -201,12 +217,33 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _defendedHandler = OnHitDefended;
         _dreadMaxHandler = OnDreadMaxReached;
         _dreadThresholdHandler = OnDreadThresholdChanged;
+        _lanternUnavailableHandler = OnLanternUnavailable;
 
         _events.Subscribe(_damageHandler);
         _events.Subscribe(_backstabHandler);
         _events.Subscribe(_defendedHandler);
         _events.Subscribe(_dreadMaxHandler);
         _events.Subscribe(_dreadThresholdHandler);
+        _events.Subscribe(_lanternUnavailableHandler);
+
+        if (_localization is not null)
+        {
+            _localization.Changed += OnLocalizationChanged;
+        }
+    }
+
+    /// <summary>Re-resolves every cached tag label after a language switch (T7.3).</summary>
+    private void OnLocalizationChanged(LocalizationChangedEvent evt)
+    {
+        RefreshLabels();
+    }
+
+    private void RefreshLabels()
+    {
+        for (int kind = 0; kind < _labels.Length; kind++)
+        {
+            _labels[kind] = ResolveLabel((FloatingTextKind)kind, _localization);
+        }
     }
 
     /// <summary>True when the system has no graphics device and therefore never draws.</summary>
@@ -253,6 +290,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadMax => _dreadMaxLabel,
             FloatingTextKind.DreadRattled => _dreadRattledLabel,
             FloatingTextKind.DreadTerrified => _dreadTerrifiedLabel,
+            FloatingTextKind.LanternNotEquipped => _lanternNotEquippedLabel,
+            FloatingTextKind.LanternNoOil => _lanternNoOilLabel,
             _ => string.Empty,
         };
     }
@@ -269,6 +308,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadMax => DreadMaxLocalizationKey,
             FloatingTextKind.DreadRattled => DreadRattledLocalizationKey,
             FloatingTextKind.DreadTerrified => DreadTerrifiedLocalizationKey,
+            FloatingTextKind.LanternNotEquipped => LanternNotEquippedLocalizationKey,
+            FloatingTextKind.LanternNoOil => LanternNoOilLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -308,6 +349,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadMax => _dreadMaxColor,
             FloatingTextKind.DreadRattled => _dreadRattledColor,
             FloatingTextKind.DreadTerrified => _dreadTerrifiedColor,
+            FloatingTextKind.LanternNotEquipped => _lanternNotEquippedColor,
+            FloatingTextKind.LanternNoOil => _lanternNoOilColor,
             _ => _damageColor,
         };
     }
@@ -403,6 +446,12 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Unsubscribe(_defendedHandler);
         _events.Unsubscribe(_dreadMaxHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
+        _events.Unsubscribe(_lanternUnavailableHandler);
+
+        if (_localization is not null)
+        {
+            _localization.Changed -= OnLocalizationChanged;
+        }
 
         _spriteBatch?.Dispose();
         _pixel?.Dispose();
@@ -471,6 +520,16 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         FloatingTextKind kind = evt.Current == DreadThreshold.Terrified
             ? FloatingTextKind.DreadTerrified
             : FloatingTextKind.DreadRattled;
+
+        Spawn(evt.Position, kind, 0);
+    }
+
+    /// <summary>Warns above the player when the lantern is missing from the off-hand or has no oil left.</summary>
+    private void OnLanternUnavailable(LanternUnavailableEvent evt)
+    {
+        FloatingTextKind kind = evt.Reason == LanternUnavailableReason.NoOil
+            ? FloatingTextKind.LanternNoOil
+            : FloatingTextKind.LanternNotEquipped;
 
         Spawn(evt.Position, kind, 0);
     }
