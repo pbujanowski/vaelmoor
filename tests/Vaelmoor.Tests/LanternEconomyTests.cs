@@ -95,6 +95,32 @@ public sealed class LanternEconomyTests
     }
 
     [Fact]
+    public void PressingLanternWithNoOilPublishesANotification()
+    {
+        List<LanternUnavailableEvent> events = new();
+        _events.Subscribe<LanternUnavailableEvent>(events.Add);
+        CreatePlayer(lanternFuel: 0f, isLanternLit: false);
+
+        StepWithKeys(FrameTime, Keys.F);
+
+        LanternUnavailableEvent notification = Assert.Single(events);
+        Assert.Equal(LanternUnavailableReason.NoOil, notification.Reason);
+    }
+
+    [Fact]
+    public void BurningOutTheLastOilPublishesANotification()
+    {
+        List<LanternUnavailableEvent> events = new();
+        _events.Subscribe<LanternUnavailableEvent>(events.Add);
+        CreatePlayer(lanternFuel: 0.5f, isLanternLit: true);
+
+        Step(1f);
+
+        LanternUnavailableEvent notification = Assert.Single(events);
+        Assert.Equal(LanternUnavailableReason.NoOil, notification.Reason);
+    }
+
+    [Fact]
     public void RestingAtCampfireRefillsLanternFuelToFull()
     {
         int player = CreatePlayer(lanternFuel: 12f, isLanternLit: false);

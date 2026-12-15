@@ -30,6 +30,8 @@
   "combat.text.dreadMax": "DREAD MAX",
   "combat.text.dreadRattled": "RATTLED",
   "combat.text.dreadTerrified": "TERRIFIED",
+  "combat.text.lanternNotEquipped": "NO LANTERN",
+  "combat.text.lanternNoOil": "NO OIL",
   "quest.target.beast": "Beasts",
   "quest.target.human": "Bandits",
   "quest.target.monster": "Monsters",

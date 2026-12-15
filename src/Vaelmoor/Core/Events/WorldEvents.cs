@@ -49,6 +49,40 @@ public readonly struct DreadThresholdChangedEvent
     public Components.DreadThreshold Current { get; }
 }
 
+/// <summary>Reason why the lantern cannot be lit or went out.</summary>
+public enum LanternUnavailableReason
+{
+    /// <summary>No lantern sits in the off-hand slot.</summary>
+    NotEquipped,
+
+    /// <summary>The lantern is equipped, but the oil flask is empty.</summary>
+    NoOil,
+}
+
+/// <summary>
+/// Published by <see cref="Systems.StealthSystem"/> when the player presses the lantern key and the lantern
+/// cannot be lit (not equipped or no oil), or when a lit lantern burns out of oil. The floating text system
+/// subscribes to it, so the stealth system never calls the UI directly (AGENTS.md rule).
+/// </summary>
+public readonly struct LanternUnavailableEvent
+{
+    public LanternUnavailableEvent(int playerId, Vector2 position, LanternUnavailableReason reason)
+    {
+        PlayerId = playerId;
+        Position = position;
+        Reason = reason;
+    }
+
+    /// <summary>Player entity that tried to use the lantern or lost its light.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>World position of the player.</summary>
+    public Vector2 Position { get; }
+
+    /// <summary>Why the lantern is unavailable.</summary>
+    public LanternUnavailableReason Reason { get; }
+}
+
 /// <summary>
 /// Published by <see cref="Systems.PlayerDeathSystem"/> when the player entity dies (T5.2). The HUD, audio and
 /// the later save system (T5.3) subscribe to it instead of being called by the death system directly

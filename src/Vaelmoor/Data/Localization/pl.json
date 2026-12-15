@@ -30,6 +30,8 @@
   "combat.text.dreadMax": "GROZA MAX",
   "combat.text.dreadRattled": "WSTRZASNIETY",
   "combat.text.dreadTerrified": "PRZERAZONY",
+  "combat.text.lanternNotEquipped": "BRAK LATARNI",
+  "combat.text.lanternNoOil": "BRAK OLEJU",
   "quest.target.beast": "Bestie",
   "quest.target.human": "Bandyci",
   "quest.target.monster": "Potwory",

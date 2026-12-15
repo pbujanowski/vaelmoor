@@ -122,6 +122,23 @@ public sealed class FloatingTextSystemTests
         Assert.Equal(400f - FloatingTextSystem.SpawnHeightOffset, popup.Position.Y, 3);
     }
 
+    [Theory]
+    [InlineData(LanternUnavailableReason.NotEquipped, FloatingTextKind.LanternNotEquipped)]
+    [InlineData(LanternUnavailableReason.NoOil, FloatingTextKind.LanternNoOil)]
+    public void LanternUnavailableEventSpawnsTheMatchingWarning(
+        LanternUnavailableReason reason,
+        FloatingTextKind expectedKind)
+    {
+        using FloatingTextSystem system = new(_entities, _events);
+
+        _events.Publish(new LanternUnavailableEvent(7, new Vector2(300f, 400f), reason));
+
+        FloatingText popup = Assert.Single(ActivePopups(system));
+        Assert.Equal(expectedKind, popup.Kind);
+        Assert.Equal(300f - FloatingTextSystem.HorizontalJitter, popup.Position.X, 3);
+        Assert.Equal(400f - FloatingTextSystem.SpawnHeightOffset, popup.Position.Y, 3);
+    }
+
     [Fact]
     public void DamageOnAnEntityWithoutATransformIsIgnored()
     {
