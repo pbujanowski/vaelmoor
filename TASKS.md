@@ -51,11 +51,12 @@
 ## Phase 7: HD Visual Overhaul, Gothic Combat & Survival Depth
 - [x] **T7.1:** HD Visual & UI Upgrade (`128x128` World/Characters, `256x256` Bosses, `1080p` Camera/UI Scale & Full Asset Regeneration)
 - [x] **T7.1b:** Gothic-Style Rhythmic Combat (No Roll, Directional Guards, Enemy Guard AI, Guard Clank & Detached Weapon Layer)
-- [ ] **T7.2:** Gothic-Style Rhythmic Combat (Enemy Guards, Timed Parries, Grounded `Backstep`, Detached Weapon Layer & Kinematics)
+- [x] **T7.2:** Gothic-Style Rhythmic Combat (Enemy Guards, Timed Parries, Grounded `Backstep`, Detached Weapon Layer & Kinematics)
 - [ ] **T7.3:** Dynamic Input-Aware HUD Control Legend (Auto Keyboard / GamePad Switching & Zero-Allocation Cache)
 - [ ] **T7.4:** Dread Hallucinations & Psychological Horror System (Phantom Sounds & Light-Dissolving Shadow Stalkers)
 - [ ] **T7.5:** Quartermaster Shop, Gold Economy & Weapon Forging/Upgrading
 - [ ] **T7.6:** Mechanical Class Skill Trees (Active & Tactical Combat/Lantern Modifiers)
+- [ ] **T7.7:** Display Viewport Scaling, Aspect Ratio Support (`16:9` & `16:10` Steam Deck) & Pixel-Perfect Camera
 
 ## Phase 8: Interactive World, Branching Consequences, Boss & Final Polish
 - [ ] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)

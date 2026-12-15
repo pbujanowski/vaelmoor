@@ -303,7 +303,8 @@ public sealed class DefenseSystem : ISystem
             && !guardIsDropped
             && !attacking
             && !IsStaggered(entity)
-            && !IsDodging(entity);
+            && !IsDodging(entity)
+            && !IsBackstepping(entity);
 
         // A full meter breaks the guard even if the guard just came down (attack, dodge or stagger
         // started on the same frame as the clank); otherwise the meter would decay away unspent.
@@ -313,6 +314,7 @@ public sealed class DefenseSystem : ISystem
             defense.IsGuarding = false;
             defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, PostAttackGuardDrop);
             Stagger(entity, GuardBreakStaggerDuration);
+            PublishGuardBreak(entity);
             return;
         }
 
@@ -331,6 +333,18 @@ public sealed class DefenseSystem : ISystem
     private bool IsStaggered(int entity)
     {
         return _actions.Contains(entity) && _actions.Get(entity).CurrentState == ActionState.Staggered;
+    }
+
+    /// <summary>True while the grounded quick backstep runs (T7.2); the class defense mechanics ignore it.</summary>
+    private bool IsBackstepping(int entity)
+    {
+        return _actions.Contains(entity) && _actions.Get(entity).CurrentState == ActionState.Backstep;
+    }
+
+    private void PublishGuardBreak(int entity)
+    {
+        Vector2 position = _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
+        _events.Publish(new GuardBreakEvent(entity, position));
     }
 
     private void ApplyClassMechanic(int entity, ref DefenseComponent defense, bool blockJustPressed)

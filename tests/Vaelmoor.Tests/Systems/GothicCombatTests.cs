@@ -336,6 +336,130 @@ public sealed class GothicCombatTests
 
     private WeaponPose PoseOf(int entity)
     {
-        return _entities.GetPool<VisualTransformComponent>().Get(entity).Pose;
+        return _entities.GetPool<VisualTransformComponent>().Get(entity).CurrentWeaponPose;
+    }
+
+    [Fact]
+    public void IdleVisualTransformReturnsToZeroOffsetAndUnitScaleWithoutMutatingPosition()
+    {
+        Vector2 position = new(120f, 80f);
+        int entity = _entities.CreateEntity();
+        _entities.AddComponent(entity, new TransformComponent(position, _right));
+        _entities.AddComponent(entity, new VelocityComponent(100f));
+        _entities.AddComponent(entity, new ActionStateComponent(ActionState.Idle, ActionPhase.None));
+        _entities.AddComponent(entity, new SpriteAnimationComponent(AnimationClip.Idle));
+        _entities.AddComponent(entity, new VisualTransformComponent("wpn_sword"));
+        _entities.AddComponent(entity, new DefenseComponent(DefensiveStyle.ParryBlock));
+
+        ref VisualTransformComponent visual = ref _entities.GetPool<VisualTransformComponent>().Get(entity);
+        visual.VisualOffset = new Vector2(9f, -4f);
+        visual.Scale = new Vector2(2f, 0.5f);
+        visual.RotationRadians = 0.4f;
+        visual.FlashAlpha = 1f;
+        visual.FlashTint = KinematicsRules.WarmGlintColor;
+        visual.WalkCycleTime = 2f;
+
+        _animation.Update(FrameTime);
+
+        visual = ref _entities.GetPool<VisualTransformComponent>().Get(entity);
+        Assert.Equal(Vector2.Zero, visual.VisualOffset);
+        Assert.Equal(Vector2.One, visual.Scale);
+        Assert.Equal(0f, visual.RotationRadians);
+        Assert.Equal(0f, visual.FlashAlpha);
+        Assert.Equal(Color.White, visual.FlashTint);
+        Assert.Equal(WeaponPose.Idle, visual.CurrentWeaponPose);
+        Assert.Equal(position, _entities.GetPool<TransformComponent>().Get(entity).Position);
+    }
+
+    [Fact]
+    public void WindupPullsBackSquashesAndEmitsAOneFrameGlintOnceBeforeActive()
+    {
+        List<TelegraphGlintEvent> glints = new();
+        _events.Subscribe<TelegraphGlintEvent>(glints.Add);
+        AnimationSystem animation = new(_entities, _events);
+
+        int entity = _entities.CreateEntity();
+        _entities.AddComponent(entity, new TransformComponent(new Vector2(50f, 50f), _right));
+        _entities.AddComponent(entity, new ActionStateComponent(ActionState.Attacking, ActionPhase.Windup)
+        {
+            PhaseTimer = 0.3f,
+        });
+        _entities.AddComponent(entity, new VisualTransformComponent("wpn_sword", "shd_iron"));
+
+        animation.Update(FrameTime);
+
+        VisualTransformComponent visual = _entities.GetPool<VisualTransformComponent>().Get(entity);
+        Assert.Equal(-KinematicsRules.WindupPullBack, visual.VisualOffset.X, 3);
+        Assert.Equal(KinematicsRules.WindupScaleX, visual.Scale.X, 3);
+        Assert.Equal(KinematicsRules.WindupScaleY, visual.Scale.Y, 3);
+        Assert.Equal(0f, visual.FlashAlpha);
+        Assert.Empty(glints);
+
+        _entities.GetPool<ActionStateComponent>().Get(entity).PhaseTimer = KinematicsRules.GlintLeadTime;
+        animation.Update(FrameTime);
+
+        visual = _entities.GetPool<VisualTransformComponent>().Get(entity);
+        Assert.Equal(1f, visual.FlashAlpha, 3);
+        Assert.Equal(KinematicsRules.WarmGlintColor, visual.FlashTint);
+        TelegraphGlintEvent glint = Assert.Single(glints);
+        Assert.Equal(entity, glint.EntityId);
+        Assert.Equal(KinematicsRules.WarmGlintColor, glint.GlintColor);
+
+        // The glint lasts exactly one frame and never repeats for the same swing.
+        animation.Update(FrameTime);
+        visual = _entities.GetPool<VisualTransformComponent>().Get(entity);
+        Assert.Equal(0f, visual.FlashAlpha);
+        Assert.Single(glints);
+    }
+
+    [Fact]
+    public void ActiveLungeSnapsForwardAndStretchesTheSprite()
+    {
+        int entity = _entities.CreateEntity();
+        _entities.AddComponent(entity, new TransformComponent(Vector2.Zero, _right));
+        _entities.AddComponent(entity, new ActionStateComponent(ActionState.Attacking, ActionPhase.Active)
+        {
+            PhaseTimer = ActionStateSystem.AttackActiveDuration,
+        });
+        _entities.AddComponent(entity, new VisualTransformComponent("wpn_sword"));
+
+        _animation.Update(FrameTime);
+
+        VisualTransformComponent visual = _entities.GetPool<VisualTransformComponent>().Get(entity);
+        Assert.Equal(KinematicsRules.ActiveLunge, visual.VisualOffset.X, 3);
+        Assert.Equal(KinematicsRules.ActiveScaleX, visual.Scale.X, 3);
+        Assert.Equal(KinematicsRules.ActiveScaleY, visual.Scale.Y, 3);
+        Assert.Equal(Vector2.Zero, _entities.GetPool<TransformComponent>().Get(entity).Position);
+    }
+
+    [Fact]
+    public void QuickBackstepHopsAwayFromFacingWithoutInvulnerabilityFrames()
+    {
+        int player = _entities.CreateEntity();
+        _entities.AddComponent(player, new TransformComponent(new Vector2(100f, 100f), _right));
+        _entities.AddComponent(player, new VelocityComponent(180f));
+        _entities.AddComponent(player, new PlayerTagComponent());
+        _entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentStamina = 100f,
+            MaxStamina = 100f,
+        });
+        _entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        _entities.AddComponent(player, new DefenseComponent(DefensiveStyle.ParryBlock) { GuardCapable = true });
+
+        ActionStateSystem actionStates = new(_entities, _input);
+        Assert.True(actionStates.TryStartAction(player, ActionState.Backstep));
+        Assert.Equal(100f - ActionStateSystem.BackstepStaminaCost, _entities.GetPool<StatsComponent>().Get(player).CurrentStamina, 3);
+
+        actionStates.Update(ActionStateSystem.BackstepWindupDuration);
+
+        Assert.Equal(ActionState.Backstep, _entities.GetPool<ActionStateComponent>().Get(player).CurrentState);
+        Assert.Equal(ActionPhase.Active, _entities.GetPool<ActionStateComponent>().Get(player).CurrentPhase);
+        Assert.Equal(100f - ActionStateSystem.BackstepDistance, _entities.GetPool<TransformComponent>().Get(player).Position.X, 3);
+
+        _defense.Update(FrameTime);
+        Assert.Equal(0f, _entities.GetPool<DefenseComponent>().Get(player).InvulnerabilityRemaining);
     }
 }

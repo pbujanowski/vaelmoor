@@ -140,7 +140,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _camera.SnapTo(_zoneTransitions.SpawnPoint);
 
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
-        ActionStateSystem actionStates = new(_world.Entities, _input);
+        ActionStateSystem actionStates = new(_world.Entities, _input, _world.Events);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new StealthSystem(_world.Entities, _input, _items, _world.Events));
         _world.AddSystem(actionStates);
@@ -168,7 +168,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
-        _world.AddSystem(new AnimationSystem(_world.Entities));
+        _world.AddSystem(new AnimationSystem(_world.Entities, _world.Events));
         _floatingText = new FloatingTextSystem(_world.Entities, _world.Events, _camera, GraphicsDevice, _localization);
         _world.AddSystem(_floatingText);
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);

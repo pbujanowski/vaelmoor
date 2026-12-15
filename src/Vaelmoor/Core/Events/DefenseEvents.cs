@@ -56,6 +56,90 @@ public readonly struct GuardClankEvent
     public float GuardDamage { get; }
 }
 
+/// <summary>
+/// Published when a guard reaches the break threshold and its holder is staggered (T7.2).
+/// <see cref="Services.AudioService"/> plays <c>sfx_guard_break</c>.
+/// </summary>
+public readonly struct GuardBreakEvent
+{
+    public GuardBreakEvent(int entityId, Vector2 position)
+    {
+        EntityId = entityId;
+        Position = position;
+    }
+
+    /// <summary>Entity whose guard broke.</summary>
+    public int EntityId { get; }
+
+    /// <summary>World position where the guard broke.</summary>
+    public Vector2 Position { get; }
+}
+
+/// <summary>
+/// Published when an entity performs the grounded quick backstep (T7.2). <see cref="Services.AudioService"/> plays
+/// <c>sfx_backstep</c>.
+/// </summary>
+public readonly struct BackstepEvent
+{
+    public BackstepEvent(int entityId, Vector2 position)
+    {
+        EntityId = entityId;
+        Position = position;
+    }
+
+    /// <summary>Entity that stepped back.</summary>
+    public int EntityId { get; }
+
+    /// <summary>World position that the entity landed on (entity center).</summary>
+    public Vector2 Position { get; }
+}
+
+/// <summary>
+/// Published when an entity emits the one-frame windup glint (T7.2). <see cref="Services.AudioService"/> plays
+/// <c>sfx_telegraph_glint</c>.
+/// </summary>
+public readonly struct TelegraphGlintEvent
+{
+    public TelegraphGlintEvent(int entityId, Vector2 position, Color glintColor)
+    {
+        EntityId = entityId;
+        Position = position;
+        GlintColor = glintColor;
+    }
+
+    /// <summary>Entity that telegraphed a strike.</summary>
+    public int EntityId { get; }
+
+    /// <summary>World position of the entity center.</summary>
+    public Vector2 Position { get; }
+
+    /// <summary>Glint color: warm amber <c>#FFD27A</c> or teal <c>#7FCFB8</c> (T7.2).</summary>
+    public Color GlintColor { get; }
+}
+
+/// <summary>
+/// Published on every surface-aware footstep of a moving entity (T7.2). <see cref="Services.AudioService"/> plays the
+/// cue named by <see cref="CueKey"/> (<c>sfx_step_camp</c>, <c>sfx_step_woods</c> or <c>sfx_step_swamp</c>).
+/// </summary>
+public readonly struct FootstepEvent
+{
+    public FootstepEvent(int entityId, Vector2 position, string cueKey)
+    {
+        EntityId = entityId;
+        Position = position;
+        CueKey = cueKey ?? string.Empty;
+    }
+
+    /// <summary>Entity that made the step.</summary>
+    public int EntityId { get; }
+
+    /// <summary>World position of the entity center.</summary>
+    public Vector2 Position { get; }
+
+    /// <summary>Audio asset key of the surface under the foot.</summary>
+    public string CueKey { get; }
+}
+
 /// <summary>Published when a Stalker dashes behind an attacking enemy. SFX and VFX subscribe to it.</summary>
 public readonly struct ShadowstepEvent
 {
