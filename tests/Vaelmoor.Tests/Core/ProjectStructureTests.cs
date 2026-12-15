@@ -24,7 +24,7 @@ public sealed class ProjectStructureTests
     [InlineData("Data/Items")]
     [InlineData("Data/Enemies")]
     [InlineData("Data/Quests")]
-    [InlineData("Data/Maps")]
+    [InlineData("Content/Raw/Maps")]
     [InlineData("Data/Character")]
     public void DataDirectoriesAreCopiedToOutput(string relativePath)
     {

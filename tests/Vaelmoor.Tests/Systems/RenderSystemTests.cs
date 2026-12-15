@@ -99,6 +99,46 @@ public sealed class RenderSystemTests
     }
 
     [Fact]
+    public void BiomeWallsHaveDistinctGreyboxColors()
+    {
+        Color camp = RenderSystem.GetGreyboxColor("wall_camp");
+        Color woods = RenderSystem.GetGreyboxColor("wall_woods");
+        Color swamp = RenderSystem.GetGreyboxColor("wall_swamp");
+
+        Assert.NotEqual(camp, woods);
+        Assert.NotEqual(camp, swamp);
+        Assert.NotEqual(woods, swamp);
+        Assert.NotEqual(RenderSystem.GetGreyboxColor("world_wall"), camp);
+    }
+
+    [Fact]
+    public void BiomeWallGreyboxesAreOpaqueAndWarmOrEarthy()
+    {
+        Color camp = RenderSystem.GetGreyboxColor("wall_camp");
+        Color woods = RenderSystem.GetGreyboxColor("wall_woods");
+        Color swamp = RenderSystem.GetGreyboxColor("wall_swamp");
+
+        Assert.Equal(255, camp.A);
+        Assert.Equal(255, woods.A);
+        Assert.Equal(255, swamp.A);
+
+        // Warm timber brown, deep forest green and sickly olive each keep their character.
+        Assert.True(camp.R > camp.G && camp.G > camp.B);
+        Assert.True(woods.G > woods.R && woods.G > woods.B);
+        Assert.True(swamp.G > swamp.B);
+    }
+
+    [Fact]
+    public void PortalGreyboxIsCyan()
+    {
+        Color portal = RenderSystem.GetGreyboxColor("world_portal");
+
+        Assert.Equal(255, portal.A);
+        Assert.True(portal.B > portal.R);
+        Assert.True(portal.G > portal.R);
+    }
+
+    [Fact]
     public void NoFlashWhenNotInWindup()
     {
         Assert.Equal(Color.White, RenderSystem.GetFlashColor(isWindup: false, time: 0.2f));

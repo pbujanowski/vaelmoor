@@ -19,7 +19,10 @@ public sealed class ZoneDefinition
 
     public ZoneKind Kind { get; init; }
 
-    /// <summary>Path of the color-coded layout PNG, relative to the output directory.</summary>
+    /// <summary>
+    /// Path of the color-coded layout PNG, relative to the raw content folder (<c>Content/Raw</c>); the loader also
+    /// falls back to the output root and <c>Data</c>.
+    /// </summary>
     public string MapPath { get; init; } = string.Empty;
 
     /// <summary>Texture key of the walkable ground tile.</summary>

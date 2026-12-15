@@ -1,6 +1,9 @@
 using System.Text.Json;
 
+using Microsoft.Xna.Framework;
+
 using Vaelmoor.Services;
+using Vaelmoor.Tests.Services;
 using Vaelmoor.UI;
 
 using Xunit;
@@ -392,6 +395,165 @@ public sealed class DataIntegrityTests
                     $"Localization key '{pair.Key}' is empty in '{language}'.");
             }
         }
+    }
+
+    [Fact]
+    public void EveryZoneMapHasItsAuthoredPixelGrid()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            (int expectedWidth, int expectedHeight) = zone.Id switch
+            {
+                "VaelmoorCamp" => (20, 16),
+                "CursedWoods" => (40, 25),
+                "AshSwamp" => (35, 30),
+                _ => throw new InvalidOperationException($"Zone '{zone.Id}' has no expected map grid."),
+            };
+
+            string path = ResolveMapPath(zone.MapPath);
+            Assert.True(File.Exists(path), $"Zone map is missing: {path}");
+
+            _ = PngMapReader.Read(path, out int width, out int height);
+
+            Assert.Equal(expectedWidth, width);
+            Assert.Equal(expectedHeight, height);
+        }
+    }
+
+    [Fact]
+    public void EveryZoneEntryPointLandsOnWalkableFloor()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            ZoneMapLayout layout = LoadLayout(zone);
+
+            foreach (KeyValuePair<string, Point> entry in zone.EntryPoints)
+            {
+                int x = entry.Value.X;
+                int y = entry.Value.Y;
+
+                Assert.True(
+                    layout.Contains(x, y),
+                    $"Zone '{zone.Id}' entry '{entry.Key}' ({x}, {y}) is outside the map.");
+                Assert.True(
+                    layout.IsWalkable(x, y),
+                    $"Zone '{zone.Id}' entry '{entry.Key}' ({x}, {y}) is {layout.GetTile(x, y)}, not floor.");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryZonePortalNpcAndCampfireStandsOnFloor()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            ZoneMapLayout layout = LoadLayout(zone);
+
+            foreach (ZonePortalDefinition portal in zone.Portals)
+            {
+                AssertFloor(layout, zone.Id, $"portal to '{portal.TargetZoneId}'", portal.TileX, portal.TileY);
+            }
+
+            foreach (ZoneNpcDefinition npc in zone.Npcs)
+            {
+                AssertFloor(layout, zone.Id, $"NPC '{npc.NpcId}'", npc.TileX, npc.TileY);
+            }
+
+            foreach (ZoneCampfireDefinition campfire in zone.Campfires)
+            {
+                AssertFloor(layout, zone.Id, $"campfire '{campfire.CampfireId}'", campfire.TileX, campfire.TileY);
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryZonePortalMatchesExactlyOneCyanPixel()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            ZoneMapLayout layout = LoadLayout(zone);
+
+            Assert.Equal(zone.Portals.Count, layout.CountSpawns(ZoneSpawnKind.Portal));
+
+            foreach (ZonePortalDefinition portal in zone.Portals)
+            {
+                bool found = false;
+                ReadOnlySpan<ZoneSpawnPoint> spawns = layout.Spawns;
+
+                for (int i = 0; i < spawns.Length; i++)
+                {
+                    if (spawns[i].Kind == ZoneSpawnKind.Portal
+                        && spawns[i].PixelX == portal.TileX
+                        && spawns[i].PixelY == portal.TileY)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+
+                Assert.True(
+                    found,
+                    $"Zone '{zone.Id}' portal at ({portal.TileX}, {portal.TileY}) has no cyan pixel.");
+            }
+        }
+    }
+
+    [Fact]
+    public void HostileZonesHaveEnemySpawnsAndSafeZonesHaveNone()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            int enemies = LoadLayout(zone).CountSpawns(ZoneSpawnKind.Enemy);
+
+            if (zone.IsSafe)
+            {
+                Assert.Equal(0, enemies);
+                continue;
+            }
+
+            Assert.True(enemies >= 6, $"Hostile zone '{zone.Id}' only has {enemies} enemy spawns.");
+        }
+    }
+
+    [Fact]
+    public void TheEndgameSwampHasNoCampfireCheckpoint()
+    {
+        Assert.Empty(Data.Zones["AshSwamp"].Campfires);
+        Assert.NotEmpty(Data.Zones["VaelmoorCamp"].Campfires);
+        Assert.NotEmpty(Data.Zones["CursedWoods"].Campfires);
+    }
+
+    private static ZoneMapLayout LoadLayout(ZoneDefinition zone)
+    {
+        string path = ResolveMapPath(zone.MapPath);
+        Assert.True(File.Exists(path), $"Zone map is missing: {path}");
+
+        Color[] pixels = PngMapReader.Read(path, out int width, out int height);
+        return ZoneLoaderService.ParseLayout(pixels, width, height);
+    }
+
+    private static string ResolveMapPath(string mapPath)
+    {
+        string direct = Path.Combine(AppContext.BaseDirectory, mapPath);
+
+        if (File.Exists(direct))
+        {
+            return direct;
+        }
+
+        return Path.Combine(
+            AppContext.BaseDirectory,
+            AssetManager.ContentFolderName,
+            AssetManifest.RawContentFolderName,
+            mapPath);
+    }
+
+    private static void AssertFloor(ZoneMapLayout layout, string zoneId, string owner, int x, int y)
+    {
+        Assert.True(layout.Contains(x, y), $"Zone '{zoneId}' {owner} ({x}, {y}) is outside the map.");
+        Assert.True(
+            layout.IsWalkable(x, y),
+            $"Zone '{zoneId}' {owner} ({x}, {y}) is {layout.GetTile(x, y)}, not floor.");
     }
 
     private static void AssertManifestKey(string key, string owner)
