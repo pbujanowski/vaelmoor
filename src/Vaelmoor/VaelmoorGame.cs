@@ -84,12 +84,16 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     private string _continueLabel = string.Empty;
 
+    /// <summary>Room kept free for the window title bar and the desktop taskbar, so the bottom HUD row stays on screen.</summary>
+    private const int DisplayHeightAllowance = 100;
+
     public VaelmoorGame()
     {
+        Point window = GetInitialWindowSize(Camera2D.VirtualWidth, Camera2D.VirtualHeight);
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = Camera2D.VirtualWidth,
-            PreferredBackBufferHeight = Camera2D.VirtualHeight,
+            PreferredBackBufferWidth = window.X,
+            PreferredBackBufferHeight = window.Y,
         };
 
         // Keep the camera viewport in step with the back buffer so a resized window recentres the world
@@ -100,10 +104,36 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         IsMouseVisible = true;
     }
 
+    /// <summary>
+    /// Window size at startup: the 1080p reference size, shrunk when it would not fit the active display
+    /// (including room for the title bar and taskbar). A non-positive display size keeps the desired size.
+    /// </summary>
+    public static Point GetInitialWindowSize(int desiredWidth, int desiredHeight)
+    {
+        DisplayMode? mode = GraphicsAdapter.DefaultAdapter?.CurrentDisplayMode;
+        return FitToDisplay(desiredWidth, desiredHeight, mode?.Width ?? 0, mode?.Height ?? 0);
+    }
+
+    /// <summary>Clamps a desired window client size to a display, keeping room for the title bar and taskbar.</summary>
+    public static Point FitToDisplay(int desiredWidth, int desiredHeight, int displayWidth, int displayHeight)
+    {
+        if (desiredWidth <= 0 || desiredHeight <= 0)
+        {
+            return new Point(Math.Max(desiredWidth, 1), Math.Max(desiredHeight, 1));
+        }
+
+        int width = displayWidth > 0 ? Math.Min(desiredWidth, displayWidth) : desiredWidth;
+        int height = displayHeight > DisplayHeightAllowance
+            ? Math.Min(desiredHeight, displayHeight - DisplayHeightAllowance)
+            : desiredHeight;
+
+        return new Point(width, height);
+    }
+
     protected override void LoadContent()
     {
         _world = new World();
-        _input = new InputService();
+        _input = new InputService(_world.Events);
         _camera = new Camera2D(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
 
         _classes = DataLoader.LoadClasses(Warn);
