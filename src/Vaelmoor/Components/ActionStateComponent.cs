@@ -14,7 +14,10 @@ public enum ActionState
     /// <summary>A melee or ranged attack is running through its phases.</summary>
     Attacking,
 
-    /// <summary>A dodge is running through its phases.</summary>
+    /// <summary>
+    /// Grounded defensive footwork is running through its phases (Backstep, Shadowstep, SnapShotDodge). The body never
+    /// tumbles or rolls (T7.1b); the action is a short, readable step that grants the class defense mechanic.
+    /// </summary>
     Dodging,
 
     /// <summary>Block is held; facing stays locked and stamina does not regenerate.</summary>

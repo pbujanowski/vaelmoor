@@ -1548,6 +1548,27 @@ def _sfx_parry() -> list[float]:
     return samples
 
 
+def _sfx_guard_clank() -> list[float]:
+    """Metallic clank of a strike that hit a raised guard (T7.1b): short, bright and dry."""
+    rng = random.Random(0xC1A4)
+    length = int(0.30 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        value = 0.0
+
+        for partial, decay in ((742.0, 26.0), (1493.0, 34.0), (2311.0, 42.0), (3187.0, 55.0)):
+            value += math.sin(TAU * partial * time) * math.exp(-decay * time) * 0.14
+
+        scrape = (rng.random() * 2.0 - 1.0) * math.exp(-90.0 * time) * 0.45
+        body = math.sin(TAU * 148.0 * time) * math.exp(-30.0 * time) * 0.12
+        samples.append((value + scrape + body) * min(1.0, progress * 1200.0))
+
+    return samples
+
+
 def _sfx_entity_die() -> list[float]:
     rng = random.Random(0xDEAD)
     length = int(0.85 * AUDIO_RATE)
@@ -1746,6 +1767,7 @@ def build_audio() -> None:
     effects = {
         "sfx_sword_swing": _sfx_sword_swing,
         "sfx_parry": _sfx_parry,
+        "sfx_guard_clank": _sfx_guard_clank,
         "sfx_entity_die": _sfx_entity_die,
         "sfx_item_pickup": _sfx_item_pickup,
         "sfx_bow_shoot": _sfx_bow_shoot,

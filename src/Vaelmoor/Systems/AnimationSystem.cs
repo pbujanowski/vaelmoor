@@ -195,7 +195,129 @@ public static class SpriteAnimationRules
 }
 
 /// <summary>
-/// Advances the sprite sheet frames of every entity from its <see cref="ActionStateComponent"/>.
+/// Pure rules of the detached weapon and shield layer (T7.1b): which <see cref="WeaponPose"/> an action state and a
+/// guard state produce, and where the hand and shoulder sockets sit for that pose. The values are presentation values,
+/// not game balance, and they are shared by the system and its tests.
+/// </summary>
+public static class WeaponPoseRules
+{
+    /// <summary>Weapon and shield overlays are authored upright, so this offset aims them along the facing direction.</summary>
+    public static readonly float UpwardAngle = MathF.PI / 2f;
+
+    /// <summary>Attack order of the offsets of one pose: rotation, forward and lateral socket offset.</summary>
+    public readonly struct PoseOffsets
+    {
+        public PoseOffsets(float angle, float forward, float lateral)
+        {
+            Angle = angle;
+            Forward = forward;
+            Lateral = lateral;
+        }
+
+        /// <summary>Rotation offset on top of the facing angle and <see cref="UpwardAngle"/>, in radians.</summary>
+        public float Angle { get; }
+
+        /// <summary>Socket distance in front of the entity center, in world units.</summary>
+        public float Forward { get; }
+
+        /// <summary>Socket distance to the side of the facing direction, in world units.</summary>
+        public float Lateral { get; }
+    }
+
+    /// <summary>
+    /// Picks the readable pose: stagger first, then the windup telegraph (overhead for heavy weapons, side for light
+    /// ones), then the follow-through, then the raised guard, then the idle stance.
+    /// </summary>
+    public static WeaponPose ResolvePose(in ActionStateComponent state, bool isGuarding, string? weaponTextureKey)
+    {
+        if (state.CurrentState == ActionState.Staggered)
+        {
+            return WeaponPose.Staggered;
+        }
+
+        if (state.CurrentState is ActionState.Attacking or ActionState.Dodging)
+        {
+            if (state.CurrentPhase == ActionPhase.Windup)
+            {
+                return IsHeavyWeapon(weaponTextureKey) ? WeaponPose.WindupOverhead : WeaponPose.WindupSide;
+            }
+
+            return WeaponPose.StrikeFollowThrough;
+        }
+
+        return isGuarding ? WeaponPose.GuardRaised : WeaponPose.Idle;
+    }
+
+    /// <summary>Heavy weapons telegraph over the head; light weapons cock to the side.</summary>
+    public static bool IsHeavyWeapon(string? weaponTextureKey)
+    {
+        return weaponTextureKey is "wpn_sword" or "wpn_halberd" or "wpn_staff";
+    }
+
+    /// <summary>Rotation, forward and lateral offset of a pose.</summary>
+    public static PoseOffsets GetOffsets(WeaponPose pose)
+    {
+        return pose switch
+        {
+            WeaponPose.GuardRaised => new PoseOffsets(1.25f, 16f, -2f),
+            WeaponPose.WindupOverhead => new PoseOffsets(2.35f, 2f, -8f),
+            WeaponPose.WindupSide => new PoseOffsets(-1.6f, 4f, -10f),
+            WeaponPose.StrikeFollowThrough => new PoseOffsets(0.05f, 22f, 2f),
+            WeaponPose.Staggered => new PoseOffsets(2.7f, 0f, -10f),
+            _ => new PoseOffsets(0.4f, 10f, 8f),
+        };
+    }
+
+    /// <summary>World rotation of the weapon overlay for a pose.</summary>
+    public static float ResolveWeaponAngle(Vector2 facing, WeaponPose pose)
+    {
+        return ResolveFacingAngle(facing) + UpwardAngle + GetOffsets(pose).Angle;
+    }
+
+    /// <summary>Hand socket of the weapon relative to the entity center for a pose.</summary>
+    public static Vector2 ResolveWeaponSocket(Vector2 facing, WeaponPose pose)
+    {
+        PoseOffsets offsets = GetOffsets(pose);
+        return ResolveSocket(facing, offsets.Forward, offsets.Lateral);
+    }
+
+    /// <summary>World rotation of the shield overlay: square to the facing direction when raised, angled at the side.</summary>
+    public static float ResolveShieldAngle(Vector2 facing, WeaponPose pose)
+    {
+        return ResolveFacingAngle(facing) + UpwardAngle + (pose == WeaponPose.GuardRaised ? 0f : 0.6f);
+    }
+
+    /// <summary>Shoulder socket of the shield relative to the entity center for a pose.</summary>
+    public static Vector2 ResolveShieldSocket(Vector2 facing, WeaponPose pose)
+    {
+        return pose == WeaponPose.GuardRaised
+            ? ResolveSocket(facing, 17f, 0f)
+            : ResolveSocket(facing, 8f, 11f);
+    }
+
+    /// <summary>Angle of the facing direction in radians; a zero vector faces down like the combat systems.</summary>
+    public static float ResolveFacingAngle(Vector2 facing)
+    {
+        Vector2 direction = NormalizeOrDown(facing);
+        return MathF.Atan2(direction.Y, direction.X);
+    }
+
+    private static Vector2 ResolveSocket(Vector2 facing, float forward, float lateral)
+    {
+        Vector2 direction = NormalizeOrDown(facing);
+        Vector2 perpendicular = new(-direction.Y, direction.X);
+        return (direction * forward) + (perpendicular * lateral);
+    }
+
+    private static Vector2 NormalizeOrDown(Vector2 facing)
+    {
+        return facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
+    }
+}
+
+/// <summary>
+/// Advances the sprite sheet frames of every entity from its <see cref="ActionStateComponent"/> and resolves the
+/// detached weapon and shield layer of every entity that has a <see cref="VisualTransformComponent"/> (T7.1b).
 /// Runs after the interaction system and before cleanup (AGENTS.md system order). Only writes component pools,
 /// so it allocates nothing per frame.
 /// </summary>
@@ -204,6 +326,9 @@ public sealed class AnimationSystem : ISystem
     private readonly ComponentPool<SpriteAnimationComponent> _animations;
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<VisualTransformComponent> _visuals;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<DefenseComponent> _defenses;
 
     public AnimationSystem(EntityManager entities)
     {
@@ -212,6 +337,9 @@ public sealed class AnimationSystem : ISystem
         _animations = entities.GetPool<SpriteAnimationComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
+        _visuals = entities.GetPool<VisualTransformComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _defenses = entities.GetPool<DefenseComponent>();
     }
 
     public void Update(float dt)
@@ -234,6 +362,36 @@ public sealed class AnimationSystem : ISystem
 
             AnimationClip clip = SpriteAnimationRules.ResolveClip(in state, speedSquared);
             SpriteAnimationRules.Advance(ref animation, clip, step);
+        }
+
+        UpdateVisualLayer();
+    }
+
+    /// <summary>Resolves the pose and the sockets of the detached gear layer from the action and guard state.</summary>
+    private void UpdateVisualLayer()
+    {
+        ReadOnlySpan<int> visuals = _visuals.Entities;
+
+        for (int i = 0; i < visuals.Length; i++)
+        {
+            int entity = visuals[i];
+            ref VisualTransformComponent visual = ref _visuals.Get(entity);
+
+            ActionStateComponent state = _actions.TryGet(entity, out ActionStateComponent action)
+                ? action
+                : new ActionStateComponent(ActionPhase.None);
+
+            bool isGuarding = _defenses.TryGet(entity, out DefenseComponent defense) && defense.IsGuarding;
+            visual.Pose = WeaponPoseRules.ResolvePose(in state, isGuarding, visual.WeaponTextureKey);
+
+            Vector2 facing = _transforms.TryGet(entity, out TransformComponent transform)
+                ? transform.FacingDirection
+                : Vector2.Zero;
+
+            visual.WeaponAngle = WeaponPoseRules.ResolveWeaponAngle(facing, visual.Pose);
+            visual.WeaponSocket = WeaponPoseRules.ResolveWeaponSocket(facing, visual.Pose);
+            visual.ShieldAngle = WeaponPoseRules.ResolveShieldAngle(facing, visual.Pose);
+            visual.ShieldSocket = WeaponPoseRules.ResolveShieldSocket(facing, visual.Pose);
         }
     }
 }

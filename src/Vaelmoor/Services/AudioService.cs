@@ -45,6 +45,9 @@ public sealed class AudioService : IDisposable
     /// <summary>Cue of a blocked or parried hit.</summary>
     public const string ParryCue = "sfx_parry";
 
+    /// <summary>Cue of a hit that clanged off a raised directional guard (T7.1b).</summary>
+    public const string GuardClankCue = "sfx_guard_clank";
+
     /// <summary>Cue of a dying entity.</summary>
     public const string DeathCue = "sfx_entity_die";
 
@@ -74,6 +77,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<EntityDiedEvent> _deathHandler;
     private readonly Action<ItemCollectedEvent> _pickupHandler;
     private readonly Action<HitDefendedEvent> _defendedHandler;
+    private readonly Action<GuardClankEvent> _guardClankHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly float _crossfadeSeconds;
@@ -103,6 +107,7 @@ public sealed class AudioService : IDisposable
         _deathHandler = OnEntityDied;
         _pickupHandler = OnItemCollected;
         _defendedHandler = OnHitDefended;
+        _guardClankHandler = OnGuardClank;
         _zoneHandler = OnZoneChanged;
         _dreadThresholdHandler = OnDreadThresholdChanged;
 
@@ -110,6 +115,7 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_deathHandler);
         events.Subscribe(_pickupHandler);
         events.Subscribe(_defendedHandler);
+        events.Subscribe(_guardClankHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_dreadThresholdHandler);
     }
@@ -255,6 +261,7 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_deathHandler);
         _events.Unsubscribe(_pickupHandler);
         _events.Unsubscribe(_defendedHandler);
+        _events.Unsubscribe(_guardClankHandler);
         _events.Unsubscribe(_zoneHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
 
@@ -284,6 +291,13 @@ public sealed class AudioService : IDisposable
     {
         Vector2 position = TryGetPosition(evt.DefenderId, out Vector2 defenderPosition) ? defenderPosition : _listener;
         PlayCue(ParryCue, position, 0f);
+    }
+
+    /// <summary>Metallic clank of a strike that hit a raised guard (T7.1b).</summary>
+    private void OnGuardClank(GuardClankEvent evt)
+    {
+        Vector2 position = TryGetPosition(evt.DefenderId, out Vector2 defenderPosition) ? defenderPosition : _listener;
+        PlayCue(GuardClankCue, position, 0f);
     }
 
     private void OnZoneChanged(ZoneChangedEvent evt)

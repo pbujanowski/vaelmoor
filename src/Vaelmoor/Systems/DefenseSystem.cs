@@ -18,6 +18,11 @@ namespace Vaelmoor.Systems;
 /// <item>WitchHunter (<see cref="DefensiveStyle.SnapShotDodge"/>): a dodge grants invulnerability frames and fires one
 /// automatic crossbow bolt through <see cref="SnapShotFiredEvent"/> (the projectile system owns the bolt, T2.5).</item>
 /// </list>
+/// <item>Directional guard (T7.1b): guard-capable entities (the player and intelligent humanoids) hold
+/// <see cref="DefenseComponent.IsGuarding"/> up while they want the guard, build
+/// <see cref="DefenseComponent.GuardBreakMeter"/> from <see cref="GuardClankEvent"/>, drop the guard for
+/// <see cref="PostAttackGuardDrop"/> seconds after their own attack recovery and are staggered when the meter
+/// reaches <see cref="GuardBreakThreshold"/>.</item>
 /// An entity whose stamina runs out while blocking is staggered. Runs after Combat and before Projectiles in the
 /// deterministic order, and writes component pools only, so it allocates nothing per frame.
 /// </summary>
@@ -74,6 +79,33 @@ public sealed class DefenseSystem : ISystem
     /// <summary>Length of the snap shot slow, in seconds.</summary>
     public const float SnapShotSlowDuration = 1.5f;
 
+    /// <summary>Guard meter value at which the guard breaks and the holder is staggered (T7.1b).</summary>
+    public const float GuardBreakThreshold = 100f;
+
+    /// <summary>Guard meter gained per point of damage a guard absorbs. Placeholder tuning until combat is data-driven.</summary>
+    public const float GuardBreakGainPerHit = 2.5f;
+
+    /// <summary>Flat guard meter gained by any guarded hit, so weak strikes still wear the guard down.</summary>
+    public const float GuardBreakFlatGain = 5f;
+
+    /// <summary>Guard meter lost per second while the guard is down.</summary>
+    public const float GuardBreakDecayPerSecond = 18f;
+
+    /// <summary>
+    /// Seconds the guard stays down right after the own attack recovery ends, which opens the Gothic counter-attack
+    /// window (T7.1b).
+    /// </summary>
+    public const float PostAttackGuardDrop = 0.45f;
+
+    /// <summary>How long a guard that reaches <see cref="GuardBreakThreshold"/> stays staggered, in seconds.</summary>
+    public const float GuardBreakStaggerDuration = 1.2f;
+
+    /// <summary>
+    /// Guard arc as a dot product: the guard only protects against hits inside 110 degrees of the facing direction, so
+    /// 110 degrees off-facing (cosine -0.342) or more is a flanking strike that bypasses the guard.
+    /// </summary>
+    public const float GuardArcDotThreshold = -0.342f;
+
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ActionStateComponent> _actions;
@@ -99,6 +131,7 @@ public sealed class DefenseSystem : ISystem
         _input = input;
 
         _events.Subscribe<HitDefendedEvent>(OnHitDefended);
+        _events.Subscribe<GuardClankEvent>(OnGuardClank);
     }
 
     public void Update(float dt)
@@ -119,6 +152,7 @@ public sealed class DefenseSystem : ISystem
             RefreshBlockState(entity, ref defense);
             bool blockJustPressed = defense.BlockHeld && !blockWasHeld;
 
+            RefreshGuard(entity, ref defense, step);
             ApplyClassMechanic(entity, ref defense, blockJustPressed);
             StaggerWhenOutOfStamina(entity, ref defense);
         }
@@ -128,6 +162,23 @@ public sealed class DefenseSystem : ISystem
     public void Dispose()
     {
         _events.Unsubscribe<HitDefendedEvent>(OnHitDefended);
+        _events.Unsubscribe<GuardClankEvent>(OnGuardClank);
+    }
+
+    /// <summary>
+    /// Adds the weight of a clanged strike to the guard meter of the defender. The meter break itself is handled by
+    /// <see cref="RefreshGuard"/>, so one rule decides when a guard fails.
+    /// </summary>
+    private void OnGuardClank(GuardClankEvent evt)
+    {
+        if (!_defenses.Contains(evt.DefenderId))
+        {
+            return;
+        }
+
+        ref DefenseComponent defense = ref _defenses.Get(evt.DefenderId);
+        float gain = (MathF.Max(evt.GuardDamage, 0f) * GuardBreakGainPerHit) + GuardBreakFlatGain;
+        defense.GuardBreakMeter = Math.Clamp(defense.GuardBreakMeter + gain, 0f, GuardBreakThreshold);
     }
 
     /// <summary>Spends block stamina on a blocked hit, or staggers the attacker on a parry.</summary>
@@ -200,6 +251,7 @@ public sealed class DefenseSystem : ISystem
     {
         defense.ParryWindowRemaining = MathF.Max(defense.ParryWindowRemaining - dt, 0f);
         defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining - dt, 0f);
+        defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining - dt, 0f);
     }
 
     /// <summary>
@@ -218,6 +270,67 @@ public sealed class DefenseSystem : ISystem
         {
             defense.ParryWindowRemaining = 0f;
         }
+    }
+
+    /// <summary>
+    /// Writes the directional guard state (T7.1b): the guard is raised while the entity wants it and is free, stays
+    /// down for <see cref="PostAttackGuardDrop"/> seconds after the own attack recovery, decays its meter while down and
+    /// breaks into <see cref="ActionState.Staggered"/> at <see cref="GuardBreakThreshold"/>. The player guard follows the
+    /// held Block input, an enemy guard follows the intent that <see cref="AISystem"/> wrote.
+    /// </summary>
+    private void RefreshGuard(int entity, ref DefenseComponent defense, float dt)
+    {
+        bool attacking = IsAttacking(entity);
+
+        if (defense.WasAttackingLastFrame && !attacking)
+        {
+            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, PostAttackGuardDrop);
+        }
+
+        defense.WasAttackingLastFrame = attacking;
+
+        if (!defense.GuardCapable)
+        {
+            defense.IsGuarding = false;
+            return;
+        }
+
+        bool isPlayer = _players.Contains(entity);
+        bool wantsGuard = isPlayer ? defense.BlockHeld : defense.WantsGuard;
+        bool guardIsDropped = !isPlayer && defense.GuardDropRemaining > 0f;
+
+        defense.IsGuarding = wantsGuard
+            && !guardIsDropped
+            && !attacking
+            && !IsStaggered(entity)
+            && !IsDodging(entity);
+
+        // A full meter breaks the guard even if the guard just came down (attack, dodge or stagger
+        // started on the same frame as the clank); otherwise the meter would decay away unspent.
+        if (defense.GuardBreakMeter >= GuardBreakThreshold && !IsStaggered(entity))
+        {
+            defense.GuardBreakMeter = 0f;
+            defense.IsGuarding = false;
+            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, PostAttackGuardDrop);
+            Stagger(entity, GuardBreakStaggerDuration);
+            return;
+        }
+
+        if (!defense.IsGuarding)
+        {
+            defense.GuardBreakMeter = MathF.Max(defense.GuardBreakMeter - (GuardBreakDecayPerSecond * dt), 0f);
+            return;
+        }
+    }
+
+    private bool IsAttacking(int entity)
+    {
+        return _actions.Contains(entity) && _actions.Get(entity).CurrentState == ActionState.Attacking;
+    }
+
+    private bool IsStaggered(int entity)
+    {
+        return _actions.Contains(entity) && _actions.Get(entity).CurrentState == ActionState.Staggered;
     }
 
     private void ApplyClassMechanic(int entity, ref DefenseComponent defense, bool blockJustPressed)
