@@ -125,6 +125,7 @@ public sealed class MeleeCombatSystem : ISystem
     public void Update(float dt)
     {
         AdvanceHitstop(dt);
+        TickMeleeBuffs(dt);
 
         ReadOnlySpan<int> attackers = _actions.Entities;
 
@@ -162,7 +163,7 @@ public sealed class MeleeCombatSystem : ISystem
         TransformComponent attackerTransform = _transforms.Get(attacker);
         FactionComponent attackerFaction = _factions.Get(attacker);
         Vector2 facing = NormalizeOrDown(attackerTransform.FacingDirection);
-        float reach = MathF.Max(WeaponRange, 0f);
+        float reach = MathF.Max(GetWeaponReach(attacker), 0f);
         float reachSquared = reach * reach;
 
         ReadOnlySpan<int> candidates = _factions.Entities;
@@ -214,7 +215,7 @@ public sealed class MeleeCombatSystem : ISystem
 
             if (isBackstab)
             {
-                damage *= BackstabMultiplier;
+                damage *= BackstabMultiplier * (1f + GetWeaponBackstabBonus(attacker));
             }
 
             if (targetStats.IsLanternExposed)
@@ -232,6 +233,9 @@ public sealed class MeleeCombatSystem : ISystem
             {
                 // Equipped shield and armor subtract flat Defense from a landed hit, but never below the floor.
                 damage = MathF.Max(damage - CalculateEquipmentDefense(target), MinimumLandedDamage);
+
+                // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
+                damage *= StealthSystem.GetIncomingDamageMultiplier(targetStats.CurrentDread);
                 targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
                 died = targetStats.CurrentHealth <= 0f;
 
@@ -318,7 +322,61 @@ public sealed class MeleeCombatSystem : ISystem
         ref readonly StatsComponent stats = ref _stats.Get(attacker);
         damage += MathF.Max(stats.Strength, 0) * StrengthDamageScale;
         damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
+        damage *= MathF.Max(stats.MeleeDamageMultiplier, 0f);
         return MathF.Max(damage, 0f);
+    }
+
+    /// <summary>
+    /// Melee reach of the attacker: the data-driven <see cref="ItemDefinition.Reach"/> of the equipped weapon when it
+    /// is positive, otherwise the system-wide <see cref="WeaponRange"/> fallback (T6.4).
+    /// </summary>
+    private float GetWeaponReach(int attacker)
+    {
+        if (_equipments.TryGet(attacker, out EquipmentComponent equipment)
+            && TryGetEquippedItem(equipment.MainHandItemId, out ItemDefinition item)
+            && item.Reach > 0f)
+        {
+            return item.Reach;
+        }
+
+        return WeaponRange;
+    }
+
+    /// <summary>Extra backstab factor of the equipped weapon; <c>0</c> for the baseline multiplier (T6.4).</summary>
+    private float GetWeaponBackstabBonus(int attacker)
+    {
+        if (_equipments.TryGet(attacker, out EquipmentComponent equipment)
+            && TryGetEquippedItem(equipment.MainHandItemId, out ItemDefinition item))
+        {
+            return MathF.Max(item.BackstabBonus, 0f);
+        }
+
+        return 0f;
+    }
+
+    /// <summary>Counts down the temporary melee buffs and restores the baseline multiplier when they run out.</summary>
+    private void TickMeleeBuffs(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+        ReadOnlySpan<int> entities = _stats.Entities;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            ref StatsComponent stats = ref _stats.Get(entities[i]);
+
+            if (stats.MeleeDamageBuffRemaining <= 0f)
+            {
+                continue;
+            }
+
+            stats.MeleeDamageBuffRemaining -= step;
+
+            if (stats.MeleeDamageBuffRemaining <= 0f)
+            {
+                stats.MeleeDamageBuffRemaining = 0f;
+                stats.MeleeDamageMultiplier = 1f;
+            }
+        }
     }
 
     /// <summary>Bonus damage of the equipped main-hand item, or <c>0</c> without item data.</summary>

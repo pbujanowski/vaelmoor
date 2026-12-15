@@ -121,6 +121,7 @@ public sealed class SaveService
             MaxStamina = stats.MaxStamina,
             StaminaRegenRate = stats.StaminaRegenRate,
             CurrentDread = stats.CurrentDread,
+            LanternFuel = stats.LanternFuel,
             LastCampfireZoneId = lastCampfireZoneId ?? string.Empty,
             Attributes = new AttributeSaveData
             {
@@ -344,6 +345,10 @@ public sealed class SaveService
         stats.CurrentHealth = ClampStat(data.CurrentHealth, stats.MaxHealth);
         stats.CurrentStamina = ClampStat(data.CurrentStamina, stats.MaxStamina);
         stats.CurrentDread = Math.Clamp(IsUsableStat(data.CurrentDread) ? data.CurrentDread : 0f, 0f, StatsComponent.MaxDread);
+        stats.LanternFuel = Math.Clamp(
+            float.IsFinite(data.LanternFuel) ? data.LanternFuel : StatsComponent.MaxLanternFuel,
+            0f,
+            StatsComponent.MaxLanternFuel);
     }
 
     private void ApplySkills(int playerId, SaveData data)

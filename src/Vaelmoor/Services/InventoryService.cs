@@ -128,6 +128,17 @@ public sealed class InventoryService
             stats.CurrentDread = MathF.Max(0f, stats.CurrentDread - item.ReduceDread);
         }
 
+        if (item.RestoreLanternFuel > 0f)
+        {
+            stats.LanternFuel = MathF.Min(StatsComponent.MaxLanternFuel, stats.LanternFuel + item.RestoreLanternFuel);
+        }
+
+        if (item.MeleeDamageBonus > 0f && item.BuffDuration > 0f)
+        {
+            stats.MeleeDamageMultiplier = 1f + item.MeleeDamageBonus;
+            stats.MeleeDamageBuffRemaining = MathF.Max(stats.MeleeDamageBuffRemaining, item.BuffDuration);
+        }
+
         RemoveOne(inventory, slotIndex);
         return true;
     }
@@ -135,6 +146,7 @@ public sealed class InventoryService
     private static bool EquipMainHand(ref EquipmentComponent equipment, ItemDefinition item)
     {
         equipment.MainHandItemId = item.Id;
+        equipment.RecoveryMultiplier = item.RecoveryMultiplier > 0f ? item.RecoveryMultiplier : 1f;
 
         if (item.IsTwoHanded)
         {

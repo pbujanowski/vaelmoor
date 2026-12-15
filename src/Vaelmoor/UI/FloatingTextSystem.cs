@@ -27,6 +27,12 @@ public enum FloatingTextKind
 
     /// <summary>Dread meter full tag, published by <see cref="StealthSystem"/>.</summary>
     DreadMax,
+
+    /// <summary>Rattled warning tag, published when Dread crosses 50 (T6.4).</summary>
+    DreadRattled,
+
+    /// <summary>Terrified warning tag, published when Dread crosses 80 (T6.4).</summary>
+    DreadTerrified,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -111,12 +117,20 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the dread meter full tag.</summary>
     public const string DreadMaxLocalizationKey = "combat.text.dreadMax";
 
+    /// <summary>Localization key of the Rattled warning tag (T6.4).</summary>
+    public const string DreadRattledLocalizationKey = "combat.text.dreadRattled";
+
+    /// <summary>Localization key of the Terrified warning tag (T6.4).</summary>
+    public const string DreadTerrifiedLocalizationKey = "combat.text.dreadTerrified";
+
     // Fallback labels for a headless system without a localization service. Player-facing text comes from JSON.
     private static readonly string _critLabel = "CRIT!";
     private static readonly string _backstabLabel = "BACKSTAB!";
     private static readonly string _parryLabel = "PARRY!";
     private static readonly string _dodgeLabel = "DODGE!";
     private static readonly string _dreadMaxLabel = "DREAD MAX";
+    private static readonly string _dreadRattledLabel = "RATTLED";
+    private static readonly string _dreadTerrifiedLabel = "TERRIFIED";
 
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
@@ -124,6 +138,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _parryColor = new(140, 226, 255);
     private static readonly Color _dodgeColor = new(150, 255, 206);
     private static readonly Color _dreadMaxColor = new(190, 122, 255);
+    private static readonly Color _dreadRattledColor = new(216, 116, 96);
+    private static readonly Color _dreadTerrifiedColor = new(238, 70, 66);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -139,6 +155,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private readonly Action<BackstabEvent> _backstabHandler;
     private readonly Action<HitDefendedEvent> _defendedHandler;
     private readonly Action<DreadMaxReachedEvent> _dreadMaxHandler;
+    private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
 
     private int _nextSlot;
     private int _spawnCount;
@@ -183,11 +200,13 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _backstabHandler = OnBackstab;
         _defendedHandler = OnHitDefended;
         _dreadMaxHandler = OnDreadMaxReached;
+        _dreadThresholdHandler = OnDreadThresholdChanged;
 
         _events.Subscribe(_damageHandler);
         _events.Subscribe(_backstabHandler);
         _events.Subscribe(_defendedHandler);
         _events.Subscribe(_dreadMaxHandler);
+        _events.Subscribe(_dreadThresholdHandler);
     }
 
     /// <summary>True when the system has no graphics device and therefore never draws.</summary>
@@ -232,6 +251,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.Parry => _parryLabel,
             FloatingTextKind.Dodge => _dodgeLabel,
             FloatingTextKind.DreadMax => _dreadMaxLabel,
+            FloatingTextKind.DreadRattled => _dreadRattledLabel,
+            FloatingTextKind.DreadTerrified => _dreadTerrifiedLabel,
             _ => string.Empty,
         };
     }
@@ -246,6 +267,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.Parry => ParryLocalizationKey,
             FloatingTextKind.Dodge => DodgeLocalizationKey,
             FloatingTextKind.DreadMax => DreadMaxLocalizationKey,
+            FloatingTextKind.DreadRattled => DreadRattledLocalizationKey,
+            FloatingTextKind.DreadTerrified => DreadTerrifiedLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -283,6 +306,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.Parry => _parryColor,
             FloatingTextKind.Dodge => _dodgeColor,
             FloatingTextKind.DreadMax => _dreadMaxColor,
+            FloatingTextKind.DreadRattled => _dreadRattledColor,
+            FloatingTextKind.DreadTerrified => _dreadTerrifiedColor,
             _ => _damageColor,
         };
     }
@@ -377,6 +402,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Unsubscribe(_backstabHandler);
         _events.Unsubscribe(_defendedHandler);
         _events.Unsubscribe(_dreadMaxHandler);
+        _events.Unsubscribe(_dreadThresholdHandler);
 
         _spriteBatch?.Dispose();
         _pixel?.Dispose();
@@ -429,6 +455,24 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private void OnDreadMaxReached(DreadMaxReachedEvent evt)
     {
         Spawn(evt.Position, FloatingTextKind.DreadMax, 0);
+    }
+
+    /// <summary>
+    /// Warns when Dread enters a worse band (T6.4). Recovering into a calmer band stays quiet, so the popup only
+    /// marks the moment the penalties start.
+    /// </summary>
+    private void OnDreadThresholdChanged(DreadThresholdChangedEvent evt)
+    {
+        if (evt.Current <= evt.Previous)
+        {
+            return;
+        }
+
+        FloatingTextKind kind = evt.Current == DreadThreshold.Terrified
+            ? FloatingTextKind.DreadTerrified
+            : FloatingTextKind.DreadRattled;
+
+        Spawn(evt.Position, kind, 0);
     }
 
     /// <summary>Writes one popup into the next free pool slot, or replaces the oldest when the pool is full.</summary>

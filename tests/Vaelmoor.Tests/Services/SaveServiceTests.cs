@@ -234,6 +234,7 @@ public sealed class SaveServiceTests : IDisposable
         sourceStats.CurrentStamina = 30f;
         sourceStats.MaxStamina = 110f;
         sourceStats.CurrentDread = 25f;
+        sourceStats.LanternFuel = 37.5f;
 
         InventoryComponent sourceInventory = _entities.GetPool<InventoryComponent>().Get(source);
         sourceInventory.Items.Add(new InventorySlot(RustyBlade, 1));
@@ -266,6 +267,7 @@ public sealed class SaveServiceTests : IDisposable
         Assert.Equal(30f, stats.CurrentStamina);
         Assert.Equal(110f, stats.MaxStamina);
         Assert.Equal(25f, stats.CurrentDread);
+        Assert.Equal(37.5f, stats.LanternFuel);
 
         InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(target);
         Assert.Equal(3, inventory.Items.Count);
@@ -307,6 +309,47 @@ public sealed class SaveServiceTests : IDisposable
         Assert.Equal(0f, stats.CurrentStamina);
         Assert.Equal(StatsComponent.MaxDread, stats.CurrentDread);
         Assert.Equal(0, stats.Strength);
+    }
+
+    [Fact]
+    public void SaveAndLoadRoundTripLanternFuel()
+    {
+        int player = CreatePlayer();
+        _entities.GetPool<StatsComponent>().Get(player).LanternFuel = 42f;
+
+        Assert.True(_service.Save(player));
+
+        SaveData data = Assert.IsType<SaveData>(_service.Load());
+        Assert.Equal(42f, data.LanternFuel);
+    }
+
+    [Fact]
+    public void ApplyClampsLanternFuelIntoTheFlaskRange()
+    {
+        int player = CreatePlayer();
+
+        SaveData overfull = new() { LanternFuel = 500f };
+        Assert.True(_service.Apply(player, overfull));
+        Assert.Equal(StatsComponent.MaxLanternFuel, _entities.GetPool<StatsComponent>().Get(player).LanternFuel);
+
+        SaveData negative = new() { LanternFuel = -20f };
+        Assert.True(_service.Apply(player, negative));
+        Assert.Equal(0f, _entities.GetPool<StatsComponent>().Get(player).LanternFuel);
+    }
+
+    [Fact]
+    public void ApplyDefaultsALegacySaveWithoutLanternFuelToAFullFlask()
+    {
+        Directory.CreateDirectory(_saveDirectory);
+        File.WriteAllText(_service.SaveFilePath, "{ \"version\": 1 }");
+
+        SaveData data = Assert.IsType<SaveData>(_service.Load());
+        Assert.Equal(StatsComponent.MaxLanternFuel, data.LanternFuel);
+
+        int player = CreatePlayer();
+        _entities.GetPool<StatsComponent>().Get(player).LanternFuel = 10f;
+        Assert.True(_service.Apply(player, data));
+        Assert.Equal(StatsComponent.MaxLanternFuel, _entities.GetPool<StatsComponent>().Get(player).LanternFuel);
     }
 
     [Fact]

@@ -193,18 +193,29 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void MaxDreadReducesStaminaRegenerationByTwentyPercent()
+    public void MaxDreadReducesStaminaRegenerationByHalf()
     {
         int player = CreatePlayer(Vector2.Zero, ZoneKind.Dark, dread: StatsComponent.MaxDread);
 
         Step(1f);
 
-        Assert.Equal(StealthSystem.MaxDreadStaminaRegenMultiplier, StatsOf(player).StaminaRegenMultiplier, 3);
+        Assert.Equal(StealthSystem.TerrifiedStaminaRegenMultiplier, StatsOf(player).StaminaRegenMultiplier, 3);
 
         _actionStates.Update(1f);
 
-        float expected = 10f * StealthSystem.MaxDreadStaminaRegenMultiplier;
+        float expected = 10f * StealthSystem.TerrifiedStaminaRegenMultiplier;
         Assert.Equal(expected, StatsOf(player).CurrentStamina, 3);
+    }
+
+    [Fact]
+    public void RattledDreadReducesStaminaRegenerationByTwentyFivePercent()
+    {
+        int player = CreatePlayer(Vector2.Zero, ZoneKind.Safe, dread: 50f);
+
+        Step(1f);
+
+        Assert.Equal(DreadThreshold.Rattled, StealthSystem.GetDreadThreshold(StatsOf(player).CurrentDread));
+        Assert.Equal(StealthSystem.RattledStaminaRegenMultiplier, StatsOf(player).StaminaRegenMultiplier, 3);
     }
 
     [Fact]
@@ -212,9 +223,11 @@ public sealed class StealthSystemTests
     {
         int player = CreatePlayer(Vector2.Zero, ZoneKind.Dark, dread: StatsComponent.MaxDread);
         Step(1f);
+        Assert.Equal(StealthSystem.TerrifiedStaminaRegenMultiplier, StatsOf(player).StaminaRegenMultiplier, 3);
 
-        StepWithKeys(2f, Keys.F);
-        Assert.True(StatsOf(player).CurrentDread < StatsComponent.MaxDread);
+        // 13 seconds of burning light decay 52 Dread, which drops the player from Terrified into Composed.
+        StepWithKeys(13f, Keys.F);
+        Assert.Equal(DreadThreshold.Composed, StealthSystem.GetDreadThreshold(StatsOf(player).CurrentDread));
         Assert.Equal(1f, StatsOf(player).StaminaRegenMultiplier, 3);
     }
 

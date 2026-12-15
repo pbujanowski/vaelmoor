@@ -39,6 +39,7 @@ public sealed class LootSystem : ISystem, IDisposable
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
     private readonly IReadOnlyDictionary<string, DropTableDefinition> _dropTables;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly InputService _input;
     private readonly EventBus _events;
     private readonly Random _random;
@@ -56,7 +57,8 @@ public sealed class LootSystem : ISystem, IDisposable
         IReadOnlyDictionary<string, EnemyDefinition> enemies,
         IReadOnlyDictionary<string, DropTableDefinition> dropTables,
         InputService input,
-        Random? random = null)
+        Random? random = null,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -68,6 +70,7 @@ public sealed class LootSystem : ISystem, IDisposable
         _events = events;
         _enemies = enemies;
         _dropTables = dropTables;
+        _items = items;
         _input = input;
         _random = random ?? new Random();
 
@@ -239,7 +242,8 @@ public sealed class LootSystem : ISystem, IDisposable
 
     /// <summary>
     /// Stacks the item into an existing slot, or appends a new one. Returns <see langword="false"/> when the
-    /// entity has no inventory, the quantity is empty or every slot is taken.
+    /// entity has no inventory, the quantity is empty, every slot is taken, or the pickup would exceed the
+    /// data-driven <see cref="ItemDefinition.MaxStack"/> of the item (T6.4).
     /// </summary>
     private bool TryAddItem(int entity, string itemId, int quantity)
     {
@@ -249,6 +253,7 @@ public sealed class LootSystem : ISystem, IDisposable
         }
 
         List<InventorySlot> items = inventory.Items;
+        int maxStack = GetMaxStack(itemId);
 
         for (int i = 0; i < items.Count; i++)
         {
@@ -257,17 +262,30 @@ public sealed class LootSystem : ISystem, IDisposable
                 continue;
             }
 
+            if (maxStack > 0 && items[i].Quantity + quantity > maxStack)
+            {
+                return false;
+            }
+
             items[i] = new InventorySlot(items[i].ItemId, items[i].Quantity + quantity);
             return true;
         }
 
-        if (items.Count >= inventory.MaxSlots)
+        if (items.Count >= inventory.MaxSlots || (maxStack > 0 && quantity > maxStack))
         {
             return false;
         }
 
         items.Add(new InventorySlot(itemId, quantity));
         return true;
+    }
+
+    /// <summary>Maximum stack of an item; <c>0</c> (unlimited) when there is no item catalogue or entry.</summary>
+    private int GetMaxStack(string itemId)
+    {
+        return _items is not null && _items.TryGetValue(itemId, out ItemDefinition? item)
+            ? Math.Max(item.MaxStack, 0)
+            : 0;
     }
 
     private bool IsDead(int entity)

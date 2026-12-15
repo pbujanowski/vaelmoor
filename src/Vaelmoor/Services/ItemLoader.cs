@@ -87,6 +87,29 @@ public sealed class ItemDefinition
     /// <summary>Dread removed by a consumable on use.</summary>
     public float ReduceDread { get; init; }
 
+    /// <summary>Lantern oil restored by a consumable on use (T6.4).</summary>
+    public float RestoreLanternFuel { get; init; }
+
+    /// <summary>Temporary melee damage bonus of a consumable, as a fraction (<c>0.15</c> is +15%) (T6.4).</summary>
+    public float MeleeDamageBonus { get; init; }
+
+    /// <summary>Duration of the temporary melee damage bonus, in seconds (T6.4).</summary>
+    public float BuffDuration { get; init; }
+
+    /// <summary>Melee reach in pixels of a weapon; <c>0</c> keeps the system fallback (T6.4).</summary>
+    public float Reach { get; init; }
+
+    /// <summary>Extra backstab factor of a weapon; <c>0.35</c> raises the multiplier by 35% (T6.4).</summary>
+    public float BackstabBonus { get; init; }
+
+    /// <summary>
+    /// Recovery multiplier of a weapon; <c>1.0</c> is the baseline and a lower value reloads faster (T6.4).
+    /// </summary>
+    public float RecoveryMultiplier { get; init; } = 1f;
+
+    /// <summary>Largest stack of this item; <c>0</c> means unlimited (T6.4).</summary>
+    public int MaxStack { get; init; }
+
     /// <summary>Bow and crossbow need both hands, so equipping one frees the off-hand slot.</summary>
     public bool IsTwoHanded => WeaponType is WeaponType.Bow or WeaponType.Crossbow;
 }
@@ -249,13 +272,22 @@ public static class ItemLoader
         }
 
         if (dto.Damage < 0f || dto.Defense < 0f
-            || dto.RestoreHealth < 0f || dto.RestoreStamina < 0f || dto.ReduceDread < 0f)
+            || dto.RestoreHealth < 0f || dto.RestoreStamina < 0f || dto.ReduceDread < 0f
+            || dto.RestoreLanternFuel < 0f || dto.MeleeDamageBonus < 0f || dto.BuffDuration < 0f
+            || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0)
         {
             warn($"Skipping item '{id}' in {path}: stats and consumable effects cannot be negative.");
             return false;
         }
 
-        bool hasConsumableEffect = dto.RestoreHealth > 0f || dto.RestoreStamina > 0f || dto.ReduceDread > 0f;
+        if (dto.RecoveryMultiplier < 0f || dto.RecoveryMultiplier > 1f)
+        {
+            warn($"Skipping item '{id}' in {path}: 'recoveryMultiplier' must be in the [0, 1] range; 0 selects the 1.0 default.");
+            return false;
+        }
+
+        bool hasConsumableEffect = dto.RestoreHealth > 0f || dto.RestoreStamina > 0f || dto.ReduceDread > 0f
+            || dto.RestoreLanternFuel > 0f || dto.MeleeDamageBonus > 0f;
 
         if (type == ItemType.Consumable && !hasConsumableEffect)
         {
@@ -265,7 +297,13 @@ public static class ItemLoader
 
         if (type != ItemType.Consumable && hasConsumableEffect)
         {
-            warn($"Skipping item '{id}' in {path}: only consumables may restore health, stamina or Dread.");
+            warn($"Skipping item '{id}' in {path}: only consumables may restore health, stamina, Dread or lantern fuel, or grant a damage buff.");
+            return false;
+        }
+
+        if (dto.MeleeDamageBonus > 0f && dto.BuffDuration <= 0f)
+        {
+            warn($"Skipping item '{id}' in {path}: a melee damage bonus needs a positive 'buffDuration'.");
             return false;
         }
 
@@ -282,6 +320,13 @@ public static class ItemLoader
             RestoreHealth = dto.RestoreHealth,
             RestoreStamina = dto.RestoreStamina,
             ReduceDread = dto.ReduceDread,
+            RestoreLanternFuel = dto.RestoreLanternFuel,
+            MeleeDamageBonus = dto.MeleeDamageBonus,
+            BuffDuration = dto.BuffDuration,
+            Reach = dto.Reach,
+            BackstabBonus = dto.BackstabBonus,
+            RecoveryMultiplier = dto.RecoveryMultiplier > 0f ? dto.RecoveryMultiplier : 1f,
+            MaxStack = dto.MaxStack,
         };
 
         return true;
@@ -341,5 +386,19 @@ public static class ItemLoader
         public float RestoreStamina { get; set; }
 
         public float ReduceDread { get; set; }
+
+        public float RestoreLanternFuel { get; set; }
+
+        public float MeleeDamageBonus { get; set; }
+
+        public float BuffDuration { get; set; }
+
+        public float Reach { get; set; }
+
+        public float BackstabBonus { get; set; }
+
+        public float RecoveryMultiplier { get; set; }
+
+        public int MaxStack { get; set; }
     }
 }

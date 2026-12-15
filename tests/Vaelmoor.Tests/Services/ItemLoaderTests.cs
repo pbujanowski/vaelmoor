@@ -24,7 +24,7 @@ public sealed class ItemLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
 
-        Assert.Equal(17, items.Count);
+        Assert.Equal(25, items.Count);
         Assert.True(items.ContainsKey("RustyBlade"));
         Assert.True(items.ContainsKey("HunterLongbow"));
         Assert.True(items.ContainsKey("IronShield"));
@@ -32,6 +32,14 @@ public sealed class ItemLoaderTests : IDisposable
         Assert.True(items.ContainsKey("VanguardCuirass"));
         Assert.True(items.ContainsKey("HealingDraught"));
         Assert.True(items.ContainsKey("BeastHide"));
+        Assert.True(items.ContainsKey("WatchmanHalberd"));
+        Assert.True(items.ContainsKey("ShadowfangKris"));
+        Assert.True(items.ContainsKey("BlessedRepeater"));
+        Assert.True(items.ContainsKey("WardenChainmail"));
+        Assert.True(items.ContainsKey("BogwalkerBoots"));
+        Assert.True(items.ContainsKey("LanternOil"));
+        Assert.True(items.ContainsKey("SedativeTincture"));
+        Assert.True(items.ContainsKey("Whetstone"));
     }
 
     [Fact]

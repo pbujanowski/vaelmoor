@@ -24,7 +24,8 @@
       "rewards": {
         "xp": 160,
         "itemIds": [
-          "HealingDraught"
+          "HealingDraught",
+          "LanternOil"
         ]
       }
     },
@@ -38,7 +39,8 @@
       "rewards": {
         "xp": 80,
         "itemIds": [
-          "StaminaTonic"
+          "StaminaTonic",
+          "SedativeTincture"
         ]
       }
     }
