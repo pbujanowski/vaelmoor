@@ -556,12 +556,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
                 break;
 
             case PlayerClass.WitchHunter:
+                GiveStartingItems(player, "WitchHunterCrossbow", 1);
                 GiveStartingItems(player, "HunterLongbow", 1);
                 GiveStartingItems(player, "RaggedCloak", 1);
-                GiveStartingItems(player, "WitchHunterCrossbow", 1);
                 GiveStartingItems(player, "Lantern", 1);
                 GiveStartingItems(player, "HealingDraught", 2);
-                EquipStartingItem(player, "HunterLongbow");
+                EquipStartingItem(player, "WitchHunterCrossbow");
+                EquipStartingItem(player, "Lantern");
                 EquipStartingItem(player, "RaggedCloak");
                 break;
         }
