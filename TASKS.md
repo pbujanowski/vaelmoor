@@ -44,3 +44,4 @@
 
 ## Phase 6: World Layout & Zone Transitions
 - [x] **T6.1:** Data-Driven Zone Switching, Portals & Zero-Alloc World Reset
+- [x] **T6.2:** Zone Layout Maps & Biome Wall Differentiation

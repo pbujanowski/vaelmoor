@@ -138,7 +138,7 @@ public sealed class ZoneTransitionTests
 
         Assert.Equal("CursedWoods", service.ActiveZoneId);
         Assert.Equal(1, system.TransitionCount);
-        Assert.Equal(new Vector2(5.5f * 64f, 7.5f * 64f), _entities.GetPool<TransformComponent>().Get(player).Position);
+        Assert.Equal(new Vector2(2.5f * 64f, 12.5f * 64f), _entities.GetPool<TransformComponent>().Get(player).Position);
         Assert.Equal(_entities.GetPool<TransformComponent>().Get(player).Position, camera.Position);
         Assert.Equal("CursedWoods", _entities.GetPool<ZoneComponent>().Get(player).ZoneId);
     }

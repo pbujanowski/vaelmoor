@@ -45,6 +45,10 @@ public sealed class ZoneLoaderServiceTests : IDisposable
             Assert.NotEmpty(zone.BiomeTags);
         }
 
+        Assert.Equal("wall_camp", zones["VaelmoorCamp"].WallTextureKey);
+        Assert.Equal("wall_woods", zones["CursedWoods"].WallTextureKey);
+        Assert.Equal("wall_swamp", zones["AshSwamp"].WallTextureKey);
+
         Assert.Empty(zones["VaelmoorCamp"].EnemyWeights);
         Assert.True(zones["CursedWoods"].EnemyWeights[EnemyArchetype.Beast] > 0);
         Assert.True(zones["AshSwamp"].EnemyWeights[EnemyArchetype.Monster] > 0);
@@ -57,7 +61,37 @@ public sealed class ZoneLoaderServiceTests : IDisposable
         {
             string mapPath = Path.Combine(AppContext.BaseDirectory, zone.MapPath);
 
+            if (!File.Exists(mapPath))
+            {
+                mapPath = Path.Combine(
+                    AppContext.BaseDirectory,
+                    AssetManager.ContentFolderName,
+                    AssetManifest.RawContentFolderName,
+                    zone.MapPath);
+            }
+
             Assert.True(File.Exists(mapPath), $"Zone map is missing: {mapPath}");
+        }
+    }
+
+    [Fact]
+    public void ShippedZoneMapsLiveInTheRawContentFolderOnly()
+    {
+        foreach (ZoneDefinition zone in ZoneLoaderService.LoadZones().Values)
+        {
+            string rawPath = Path.Combine(
+                AppContext.BaseDirectory,
+                AssetManager.ContentFolderName,
+                AssetManifest.RawContentFolderName,
+                zone.MapPath);
+
+            Assert.True(File.Exists(rawPath), $"Zone map '{zone.MapPath}' is missing from Content/Raw.");
+
+            string legacyPath = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, zone.MapPath);
+
+            Assert.False(
+                File.Exists(legacyPath),
+                $"Zone map '{zone.MapPath}' is duplicated under Data; T6.2 keeps the authored maps in Content/Raw only.");
         }
     }
 

@@ -24,6 +24,10 @@ public sealed class RenderSystem : IDisposable
     private static readonly Color _flashColor = new(228, 44, 44);
     private static readonly Color _facingPointerColor = new(250, 238, 200);
     private static readonly Color _neutralGrey = new(140, 138, 148);
+    private static readonly Color _wallCampColor = new(126, 82, 46);
+    private static readonly Color _wallWoodsColor = new(34, 58, 40);
+    private static readonly Color _wallSwampColor = new(94, 106, 68);
+    private static readonly Color _worldPortalColor = new(64, 220, 230);
 
     // Cached once so Span.Sort never has to box a struct comparer or allocate a delegate per frame.
     private static readonly Comparison<RenderEntry> _sortComparison = CompareEntries;
@@ -119,13 +123,29 @@ public sealed class RenderSystem : IDisposable
 
     /// <summary>
     /// Stable greybox color derived from the texture key. The same key always gives the same color,
-    /// so entities stay recognizable without an asset. An empty key gives a neutral grey.
+    /// so entities stay recognizable without an asset. Biome walls and portals use hand-picked colors that
+    /// survive the missing-asset fallback, and an empty key gives a neutral grey.
     /// </summary>
     public static Color GetGreyboxColor(string? textureKey)
     {
         if (string.IsNullOrEmpty(textureKey))
         {
             return _neutralGrey;
+        }
+
+        switch (textureKey)
+        {
+            case "wall_camp":
+                return _wallCampColor;
+
+            case "wall_woods":
+                return _wallWoodsColor;
+
+            case "wall_swamp":
+                return _wallSwampColor;
+
+            case "world_portal":
+                return _worldPortalColor;
         }
 
         uint hash = 2166136261u;
