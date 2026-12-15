@@ -24,8 +24,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private const int PlayerColliderWidth = 28;
     private const int PlayerColliderHeight = 22;
 
-    private const int ClassPickerSize = 96;
-    private const int ClassPickerGap = 32;
+    private static readonly int _classPickerSize = HudRenderer.ScaleUi(96);
+    private static readonly int _classPickerGap = HudRenderer.ScaleUi(32);
 
     private const string LocalizationFolderName = "Localization";
 
@@ -88,9 +88,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = 1280,
-            PreferredBackBufferHeight = 720,
+            PreferredBackBufferWidth = Camera2D.VirtualWidth,
+            PreferredBackBufferHeight = Camera2D.VirtualHeight,
         };
+
+        // Keep the camera viewport in step with the back buffer so a resized window recentres the world
+        // instead of drawing through a stale 1920x1080 view (T7.1 responsive anchoring).
+        Window.ClientSizeChanged += OnClientSizeChanged;
 
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
@@ -207,6 +211,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void UnloadContent()
     {
+        Window.ClientSizeChanged -= OnClientSizeChanged;
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
         _world.Events.Unsubscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
@@ -226,6 +231,17 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _ui.Dispose();
         _pixel.Dispose();
         base.UnloadContent();
+    }
+
+    /// <summary>Syncs the camera viewport to the new back-buffer size after a window resize (T7.1).</summary>
+    private void OnClientSizeChanged(object? sender, EventArgs e)
+    {
+        Viewport viewport = GraphicsDevice.Viewport;
+
+        if (viewport.Width > 0 && viewport.Height > 0)
+        {
+            _camera?.SetViewport(viewport.Width, viewport.Height);
+        }
     }
 
     protected override void Draw(GameTime gameTime)
@@ -373,38 +389,45 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private void DrawClassPicker()
     {
         Viewport viewport = GraphicsDevice.Viewport;
+        float uiScale = HudRenderer.GetViewportScale(viewport.Width, viewport.Height);
+        Point virtualViewport = HudRenderer.GetVirtualViewportSize(viewport.Width, viewport.Height);
         int count = GameStateManager.ClassCount;
-        int totalWidth = (ClassPickerSize * count) + (ClassPickerGap * (count - 1));
-        int left = (viewport.Width - totalWidth) / 2;
-        int top = (viewport.Height - ClassPickerSize) / 2;
+        int totalWidth = (_classPickerSize * count) + (_classPickerGap * (count - 1));
+        int left = (virtualViewport.X - totalWidth) / 2;
+        int top = (virtualViewport.Y - _classPickerSize) / 2;
+        Matrix transform = uiScale == 1f ? Matrix.Identity : Matrix.CreateScale(uiScale, uiScale, 1f);
 
-        _ui.Begin(samplerState: SamplerState.PointClamp);
+        _ui.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
 
         for (int i = 0; i < count; i++)
         {
             Rectangle box = new(
-                left + (i * (ClassPickerSize + ClassPickerGap)),
+                left + (i * (_classPickerSize + _classPickerGap)),
                 top,
-                ClassPickerSize,
-                ClassPickerSize);
+                _classPickerSize,
+                _classPickerSize);
 
             _ui.Draw(_pixel, box, RenderSystem.GetGreyboxColor(_classPickerKeys[i]));
 
             if (i == (int)_states.SelectedClass - 1)
             {
-                DrawBorder(box, _classPickerSelectionColor, 3);
+                DrawBorder(box, _classPickerSelectionColor, HudRenderer.ScaleUi(3));
             }
         }
 
         _ui.End();
     }
 
+    /// <summary>Draws one full-screen veil over the virtual UI canvas (T7.1). The rectangle is built by<br/>HudRenderer.GetFullScreenRect so the pause and game-over veils always cover the active window.</summary>
     private void DrawPauseOverlay()
     {
         Viewport viewport = GraphicsDevice.Viewport;
+        float uiScale = HudRenderer.GetViewportScale(viewport.Width, viewport.Height);
+        Point virtualViewport = HudRenderer.GetVirtualViewportSize(viewport.Width, viewport.Height);
+        Matrix transform = uiScale == 1f ? Matrix.Identity : Matrix.CreateScale(uiScale, uiScale, 1f);
 
-        _ui.Begin(samplerState: SamplerState.PointClamp);
-        _ui.Draw(_pixel, new Rectangle(0, 0, viewport.Width, viewport.Height), _pauseOverlayColor);
+        _ui.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
+        _ui.Draw(_pixel, HudRenderer.GetFullScreenRect(virtualViewport), _pauseOverlayColor);
         _ui.End();
     }
 

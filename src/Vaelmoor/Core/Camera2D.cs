@@ -8,6 +8,15 @@ namespace Vaelmoor;
 /// </summary>
 public sealed class Camera2D
 {
+    /// <summary>Virtual viewport width at the 1080p HD rendering target (T7.1).</summary>
+    public const int VirtualWidth = 1920;
+
+    /// <summary>Virtual viewport height at the 1080p HD rendering target (T7.1).</summary>
+    public const int VirtualHeight = 1080;
+
+    /// <summary>Base camera zoom at 1080p so 128px textures map near-1:1 while preserving the 64u tactical view.</summary>
+    public const float DefaultZoom = 1.5f;
+
     /// <summary>Smoothing sharpness per second. Higher values follow faster.</summary>
     public const float DefaultSmoothing = 8f;
 
@@ -19,7 +28,7 @@ public sealed class Camera2D
     private uint _randomState = 0x9E3779B9u;
 
     public Camera2D()
-        : this(1280, 720)
+        : this(VirtualWidth, VirtualHeight)
     {
     }
 
@@ -35,8 +44,8 @@ public sealed class Camera2D
     /// <summary>Center of the view in world pixels.</summary>
     public Vector2 Position { get; set; }
 
-    /// <summary>Zoom factor; 1 means one world pixel per screen pixel.</summary>
-    public float Zoom { get; set; } = 1f;
+    /// <summary>Zoom factor; <see cref="DefaultZoom"/> (<c>1.5</c>) maps 1 world unit to 1.5 screen pixels at 1080p.</summary>
+    public float Zoom { get; set; } = DefaultZoom;
 
     /// <summary>Follow sharpness per second.</summary>
     public float Smoothing { get; set; } = DefaultSmoothing;

@@ -8,7 +8,7 @@ namespace Vaelmoor.Components;
 /// </summary>
 public struct SpriteComponent
 {
-    /// <summary>Standard sprite grid of the asset pipeline: 64x64 pixels.</summary>
+    /// <summary>World-space default frame size: 64x64 world units (T7.1). Raw textures are 128x128 px at 2x density; physics stays 64u.</summary>
     public static readonly Point DefaultFrameSize = new(64, 64);
 
     /// <summary>Asset key looked up by the renderer, for example <c>player/vanguard</c>.</summary>
