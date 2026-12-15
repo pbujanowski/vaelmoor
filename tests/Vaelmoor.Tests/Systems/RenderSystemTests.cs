@@ -9,6 +9,52 @@ namespace Vaelmoor.Tests.Systems;
 public sealed class RenderSystemTests
 {
     [Fact]
+    public void TexturePixelSizeIsDecoupledFromWorldTileSize()
+    {
+        Assert.Equal(128, RenderSystem.TexturePixelSize);
+        Assert.Equal(64f, RenderSystem.WorldTileSize);
+        Assert.Equal(256, RenderSystem.BossTexturePixelSize);
+        Assert.Equal(64, RenderSystem.WeaponTexturePixelSize);
+
+        Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(128, 128));
+        Assert.Equal(new Point(256, 256), RenderSystem.GetTextureFrameSize(256, 256));
+        Assert.Equal(new Point(64, 64), RenderSystem.GetTextureFrameSize(64, 64));
+        Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(512, 128));
+
+        Assert.Equal(
+            new Rectangle(0, 0, 128, 128),
+            RenderSystem.GetSourceRectangle(128, 128, RenderSystem.GetTextureFrameSize(128, 128), 0));
+        Assert.Equal(
+            new Rectangle(256, 0, 128, 128),
+            RenderSystem.GetSourceRectangle(512, 128, RenderSystem.GetTextureFrameSize(512, 128), 2));
+    }
+
+    [Fact]
+    public void WorldFrameMapsStandard128TextureToOne64UnitTile()
+    {
+        // Authored component frame (64) and a stale 128 frame both draw at one world tile.
+        Assert.Equal(new Point(64, 64), RenderSystem.GetWorldFrameSize("player_vanguard", 128, 128, new Point(64, 64)));
+        Assert.Equal(new Point(64, 64), RenderSystem.GetWorldFrameSize("player_vanguard", 128, 128, new Point(128, 128)));
+        Assert.Equal(new Point(64, 64), RenderSystem.GetWorldFrameSize("wpn_sword", 64, 64, new Point(64, 64)));
+    }
+
+    [Fact]
+    public void WorldFrameKeepsBossAuthoredSizeAndSmallComponentFrames()
+    {
+        // Bosses keep their authored footprint for T8.3; crafted small frames (loot 16u) keep their size.
+        Assert.Equal(new Point(128, 128), RenderSystem.GetWorldFrameSize("boss_mire_sovereign", 256, 256, new Point(128, 128)));
+        Assert.Equal(new Point(16, 16), RenderSystem.GetWorldFrameSize("loot_drop", 128, 128, new Point(16, 16)));
+    }
+
+    [Fact]
+    public void TextureFrameSizeHandlesDegenerateSizes()
+    {
+        Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(0, 0));
+        Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(-4, 64));
+        Assert.Equal(new Point(64, 96), RenderSystem.GetTextureFrameSize(64, 96));
+    }
+
+    [Fact]
     public void DestinationRectangleIsCenteredOnThePosition()
     {
         Rectangle destination = RenderSystem.GetDestinationRectangle(new Vector2(100f, 100f), new Point(64, 64));

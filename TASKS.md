@@ -48,3 +48,18 @@
 - [x] **T6.3:** AI Visual & Audio Asset Production Pipeline & Art Bible
 - [x] **T6.4:** Lantern Fuel Economy, Dread Thresholds & Item Expansion
 - [x] **T6.5:** Multi-Zone Questline, New Enemies & Dynamic Darkness Overlay
+## Phase 7: HD Visual Overhaul, Gothic Combat & Survival Depth
+- [x] **T7.1:** HD Visual & UI Upgrade (`128x128` World/Characters, `256x256` Bosses, `1080p` Camera/UI Scale & Full Asset Regeneration)
+- [ ] **T7.2:** Gothic-Style Rhythmic Combat (Enemy Guards, Timed Parries, Grounded `Backstep`, Detached Weapon Layer & Kinematics)
+- [ ] **T7.3:** Dynamic Input-Aware HUD Control Legend (Auto Keyboard / GamePad Switching & Zero-Allocation Cache)
+- [ ] **T7.4:** Dread Hallucinations & Psychological Horror System (Phantom Sounds & Light-Dissolving Shadow Stalkers)
+- [ ] **T7.5:** Quartermaster Shop, Gold Economy & Weapon Forging/Upgrading
+- [ ] **T7.6:** Mechanical Class Skill Trees (Active & Tactical Combat/Lantern Modifiers)
+
+## Phase 8: Interactive World, Branching Consequences, Boss & Final Polish
+- [ ] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)
+- [ ] **T8.2:** Branching Quest Outcomes & Moral Consequences (`BreakTheBandits` & `HeartOfTheMire` World Flags)
+- [ ] **T8.3:** Final Boss Encounter — *"The Mire Sovereign"* (`256x256` Multi-Phase Arena & Lantern Weak-Point Exposure)
+- [ ] **T8.4:** Lore Bestiary (Corpse/Altar Inspection & Hunting Tiers) & Cursed Relics
+- [ ] **T8.5:** Victory Summary Screen, *Ashen Pilgrimage (NG+)* & End-to-End Headless Campaign Smoke Tests
+- [ ] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`

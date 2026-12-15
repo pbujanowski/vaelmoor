@@ -1,4 +1,4 @@
-# Vaelmoor Art Bible & AI Asset Pipeline (T6.3)
+# Vaelmoor Art Bible & AI Asset Pipeline (T6.3, updated for T7.1 HD)
 
 This document locks the visual and audio identity of Vaelmoor and defines a reproducible pipeline
 from AI prompt (or deterministic generator) to the raw files listed in
@@ -16,17 +16,18 @@ post-processing and `AssetIntegrityTests`.
 
 | Rule | Value |
 | --- | --- |
-| Canvas | `64x64` px per sprite / tile (sprite sheets: exact multiples of 64) |
+| Canvas | `128x128` px per standard sprite / tile (drawn into `64x64` world units at 2x texel density); bosses `boss_*` `256x256`; detached weapons/shields `wpn_*`/`shd_*` `64x64` |
 | Perspective | Strict 3/4 top-down RPG; camera looks down and slightly forward |
-| Body height | Characters, enemies and named NPCs occupy **42–48 px** of the 64 px canvas (65–75 %) |
-| Foot anchor | Lowest opaque row at **y = 54** (±1 px), body centred on **x = 32** |
-| Collider fit | `28x22` / `32x24` AABBs centred at `(32, 32)` must sit inside the body mass |
+| Body height | Characters, enemies and named NPCs occupy **84–96 px** of the 128 px canvas (66–75 %); bosses **168–196 px** of the 256 px canvas |
+| Foot anchor | Lowest opaque row at **y = 108** (±4 px), body centred on **x = 64**; bosses **y = 216** (±6 px), **x = 128** |
+| Weapon pivot | Detached `wpn_*`/`shd_*` grip pivot centred at **x = 32, y = 32** on a `64x64` canvas, upright (0 rad) for runtime rotation |
+| Collider fit | `28x22` / `32x24` world-unit AABBs centred at `(64, 64)` on the 128 px canvas (world physics stays `64u`; only texture density doubled) must sit inside the body mass |
 | Alpha | Straight alpha, hard binary `0` / `255` for silhouettes; **all four corners transparent** on cutout sprites |
-| Outline | Clean 1 px `#121016` rim, no double outline |
+| Outline | Clean 1–2 px `#121016` rim, no double outline |
 | Background | Fully removed; zero white, lime or magenta halos |
 | Palette | Desaturated dark fantasy; focal accents only on gameplay-critical parts |
-| Ground tiles | Fully opaque, seamless, low contrast, low frequency noise so actors read instantly |
-| Wall tiles | Fully opaque, seamless, readable at 64 px with the biome silhouette |
+| Ground tiles | Fully opaque, 100% seamless on all 4 edges, muted low-contrast dark values, low frequency noise so actors, drops and light-revealed traps read instantly |
+| Wall tiles | Fully opaque, seamless, readable at 128 px with the biome silhouette |
 
 Full-bleed assets (ground tiles and wall tiles) are the only textures allowed to keep opaque corners;
 they are exempt from the cutout rule because a transparent corner would punch a hole in the floor or
@@ -68,11 +69,11 @@ style, framing and palette stable across models and seeds.
 
 ```text
 {subject}, 3/4 top-down dark fantasy RPG sprite, single character centered,
-full body visible from above-front, 42-48 px tall inside a 64x64 canvas,
-feet aligned to y=54, desaturated cold slate blue oxidized iron dried moss ash grey palette,
+full body visible from above-front, 84-96 px tall inside a 128x128 canvas,
+feet aligned to y=108, desaturated cold slate blue oxidized iron dried moss ash grey palette,
 {faction accent}, crisp chunky pixel art, flat shading with one top-left key light,
 clean 1 px near-black #121016 outline, hard binary alpha, transparent background,
-no ground shadow, no text, no UI frame, no scenery, 64x64 game asset
+no ground shadow, no text, no UI frame, no scenery, 128x128 game asset
 ```
 
 ### Negative prompt (identical for every key)
@@ -99,10 +100,29 @@ semi-transparent haze, glow bloom, lens flare, extra limbs, extra weapons, cropp
 
 ## 3. Per-key prompt templates
 
-All 22 texture keys of `manifest.json` are covered. The task brief asks for "21 keys" but enumerates 20;
-the manifest carries 22 texture entries because `world_wall` and `tile_swamp_ground` were already listed
-before T6.3. Those two are generated with the same constraints as their biome counterparts and are
-covered by the validator, so a stale key can never fall back to a greybox.
+T7.1 regenerated **all** texture keys of `manifest.json` at HD sizes: the 22 T6.3 keys plus the new
+`boss_mire_sovereign` (`256x256`), `wpn_sword`, `wpn_dagger`, `wpn_bow`, `wpn_crossbow`, `wpn_halberd`,
+`wpn_staff` and `shd_iron` (`64x64` detached weapon/shield overlays for T7.2). `enemy_cursedstag` and
+`enemy_swamplurker` were added with the same HD constraints, so a stale key can never fall back to a
+greybox.
+
+### Bosses (1)
+
+| Key | Seed | Subject |
+| --- | --- | --- |
+| `boss_mire_sovereign` | 6322 | The Mire Sovereign, a towering hunched mire horror on a 256x256 canvas, corpse-grey and necrotic-teal bulk, glowing teal core in the chest, bone crown spines, feet at y=216 centred on x=128 |
+
+### Detached weapons & shields (7, for T7.2)
+
+| Key | Seed | Subject |
+| --- | --- | --- |
+| `wpn_sword` | 6323 | Plain iron longsword upright, grip pivot at canvas centre (32, 32) |
+| `wpn_dagger` | 6324 | Short curved dagger upright, grip pivot at canvas centre (32, 32) |
+| `wpn_bow` | 6325 | Recurve hunting bow upright, grip pivot at canvas centre (32, 32) |
+| `wpn_crossbow` | 6326 | Wooden crossbow seen from above, grip pivot at canvas centre (32, 32) |
+| `wpn_halberd` | 6327 | Long polearm with axe and spear head, grip pivot at canvas centre (32, 32) |
+| `wpn_staff` | 6328 | Twisted wooden staff with a small teal orb, grip pivot at canvas centre (32, 32) |
+| `shd_iron` | 6329 | Round riveted iron shield, grip pivot at canvas centre (32, 32) |
 
 ### Players (3)
 
@@ -132,7 +152,7 @@ covered by the validator, so a stale key can never fall back to a greybox.
 | `world_campfire` | 6311 | Campfire seen from above-front: crossed dark logs, ring of grey stones, three tongues of amber flame, sparse embers |
 | `world_portal` | 6312 | Oval zone portal framed by standing stones, dark teal void, necrotic teal rim runes, subtle inner swirl, no scenery |
 | `loot_drop` | 6313 | Small leather loot pouch with iron clasp, amber gem glint, two rust-red straps, no ground shadow |
-| `world_wall` | 6314 | Legacy generic dungeon wall block, opaque square masonry, no transparency, fills the 64x64 canvas edge to edge |
+| `world_wall` | 6314 | Legacy generic dungeon wall block, opaque square masonry, no transparency, fills the 128x128 canvas edge to edge |
 | `tile_swamp_ground` | 6315 | Legacy swamp floor tile, opaque seamless mire texture, low-contrast teal-grey noise, no border |
 
 ### Tiles (6)
@@ -148,13 +168,15 @@ covered by the validator, so a stale key can never fall back to a greybox.
 
 ### Required post-processing (sprites)
 
-1. Downscale the 512x512 render to 64x64 with **NearestNeighbor** (or Lanczos only when the result is
-   then colour-quantised and hand-cleaned). Never bilinear-upscale afterwards.
+1. Downscale the 512x512 render to 128x128 (`256x256` for `boss_*`, `64x64` for `wpn_*`/`shd_*`) with
+   **NearestNeighbor** (or Lanczos only when the result is then colour-quantised and hand-cleaned).
+   Never bilinear-upscale afterwards.
 2. Remove the background and threshold alpha to `0` / `255`.
 3. Quantise to the palette above (max 16 colours per sprite, plus the outline).
 4. Draw or repair the 1 px `#121016` rim and delete stray semi-transparent fringe pixels.
-5. Shift the silhouette so the lowest opaque row is `y = 54` and the horizontal centre is `x = 32`;
-   scale the body to 42–48 px tall if the render came out short or tall.
+5. Shift the silhouette so the lowest opaque row is `y = 108` and the horizontal centre is `x = 64`
+   (bosses: `y = 216`, `x = 128`); scale the body to 84–96 px tall (bosses: 168–196 px) if the render
+   came out short or tall.
 6. Check the four corners are `(0, 0, 0, 0)` and run `dotnet test` (`AssetIntegrityTests`) before
    committing.
 
@@ -227,14 +249,16 @@ python3 tools/art_pipeline/generate_assets.py
 # Optional 2x contact sheet for art review (not shipped, safe to delete)
 python3 tools/art_pipeline/generate_assets.py --skip-audio --contact-sheet
 
-# Validate the manifest, 64x64/alpha rules, body metrics and audio headers
+# Validate the manifest, HD 128x128/256x256/64x64 sizes, alpha, palette, seamless floors and audio headers
 dotnet test Vaelmoor.sln --filter FullyQualifiedName~AssetIntegrityTests
 ```
 
-`AssetIntegrityTests` is the gate: every manifest entry must resolve to a file, every PNG must be
-`64x64` (or a multiple for sheets) with an alpha channel, cutouts must have transparent corners and no
-white/magenta halo, humanoid bodies must be 42–48 px tall with feet at y≈54, and every WAV/OGG must
-carry a valid PCM/Ogg Vorbis header, the expected sample rate, a sane duration and no leading silence.
+`AssetIntegrityTests` is the gate: every manifest entry must resolve to a file, every PNG must match
+its HD category size (`128x128` standard, `256x256` for `boss_*`, `64x64` for `wpn_*`/`shd_*`) with an
+alpha channel, cutouts must have transparent corners and no white/magenta halo, pixel colours must stay
+within the palette above, humanoid bodies must be 84–96 px tall with feet at y≈108 (bosses 168–196 px at
+y≈216), floor tiles must be seamless on all edges, and every WAV/OGG must carry a valid PCM/Ogg Vorbis
+header, the expected sample rate, a sane duration and no leading silence.
 
 ### Manifest keys added by T6.3
 

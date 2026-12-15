@@ -11,13 +11,15 @@ using Xunit;
 namespace Vaelmoor.Tests;
 
 /// <summary>
-/// Raw asset gate for T6.3. It scans the real asset manifest and the shipped <c>Content/Raw</c> folder without a
-/// graphics device: every sprite must be a 64 px multiple with an alpha channel, cutouts must have transparent
-/// corners and hard alpha, full-bleed tiles must stay opaque, humanoid bodies must hit the art-bible metrics, and
-/// every WAV/Ogg file must carry a real PCM/Vorbis header with the expected format, length and start transient.
+/// Raw asset gate for T7.1 (HD 128x128/256x256/64x64 standard). Scans the real asset manifest and shipped
+/// <c>Content/Raw</c> folder without a graphics device: enforces per-category dimensions (128x128 standard,
+/// 256x256 bosses, 64x64 weapons/shields), strict binary alpha, Vaelmoor palette adherence, humanoid/boss
+/// art-bible proportions, muted low-contrast floor tiles with seamless edge continuity, and valid WAV/Ogg headers.
 /// </summary>
 public sealed class AssetIntegrityTests
 {
+    private const double MaxPaletteDistance = 40.0;
+
     private static readonly string _manifestDirectory = Path.Combine(
         AppContext.BaseDirectory,
         DataLoader.DataDirectoryName,
@@ -28,7 +30,7 @@ public sealed class AssetIntegrityTests
     private static readonly Lazy<AssetManifest> _shippedManifest = new(() =>
         AssetManifest.LoadFromDirectory(_manifestDirectory));
 
-    /// <summary>Textures that intentionally fill the whole 64x64 canvas and therefore keep opaque corners.</summary>
+    /// <summary>Textures that intentionally fill the whole 128x128 canvas and therefore keep opaque corners.</summary>
     private static readonly HashSet<string> _fullBleedKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "world_wall",
@@ -41,7 +43,7 @@ public sealed class AssetIntegrityTests
         "tile_swamp_ground",
     };
 
-    /// <summary>Every sprite listed by T6.3, including the legacy aliases of the manifest.</summary>
+    /// <summary>Every sprite required by T7.1, including existing entities, tiles, boss, and detached gear.</summary>
     private static readonly string[] _requiredSpriteKeys =
     {
         "player_vanguard",
@@ -51,10 +53,21 @@ public sealed class AssetIntegrityTests
         "enemy_deserterbandit",
         "enemy_banditarcher",
         "enemy_mireghoul",
+        "enemy_cursedstag",
+        "enemy_cultistacolyte",
+        "enemy_swamplurker",
+        "boss_mire_sovereign",
         "npc_warden",
         "npc_quartermaster",
         "npc_mosswitch",
         "npc_marker",
+        "wpn_sword",
+        "wpn_dagger",
+        "wpn_bow",
+        "wpn_crossbow",
+        "wpn_halberd",
+        "wpn_staff",
+        "shd_iron",
         "world_campfire",
         "world_portal",
         "loot_drop",
@@ -68,7 +81,7 @@ public sealed class AssetIntegrityTests
         "zone_swamp_ground",
     };
 
-    /// <summary>Every audio key of T6.3 plus the legacy swamp score.</summary>
+    /// <summary>Every audio key in the manifest.</summary>
     private static readonly string[] _requiredAudioKeys =
     {
         "sfx_sword_swing",
@@ -84,6 +97,103 @@ public sealed class AssetIntegrityTests
         "ambient_woods",
         "ambient_swamp",
         "bgm_ash_swamp",
+    };
+
+    /// <summary>Style-locked Vaelmoor dark-fantasy color palette from <c>docs/art_bible_prompts.md</c>.</summary>
+    private static readonly Color[] _vaelmoorPalette =
+    {
+        new(0x12, 0x10, 0x16), // Ink / outline
+        new(0x53, 0x5D, 0x6B), // Steel
+        new(0x7A, 0x86, 0x95), // Steel light
+        new(0x39, 0x40, 0x4B), // Steel dark
+        new(0x3F, 0x4A, 0x59), // Slate
+        new(0x3F, 0x5A, 0x7A), // Warden tunic
+        new(0x8A, 0x2F, 0x36), // Crimson
+        new(0x5A, 0x1F, 0x26), // Crimson dark
+        new(0xF2, 0xA1, 0x3C), // Amber
+        new(0xFF, 0xD2, 0x7A), // Amber light
+        new(0xFF, 0xEF, 0xBE), // Ember core
+        new(0xC8, 0x53, 0x27), // Flame orange
+        new(0xB0, 0x8A, 0x3E), // Brass trim
+        new(0x8A, 0x6A, 0x3E), // Aged brass
+        new(0xC8, 0x8A, 0x2E), // Marker gold
+        new(0x8A, 0x5E, 0x2A), // Marker bronze
+        new(0x3B, 0x31, 0x28), // Leather
+        new(0x5C, 0x4A, 0x38), // Leather light
+        new(0x4A, 0x3B, 0x2C), // Quartermaster cloak
+        new(0x5E, 0x4A, 0x35), // Quartermaster coat
+        new(0x39, 0x2E, 0x24), // Dark leather
+        new(0x28, 0x22, 0x1B), // Boot leather
+        new(0x46, 0x55, 0x3F), // Moss
+        new(0x6D, 0x7A, 0x55), // Moss light
+        new(0x30, 0x3B, 0x2E), // Moss dark
+        new(0x2E, 0x33, 0x28), // Moss leg
+        new(0x26, 0x2A, 0x22), // Moss boot
+        new(0xB7, 0xAA, 0x8C), // Witch pale skin
+        new(0xCF, 0xC6, 0xB4), // Bone
+        new(0x9C, 0x93, 0x82), // Bone dark
+        new(0x63, 0x5A, 0x4E), // Ash
+        new(0x83, 0x78, 0x68), // Ash light
+        new(0x3E, 0x36, 0x2E), // Ash dark
+        new(0x2B, 0x2A, 0x26), // Stalker leg
+        new(0x20, 0x1E, 0x1B), // Stalker boot
+        new(0x7A, 0x3A, 0x32), // Rust
+        new(0x51, 0x26, 0x24), // Rust dark
+        new(0x4A, 0x2C, 0x28), // Archer cloak
+        new(0x33, 0x2B, 0x25), // Bandit leg
+        new(0x24, 0x1F, 0x1A), // Bandit boot
+        new(0x4A, 0x39, 0x2C), // Bandit hood
+        new(0x8C, 0x94, 0x88), // Ghoul
+        new(0x5F, 0x68, 0x5F), // Ghoul dark
+        new(0x3D, 0x44, 0x3E), // Grave shroud
+        new(0x2E, 0x24, 0x3A), // Cultist cloak
+        new(0x3E, 0x30, 0x4E), // Cultist robe
+        new(0x24, 0x1E, 0x2C), // Cultist leg
+        new(0x1A, 0x16, 0x22), // Cultist boot
+        new(0x3A, 0x33, 0x39), // Hunter cloak
+        new(0x4B, 0x40, 0x42), // Hunter coat
+        new(0x2C, 0x27, 0x2A), // Hunter leg
+        new(0x1F, 0x1C, 0x21), // Hunter boot
+        new(0x2C, 0x2A, 0x33), // Hunter hat
+        new(0x4F, 0x8F, 0x7A), // Teal
+        new(0x7F, 0xCF, 0xB8), // Teal light
+        new(0x2E, 0x5E, 0x51), // Teal dark
+        new(0x18, 0x2A, 0x2C), // Portal abyss
+        new(0x12, 0x1E, 0x22), // Portal core
+        new(0x5A, 0x41, 0x2E), // Wood
+        new(0x3B, 0x2A, 0x1E), // Wood dark
+        new(0x7A, 0x5C, 0x40), // Wood light
+        new(0x4A, 0x4C, 0x52), // Stone
+        new(0x68, 0x6B, 0x71), // Stone light
+        new(0x32, 0x34, 0x3A), // Stone dark
+        new(0x26, 0x2A, 0x30), // Steel boot
+        new(0x2E, 0x35, 0x40), // Guard leg
+        new(0x25, 0x29, 0x30), // Guard boot
+        new(0x1C, 0x1F, 0x22), // Cowl shadow
+        new(0x16, 0x18, 0x1E), // Visor slit
+        new(0xC2, 0xA1, 0x82), // Skin
+        new(0x93, 0x75, 0x5C), // Skin dark
+        new(0xC0, 0x3A, 0x2E), // Feral red eye
+        new(0x3F, 0x3C, 0x32), // Camp floor
+        new(0x4C, 0x48, 0x3C), // Camp speckle
+        new(0x4A, 0x47, 0x3E), // Camp pebble dark
+        new(0x5A, 0x57, 0x4C), // Camp pebble light
+        new(0x2C, 0x37, 0x2D), // Woods floor
+        new(0x3B, 0x47, 0x37), // Woods speckle
+        new(0x2E, 0x38, 0x33), // Swamp floor
+        new(0x3B, 0x48, 0x42), // Swamp speckle
+        new(0x2C, 0x33, 0x2D), // Mire puddle rim
+        new(0x33, 0x45, 0x40), // Mire puddle
+        new(0x3B, 0x55, 0x4C), // Mire puddle highlight
+        new(0x5E, 0x5A, 0x50), // Mire stone
+        new(0x2F, 0x39, 0x32), // Tile swamp floor
+        new(0x3C, 0x47, 0x3F), // Tile swamp speckle
+        new(0x3E, 0x46, 0x40), // Woods wall stone
+        new(0x55, 0x5F, 0x52), // Woods wall highlight
+        new(0x35, 0x3A, 0x36), // Swamp wall mortar
+        new(0x43, 0x4A, 0x44), // Swamp wall stone
+        new(0x59, 0x63, 0x58), // Swamp wall highlight
+        new(0x28, 0x2D, 0x29), // Swamp wall crack
     };
 
     private static AssetManifest Manifest => _shippedManifest.Value;
@@ -121,7 +231,7 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
-    public void EverySpriteIsA64PixelMultipleWithAnAlphaChannel()
+    public void EverySpriteMatchesItsHdCategoryDimensionsWithAnAlphaChannel()
     {
         foreach (AssetEntry entry in Manifest.Entries)
         {
@@ -131,17 +241,15 @@ public sealed class AssetIntegrityTests
             }
 
             PngHeader header = ReadPngHeader(ResolvePath(entry));
+            int expectedSize = GetExpectedCanvasSize(entry.Key);
 
             Assert.Equal(8, header.BitDepth);
             Assert.Equal(6, header.ColorType);
             Assert.Equal(0, header.Interlace);
             Assert.True(header.Width > 0 && header.Height > 0, $"Sprite '{entry.Key}' has an empty canvas.");
             Assert.True(
-                header.Width % 64 == 0 && header.Height % 64 == 0,
-                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; expected multiples of 64.");
-            Assert.True(
-                header.Width == 64 && header.Height == 64,
-                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; this pack ships single 64x64 frames.");
+                header.Width == expectedSize && header.Height == expectedSize,
+                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; expected {expectedSize}x{expectedSize}.");
         }
     }
 
@@ -150,17 +258,20 @@ public sealed class AssetIntegrityTests
     {
         foreach (AssetEntry entry in Manifest.Entries)
         {
-            if (entry.Kind != AssetKind.Texture || _fullBleedKeys.Contains(entry.Key))
+            if (entry.Kind != AssetKind.Texture)
             {
                 continue;
             }
 
             Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
 
-            Assert.Equal((byte)0, pixels[0].A);
-            Assert.Equal((byte)0, pixels[width - 1].A);
-            Assert.Equal((byte)0, pixels[(height - 1) * width].A);
-            Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+            if (!_fullBleedKeys.Contains(entry.Key))
+            {
+                Assert.Equal((byte)0, pixels[0].A);
+                Assert.Equal((byte)0, pixels[width - 1].A);
+                Assert.Equal((byte)0, pixels[(height - 1) * width].A);
+                Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+            }
 
             int softPixels = 0;
             int haloPixels = 0;
@@ -186,8 +297,46 @@ public sealed class AssetIntegrityTests
                 }
             }
 
-            Assert.True(softPixels == 0, $"Sprite '{entry.Key}' has {softPixels} semi-transparent fringe pixels.");
+            Assert.True(softPixels == 0, $"Sprite '{entry.Key}' has {softPixels} semi-transparent fringe pixels (expected strict binary alpha 0 or 255).");
             Assert.True(haloPixels == 0, $"Sprite '{entry.Key}' has {haloPixels} white/magenta background pixels.");
+        }
+    }
+
+    [Fact]
+    public void EverySpriteAdheresToTheVaelmoorColorPalette()
+    {
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture)
+            {
+                continue;
+            }
+
+            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out _, out _);
+            double worstDistance = 0.0;
+            Color worstColor = default;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color pixel = pixels[i];
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                double distance = NearestPaletteDistance(pixel);
+
+                if (distance > worstDistance)
+                {
+                    worstDistance = distance;
+                    worstColor = pixel;
+                }
+            }
+
+            Assert.True(
+                worstDistance <= MaxPaletteDistance,
+                $"Sprite '{entry.Key}' contains off-palette pixel ({worstColor.R},{worstColor.G},{worstColor.B}) at RGB distance {worstDistance:F1} > {MaxPaletteDistance}.");
         }
     }
 
@@ -212,11 +361,11 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
-    public void CharacterSpritesMatchBodyHeightFootAnchorAndCentering()
+    public void CharacterAndBossSpritesMatchBodyHeightFootAnchorAndCentering()
     {
         foreach (AssetEntry entry in Manifest.Entries)
         {
-            if (entry.Kind != AssetKind.Texture || !IsCharacter(entry.Key))
+            if (entry.Kind != AssetKind.Texture || (!IsCharacter(entry.Key) && !IsBoss(entry.Key)))
             {
                 continue;
             }
@@ -246,43 +395,160 @@ public sealed class AssetIntegrityTests
                 count++;
             }
 
-            Assert.True(count > 0, $"Character sprite '{entry.Key}' is fully transparent.");
+            Assert.True(count > 0, $"Sprite '{entry.Key}' is fully transparent.");
 
             int height = bottom - top + 1;
             double centroidX = (double)sumX / count;
 
-            Assert.True(
-                height is >= 42 and <= 48,
-                $"Character sprite '{entry.Key}' is {height} px tall; the art bible requires 42-48 px.");
-            Assert.True(
-                bottom is >= 52 and <= 56,
-                $"Character sprite '{entry.Key}' has its feet at y={bottom}; the art bible requires y≈54.");
-            Assert.True(
-                centroidX is >= 29 and <= 35,
-                $"Character sprite '{entry.Key}' has its body centroid at x={centroidX:F1}; the art bible requires x≈32.");
+            if (IsBoss(entry.Key))
+            {
+                Assert.True(
+                    height is >= 168 and <= 196,
+                    $"Boss sprite '{entry.Key}' is {height} px tall; expected 168-196 px on a 256x256 canvas.");
+                Assert.True(
+                    bottom is >= 210 and <= 222,
+                    $"Boss sprite '{entry.Key}' has its feet at y={bottom}; the art bible requires y≈216.");
+                Assert.True(
+                    centroidX is >= 116 and <= 140,
+                    $"Boss sprite '{entry.Key}' has its body centroid at x={centroidX:F1}; the art bible requires x≈128.");
+            }
+            else
+            {
+                Assert.True(
+                    height is >= 84 and <= 96,
+                    $"Character sprite '{entry.Key}' is {height} px tall; the HD art bible requires 84-96 px.");
+                Assert.True(
+                    bottom is >= 104 and <= 112,
+                    $"Character sprite '{entry.Key}' has its feet at y={bottom}; the HD art bible requires y≈108.");
+                Assert.True(
+                    centroidX is >= 58 and <= 70,
+                    $"Character sprite '{entry.Key}' has its body centroid at x={centroidX:F1}; the HD art bible requires x≈64.");
+            }
+        }
+    }
+
+    [Fact]
+    public void WeaponAndShieldOverlaysCenterOnGripPivot()
+    {
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture || (!IsWeapon(entry.Key) && !IsShield(entry.Key)))
+            {
+                continue;
+            }
+
+            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
+            Assert.Equal(64, width);
+            Assert.Equal(64, height);
+
+            int minX = width;
+            int maxX = -1;
+            int minY = height;
+            int maxY = -1;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].A == 0)
+                {
+                    continue;
+                }
+
+                int x = i % width;
+                int y = i / width;
+                minX = Math.Min(minX, x);
+                maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y);
+                maxY = Math.Max(maxY, y);
+            }
+
+            Assert.True(minX <= 32 && maxX >= 32, $"Gear overlay '{entry.Key}' does not span pivot x=32.");
+            Assert.True(minY <= 32 && maxY >= 32, $"Gear overlay '{entry.Key}' does not span pivot y=32.");
         }
     }
 
     [Fact]
     public void GroundTilesKeepLowContrastSoActorsReadClearly()
     {
-        foreach (string key in new[] { "zone_camp_ground", "zone_woods_ground", "zone_swamp_ground", "tile_swamp_ground" })
+        foreach (AssetEntry entry in Manifest.Entries)
         {
-            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"Ground key '{key}' is missing.");
+            if (entry.Kind != AssetKind.Texture || !IsFloorTile(entry.Key))
+            {
+                continue;
+            }
+
             Color[] pixels = PngMapReader.Read(ResolvePath(entry), out _, out _);
             double min = double.MaxValue;
             double max = double.MinValue;
+            double total = 0.0;
 
             for (int i = 0; i < pixels.Length; i++)
             {
                 double luminance = (0.299 * pixels[i].R) + (0.587 * pixels[i].G) + (0.114 * pixels[i].B);
                 min = Math.Min(min, luminance);
                 max = Math.Max(max, luminance);
+                total += luminance;
             }
+
+            double mean = total / pixels.Length;
 
             Assert.True(
                 max - min <= 70.0,
-                $"Ground tile '{key}' spans {max - min:F1} luminance; the art bible wants a low-contrast floor.");
+                $"Ground tile '{entry.Key}' spans {max - min:F1} luminance; the art bible wants a low-contrast floor.");
+            Assert.True(
+                mean <= 90.0,
+                $"Ground tile '{entry.Key}' has mean luminance {mean:F1}; expected muted dark floor tones <= 90.");
+        }
+    }
+
+    [Fact]
+    public void FloorTilesAreSeamlessOnAllEdges()
+    {
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture || !IsFloorTile(entry.Key))
+            {
+                continue;
+            }
+
+            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
+
+            double interiorHDiff = 0.0;
+            double seamHDiff = 0.0;
+
+            for (int y = 0; y < height; y++)
+            {
+                seamHDiff += LuminanceDiff(pixels[(y * width) + (width - 1)], pixels[y * width]);
+
+                for (int x = 0; x < width - 1; x++)
+                {
+                    interiorHDiff += LuminanceDiff(pixels[(y * width) + x], pixels[(y * width) + x + 1]);
+                }
+            }
+
+            double interiorVDiff = 0.0;
+            double seamVDiff = 0.0;
+
+            for (int x = 0; x < width; x++)
+            {
+                seamVDiff += LuminanceDiff(pixels[((height - 1) * width) + x], pixels[x]);
+
+                for (int y = 0; y < height - 1; y++)
+                {
+                    interiorVDiff += LuminanceDiff(pixels[(y * width) + x], pixels[((y + 1) * width) + x]);
+                }
+            }
+
+            double avgIntH = interiorHDiff / (height * (width - 1));
+            double avgSeamH = seamHDiff / height;
+            double avgIntV = interiorVDiff / (width * (height - 1));
+            double avgSeamV = seamVDiff / width;
+
+            Assert.True(
+                avgSeamH <= Math.Max(avgIntH * 2.0, 8.0),
+                $"Floor tile '{entry.Key}' has a horizontal wrap seam ({avgSeamH:F2} vs interior {avgIntH:F2}).");
+            Assert.True(
+                avgSeamV <= Math.Max(avgIntV * 2.0, 8.0),
+                $"Floor tile '{entry.Key}' has a vertical wrap seam ({avgSeamV:F2} vs interior {avgIntV:F2}).");
         }
     }
 
@@ -347,6 +613,34 @@ public sealed class AssetIntegrityTests
         }
     }
 
+    private static int GetExpectedCanvasSize(string key)
+    {
+        if (IsBoss(key))
+        {
+            return 256;
+        }
+
+        if (IsWeapon(key) || IsShield(key))
+        {
+            return 64;
+        }
+
+        return 128;
+    }
+
+    private static bool IsBoss(string key) =>
+        key.StartsWith("boss_", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWeapon(string key) =>
+        key.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsShield(string key) =>
+        key.StartsWith("shd_", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsFloorTile(string key) =>
+        key.StartsWith("floor_", StringComparison.OrdinalIgnoreCase)
+        || key.EndsWith("_ground", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsCharacter(string key)
     {
         if (string.Equals(key, "npc_marker", StringComparison.OrdinalIgnoreCase))
@@ -357,6 +651,34 @@ public sealed class AssetIntegrityTests
         return key.StartsWith("player_", StringComparison.OrdinalIgnoreCase)
             || key.StartsWith("enemy_", StringComparison.OrdinalIgnoreCase)
             || key.StartsWith("npc_", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static double NearestPaletteDistance(Color pixel)
+    {
+        double bestSquared = double.MaxValue;
+
+        for (int i = 0; i < _vaelmoorPalette.Length; i++)
+        {
+            Color swatch = _vaelmoorPalette[i];
+            double dr = pixel.R - swatch.R;
+            double dg = pixel.G - swatch.G;
+            double db = pixel.B - swatch.B;
+            double sq = (dr * dr) + (dg * dg) + (db * db);
+
+            if (sq < bestSquared)
+            {
+                bestSquared = sq;
+            }
+        }
+
+        return Math.Sqrt(bestSquared);
+    }
+
+    private static double LuminanceDiff(Color a, Color b)
+    {
+        double la = (0.299 * a.R) + (0.587 * a.G) + (0.114 * a.B);
+        double lb = (0.299 * b.R) + (0.587 * b.G) + (0.114 * b.B);
+        return Math.Abs(la - lb);
     }
 
     private static string ResolvePath(AssetEntry entry)

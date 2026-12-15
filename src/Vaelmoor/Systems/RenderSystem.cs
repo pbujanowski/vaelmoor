@@ -15,6 +15,18 @@ namespace Vaelmoor.Systems;
 /// </summary>
 public sealed class RenderSystem : IDisposable
 {
+    /// <summary>Standard raw texture size in pixels (2x texel density over <see cref="WorldTileSize"/>, T7.1).</summary>
+    public const int TexturePixelSize = 128;
+
+    /// <summary>World-space tile size in world units; physics, colliders, lantern radii, and map coordinates stay 64u.</summary>
+    public const float WorldTileSize = 64f;
+
+    /// <summary>Boss raw texture size in pixels (T7.1).</summary>
+    public const int BossTexturePixelSize = 256;
+
+    /// <summary>Detached weapon/shield raw texture size in pixels (T7.1).</summary>
+    public const int WeaponTexturePixelSize = 64;
+
     /// <summary>Windup flash toggles per second.</summary>
     public const float WindupFlashRate = 8f;
 
@@ -177,7 +189,66 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
-    /// Source rectangle of one frame in a horizontal 64x64 sprite sheet strip. When the texture is smaller than the
+    /// Resolves the texture-space frame dimensions for a loaded sprite texture, decoupling raw pixel density
+    /// (<see cref="TexturePixelSize"/> = 128 px, <see cref="BossTexturePixelSize"/> = 256 px) from world-space
+    /// <see cref="SpriteComponent.FrameSize"/> (<see cref="WorldTileSize"/> = 64 u).
+    /// Single-frame square textures return their full dimensions; horizontal sprite-sheet strips return square
+    /// <c>textureHeight x textureHeight</c> cells.
+    /// </summary>
+    public static Point GetTextureFrameSize(int textureWidth, int textureHeight)
+    {
+        if (textureWidth <= 0 || textureHeight <= 0)
+        {
+            return new Point(TexturePixelSize, TexturePixelSize);
+        }
+
+        if (textureWidth >= textureHeight && textureWidth % textureHeight == 0)
+        {
+            return new Point(textureHeight, textureHeight);
+        }
+
+        return new Point(textureWidth, textureHeight);
+    }
+
+    /// <summary>
+    /// World-space destination size for a sprite with the given texture. A standard 128 px texture whose
+    /// component frame was authored at the default frame size (64, or a stale 128) draws at
+    /// <see cref="WorldTileSize"/> (64 u), so characters and tiles keep exactly the pre-T7.1 footprint
+    /// (2x texel density, zero rebalancing). Boss (256 px) textures keep their authored component frame
+    /// size so T8.3 can size the boss footprint in data. Small authored frames (loot 16 u, bolts 12 u)
+    /// and sprite sheets keep their component size, as does the greybox fallback for a missing texture.
+    /// </summary>
+    public static Point GetWorldFrameSize(string? textureKey, int textureWidth, int textureHeight, Point componentFrameSize)
+    {
+        if (textureWidth <= 0 || textureHeight <= 0)
+        {
+            return componentFrameSize.X > 0 && componentFrameSize.Y > 0
+                ? componentFrameSize
+                : SpriteComponent.DefaultFrameSize;
+        }
+
+        Point textureFrame = GetTextureFrameSize(textureWidth, textureHeight);
+        int worldTile = (int)WorldTileSize;
+
+        // Single-frame standard textures map to one world tile only when the component frame was authored
+        // at the default world size (or stale texture size); crafted small frames keep their size.
+        bool isStandardFrame = componentFrameSize.X == (int)WorldTileSize && componentFrameSize.Y == (int)WorldTileSize
+            || componentFrameSize.X == textureFrame.X && componentFrameSize.Y == textureFrame.Y;
+
+        if (isStandardFrame
+            && textureWidth == textureFrame.X && textureHeight == textureFrame.Y
+            && (textureFrame.X == TexturePixelSize || textureFrame.X == WeaponTexturePixelSize))
+        {
+            return new Point(worldTile, worldTile);
+        }
+
+        return componentFrameSize.X > 0 && componentFrameSize.Y > 0
+            ? componentFrameSize
+            : SpriteComponent.DefaultFrameSize;
+    }
+
+    /// <summary>
+    /// Source rectangle of one frame in a horizontal sprite sheet strip. When the texture is smaller than the
     /// requested frame, the whole texture is returned, so a single sprite (or a broken sheet) still draws.
     /// </summary>
     public static Rectangle GetSourceRectangle(int textureWidth, int textureHeight, Point frameSize, int frameIndex)
@@ -390,13 +461,17 @@ public sealed class RenderSystem : IDisposable
             TransformComponent transform = _transforms.Get(entity);
             bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.CurrentPhase == ActionPhase.Windup;
             Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
-            Rectangle destination = GetDestinationRectangle(transform.Position, sprite.FrameSize);
             Texture2D? texture = ResolveTexture(sprite.TextureKey);
+            Point worldFrame = texture is not null
+                ? GetWorldFrameSize(sprite.TextureKey, texture.Width, texture.Height, sprite.FrameSize)
+                : (sprite.FrameSize.X > 0 && sprite.FrameSize.Y > 0 ? sprite.FrameSize : SpriteComponent.DefaultFrameSize);
+            Rectangle destination = GetDestinationRectangle(transform.Position, worldFrame);
 
             if (texture is not null)
             {
                 int frameIndex = _animations.TryGet(entity, out SpriteAnimationComponent animation) ? animation.FrameIndex : 0;
-                Rectangle source = GetSourceRectangle(texture.Width, texture.Height, sprite.FrameSize, frameIndex);
+                Point textureFrameSize = GetTextureFrameSize(texture.Width, texture.Height);
+                Rectangle source = GetSourceRectangle(texture.Width, texture.Height, textureFrameSize, frameIndex);
                 SpriteEffects effects = sprite.FlipX ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
                 _spriteBatch.Draw(texture, destination, source, tint, 0f, Vector2.Zero, effects, 0f);
             }

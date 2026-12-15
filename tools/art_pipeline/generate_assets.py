@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Deterministic art/audio pipeline for Vaelmoor (T6.3).
+"""Deterministic HD art/audio pipeline for Vaelmoor (T7.1).
 
 Generates every raw asset the asset manifest points at, using only the Python
 standard library plus ffmpeg for Ogg Vorbis encoding:
 
-  * 64x64 RGBA sprites in ``Content/Raw/Sprites`` following the style lock in
-    ``docs/art_bible_prompts.md`` (3/4 top-down, 42-48 px body, feet at y=54,
-    hard alpha, 1 px ``#121016`` outline).
-  * Fully opaque, seamless 64x64 ground and wall tiles.
+  * 128x128 RGBA sprites in ``Content/Raw/Sprites`` following the HD style lock
+    in ``docs/art_bible_prompts.md`` (3/4 top-down, 84-96 px body, feet at
+    y=108, centered at x=64, hard binary alpha, crisp #121016 outline).
+  * 256x256 boss sprites (``boss_*``) with feet at y=216, centered at x=128.
+  * 64x64 detached weapon/shield overlays (``wpn_*``, ``shd_*``) centered on
+    grip pivot (32, 32), oriented upright.
+  * Fully opaque, 100% seamless 128x128 ground and wall tiles with wrap
+    validation.
   * 44.1 kHz mono PCM WAV one-shots with no leading silence.
-  * 30-60 s seamless Ogg Vorbis ambient loops normalised to -18 LUFS with a static EBU R128
-    measurement and gain trim.
+  * 30-60 s seamless Ogg Vorbis ambient loops normalised to -18 LUFS.
 
 The script is intentionally reproducible: every random source is seeded, the
 PNG encoder is byte-stable and the audio synthesis is sample-deterministic.
 Run it from the repository root:
 
     python3 tools/art_pipeline/generate_assets.py
-
-It is a development tool: the generator is NOT loaded by the game and is not
-part of the runtime build.
 """
 
 from __future__ import annotations
@@ -36,7 +36,10 @@ import wave
 import zlib
 from pathlib import Path
 
-SIZE = 64
+STANDARD_SIZE = 128
+BOSS_SIZE = 256
+WEAPON_SIZE = 64
+SIZE = STANDARD_SIZE
 DARK = (0x12, 0x10, 0x16)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +68,7 @@ BONE = (0xCF, 0xC6, 0xB4)
 BONE_DARK = (0x9C, 0x93, 0x82)
 ASH = (0x63, 0x5A, 0x4E)
 ASH_LIGHT = (0x83, 0x78, 0x68)
+ASH_DARK = (0x3E, 0x36, 0x2E)
 RUST = (0x7A, 0x3A, 0x32)
 RUST_DARK = (0x51, 0x26, 0x24)
 GHOUL = (0x8C, 0x94, 0x88)
@@ -80,17 +84,20 @@ STONE_LIGHT = (0x68, 0x6B, 0x71)
 STONE_DARK = (0x32, 0x34, 0x3A)
 SKIN = (0xC2, 0xA1, 0x82)
 SKIN_DARK = (0x93, 0x75, 0x5C)
+FERAL_RED = (0xC0, 0x3A, 0x2E)
+FLAME_ORANGE = (0xC8, 0x53, 0x27)
+EMBER_CORE = (0xFF, 0xEF, 0xBE)
 
 
 # ---------------------------------------------------------------------------
-# PNG encoder / tiny raster canvas
+# PNG encoder / raster canvas
 # ---------------------------------------------------------------------------
 
 
 class Canvas:
-    """64x64 straight-alpha RGBA canvas with the primitives the sprites need."""
+    """Square straight-alpha RGBA canvas with pixel-art primitives and wrapping."""
 
-    def __init__(self, size: int = SIZE) -> None:
+    def __init__(self, size: int = STANDARD_SIZE) -> None:
         self.size = size
         self.px: list[list[tuple[int, int, int, int] | None]] = [
             [None] * size for _ in range(size)
@@ -100,10 +107,20 @@ class Canvas:
         if 0 <= x < self.size and 0 <= y < self.size:
             self.px[y][x] = (color[0], color[1], color[2], alpha)
 
+    def put_wrap(self, x: int, y: int, color: tuple[int, int, int], alpha: int = 255) -> None:
+        wx = x % self.size
+        wy = y % self.size
+        self.px[wy][wx] = (color[0], color[1], color[2], alpha)
+
     def rect(self, x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int]) -> None:
         for y in range(min(y0, y1), max(y0, y1) + 1):
             for x in range(min(x0, x1), max(x0, x1) + 1):
                 self.put(x, y, color)
+
+    def rect_wrap(self, x0: int, y0: int, x1: int, y1: int, color: tuple[int, int, int]) -> None:
+        for y in range(min(y0, y1), max(y0, y1) + 1):
+            for x in range(min(x0, x1), max(x0, x1) + 1):
+                self.put_wrap(x, y, color)
 
     def ellipse(
         self,
@@ -123,6 +140,25 @@ class Canvas:
 
                 if (dx * dx) + (dy * dy) <= 1.0:
                     self.put(x, y, color)
+
+    def ellipse_wrap(
+        self,
+        cx: float,
+        cy: float,
+        rx: float,
+        ry: float,
+        color: tuple[int, int, int],
+    ) -> None:
+        if rx <= 0 or ry <= 0:
+            return
+
+        for y in range(int(math.floor(cy - ry)), int(math.ceil(cy + ry)) + 1):
+            for x in range(int(math.floor(cx - rx)), int(math.ceil(cx + rx)) + 1):
+                dx = (x - cx) / rx
+                dy = (y - cy) / ry
+
+                if (dx * dx) + (dy * dy) <= 1.0:
+                    self.put_wrap(x, y, color)
 
     def poly(self, points: list[tuple[float, float]], color: tuple[int, int, int]) -> None:
         if len(points) < 3:
@@ -159,6 +195,7 @@ class Canvas:
         y1: int,
         color: tuple[int, int, int],
         thickness: int = 1,
+        wrap: bool = False,
     ) -> None:
         dx = abs(x1 - x0)
         dy = -abs(y1 - y0)
@@ -169,9 +206,15 @@ class Canvas:
 
         while True:
             if thickness <= 1:
-                self.put(x0, y0, color)
+                if wrap:
+                    self.put_wrap(x0, y0, color)
+                else:
+                    self.put(x0, y0, color)
             else:
-                self.rect(x0 - half, y0 - half, x0 + half, y0 + half, color)
+                if wrap:
+                    self.rect_wrap(x0 - half, y0 - half, x0 + half, y0 + half, color)
+                else:
+                    self.rect(x0 - half, y0 - half, x0 + half, y0 + half, color)
 
             if x0 == x1 and y0 == y1:
                 break
@@ -186,10 +229,23 @@ class Canvas:
                 err += dx
                 y0 += sy
 
-    def shade(self) -> None:
-        """Top-left key light plus a deterministic per-pixel value jitter."""
+    def shade(self, *, wrap: bool = False) -> None:
+        """Top-left key light using crisp cel-shaded pixel-art bands."""
         occupied = [(x, y) for y in range(self.size) for x in range(self.size) if self.px[y][x]]
         if not occupied:
+            return
+
+        if wrap:
+            for x, y in occupied:
+                r, g, b, a = self.px[y][x]  # type: ignore[misc]
+                dither = 0.02 if ((x + y) & 1) == 0 else -0.02
+                factor = 1.0 + dither
+                self.px[y][x] = (
+                    _clamp_byte(r * factor),
+                    _clamp_byte(g * factor),
+                    _clamp_byte(b * factor),
+                    a,
+                )
             return
 
         min_x = min(p[0] for p in occupied)
@@ -202,8 +258,16 @@ class Canvas:
         for x, y in occupied:
             r, g, b, a = self.px[y][x]  # type: ignore[misc]
             ramp = ((x - min_x) / width + (y - min_y) / height) * 0.5
-            noise = _hash01(x, y) * 0.06 - 0.03
-            factor = max(0.72, min(1.16, 1.12 - (ramp * 0.34) + noise))
+            dither = 0.04 if ((x ^ y) & 1) == 0 else -0.04
+            t = ramp + dither
+            if t < 0.28:
+                factor = 1.10
+            elif t < 0.58:
+                factor = 1.00
+            elif t < 0.82:
+                factor = 0.90
+            else:
+                factor = 0.82
             self.px[y][x] = (
                 _clamp_byte(r * factor),
                 _clamp_byte(g * factor),
@@ -211,9 +275,10 @@ class Canvas:
                 a,
             )
 
-    def outline(self, color: tuple[int, int, int] = DARK) -> None:
-        """Recolours silhouette-edge pixels, producing a clean 1 px dark rim."""
+    def outline(self, color: tuple[int, int, int] = DARK, thickness: int = 1) -> None:
+        """Recolours silhouette-edge pixels, producing a crisp 1-2 px dark rim."""
         source = [row[:] for row in self.px]
+        radius = max(1, thickness)
 
         for y in range(self.size):
             for x in range(self.size):
@@ -221,10 +286,17 @@ class Canvas:
                     continue
 
                 edge = False
-
-                for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                    if not (0 <= nx < self.size and 0 <= ny < self.size) or source[ny][nx] is None:
-                        edge = True
+                for dy in range(-radius, radius + 1):
+                    for dx in range(-radius, radius + 1):
+                        if abs(dx) + abs(dy) > radius:
+                            continue
+                        if dx == 0 and dy == 0:
+                            continue
+                        nx, ny = x + dx, y + dy
+                        if not (0 <= nx < self.size and 0 <= ny < self.size) or source[ny][nx] is None:
+                            edge = True
+                            break
+                    if edge:
                         break
 
                 if edge:
@@ -302,7 +374,7 @@ def scale_nearest(rows: list[list[tuple[int, int, int, int]]], factor: int) -> l
 
 
 # ---------------------------------------------------------------------------
-# Character and prop sprites
+# Character and prop sprites (128x128, foot anchor x=64, y=108)
 # ---------------------------------------------------------------------------
 
 
@@ -324,336 +396,589 @@ def draw_humanoid(
     staff: bool = False,
     face: tuple[int, int, int] = SKIN,
 ) -> Canvas:
-    c = Canvas()
+    c = Canvas(STANDARD_SIZE)
 
-    # Cloak / coat behind the body.
-    c.poly([(24, 21), (40, 21), (44, 38), (41, 50), (34, 47), (32, 50), (30, 47), (23, 50), (20, 38)], cloak)
-    c.rect(24, 42, 40, 45, cloak)
+    # Flowing cloak / coat behind the body with draped folds.
+    c.poly(
+        [
+            (46, 40),
+            (82, 40),
+            (90, 76),
+            (84, 100),
+            (72, 94),
+            (64, 100),
+            (56, 94),
+            (44, 100),
+            (38, 76),
+        ],
+        cloak,
+    )
+    c.rect(48, 82, 80, 90, cloak)
+    c.line(52, 46, 48, 94, DARK, 1)
+    c.line(76, 46, 80, 94, DARK, 1)
 
     if backpack:
-        c.ellipse(32, 30, 12, 12, LEATHER)
-        c.rect(22, 26, 42, 34, LEATHER)
-        c.rect(24, 22, 30, 26, LEATHER_LIGHT)
+        c.ellipse(64, 58, 24, 23, LEATHER)
+        c.rect(44, 50, 84, 68, LEATHER)
+        c.rect(48, 42, 62, 52, LEATHER_LIGHT)
+        c.rect(68, 42, 80, 52, LEATHER_LIGHT)
+        c.rect(52, 54, 76, 57, WOOD_DARK)
+        c.rect(58, 52, 60, 62, AMBER)
+        c.rect(68, 52, 70, 62, AMBER)
 
-    # Legs and boots: the lowest row is the y=54 foot anchor.
-    c.rect(25, 39, 30, 52, leg)
-    c.rect(34, 39, 39, 52, leg)
-    c.rect(24, 51, 30, 54, boot)
-    c.rect(34, 51, 40, 54, boot)
+    # Legs, knee guards and boots: lowest row hits y=108 foot anchor.
+    c.rect(49, 76, 60, 104, leg)
+    c.rect(68, 76, 79, 104, leg)
+    c.rect(50, 84, 59, 89, trim)
+    c.rect(69, 84, 78, 89, trim)
+    c.rect(47, 98, 61, 108, boot)
+    c.rect(67, 98, 81, 108, boot)
+    c.rect(47, 98, 61, 100, LEATHER_LIGHT)
+    c.rect(67, 98, 81, 100, LEATHER_LIGHT)
 
-    # Torso.
-    c.rect(25, 21, 39, 41, body)
-    c.rect(25, 21, 39, 24, trim)
-    c.rect(26, 37, 38, 40, trim)
+    # Torso cuirass / tunic with shoulder pauldrons & belt.
+    c.rect(48, 40, 80, 80, body)
+    c.rect(48, 40, 80, 48, trim)
+    c.rect(50, 72, 78, 78, LEATHER)
+    c.rect(60, 72, 68, 78, STEEL_LIGHT)
+    c.rect(62, 74, 66, 76, AMBER)
+    # Center chest seam / plate detail.
+    c.line(64, 48, 64, 71, DARK, 1)
+    c.rect(52, 50, 62, 66, body)
+    c.rect(66, 50, 76, 66, body)
 
-    # Arms.
-    c.rect(21, 23, 25, 40, body)
-    c.rect(39, 23, 43, 40, body)
-    c.rect(20, 38, 25, 42, head if helmet else body)
-    c.rect(39, 38, 44, 42, head if helmet else body)
+    # Arms, pauldrons and gauntlets.
+    c.ellipse(45, 47, 8, 6, trim)
+    c.ellipse(83, 47, 8, 6, trim)
+    c.rect(40, 48, 49, 80, body)
+    c.rect(79, 48, 88, 80, body)
+    c.rect(39, 74, 49, 84, head if helmet else LEATHER_LIGHT)
+    c.rect(79, 74, 89, 84, head if helmet else LEATHER_LIGHT)
 
     if shield:
-        c.ellipse(20, 32, 6, 9, WOOD)
-        c.ellipse(20, 32, 4, 7, STEEL_LIGHT)
-        c.rect(19, 24, 21, 40, STEEL)
+        c.ellipse(38, 64, 13, 19, WOOD)
+        c.ellipse(38, 64, 10, 16, STEEL_DARK)
+        c.ellipse(38, 64, 8, 13, STEEL_LIGHT)
+        c.rect(36, 48, 40, 80, STEEL)
+        c.ellipse(38, 64, 3, 4, AMBER)
 
-    # Head / headgear.
+    # Head / headgear (top reaches y=14..18 so body height is 91..95 px).
     if hood:
-        c.ellipse(32, 16, 8, 9, cloak)
-        c.ellipse(32, 17, 6, 7, (0x1C, 0x1F, 0x22))
-        c.ellipse(32, 18, 5, 5, face)
-        c.rect(27, 17, 37, 20, cloak)
+        c.ellipse(64, 32, 16, 17, cloak)
+        c.poly([(50, 26), (64, 14), (78, 26)], cloak)
+        c.ellipse(64, 34, 12, 13, (0x1C, 0x1F, 0x22))
+        c.ellipse(64, 36, 9, 10, face)
+        c.rect(53, 33, 75, 40, cloak)
     elif helmet:
-        c.ellipse(32, 15, 7, 8, head)
-        c.rect(26, 14, 38, 18, head)
-        c.rect(27, 15, 37, 16, (0x16, 0x18, 0x1E))
-        c.rect(31, 8, 33, 11, trim)
-        c.rect(26, 19, 38, 21, STEEL_DARK)
+        c.ellipse(64, 30, 14, 15, head)
+        c.rect(51, 26, 77, 36, head)
+        c.rect(54, 30, 74, 33, (0x16, 0x18, 0x1E))
+        c.rect(63, 28, 65, 38, STEEL_DARK)
+        c.rect(61, 15, 67, 23, trim)
+        c.rect(51, 38, 77, 43, STEEL_DARK)
     elif hat:
-        c.ellipse(32, 16, 7, 7, head)
-        c.poly([(21, 13), (43, 13), (39, 9), (32, 7), (25, 9)], hat if isinstance(hat, tuple) else head)
-        c.rect(22, 13, 42, 14, trim)
-        c.ellipse(32, 18, 5, 5, face)
+        hat_color = hat if isinstance(hat, tuple) else head
+        c.ellipse(64, 33, 14, 13, head)
+        c.poly([(40, 27), (88, 27), (78, 19), (64, 14), (50, 19)], hat_color)
+        c.rect(42, 26, 86, 29, trim)
+        c.rect(61, 25, 67, 30, AMBER)
+        c.ellipse(64, 36, 10, 10, face)
     else:
-        c.ellipse(32, 16, 7, 8, head)
-        c.ellipse(32, 18, 5, 6, face)
+        c.ellipse(64, 31, 14, 16, head)
+        c.ellipse(64, 35, 10, 12, face)
 
     # Face shadow / eyes.
-    c.rect(29, 17, 30, 18, DARK)
-    c.rect(34, 17, 35, 18, DARK)
+    c.rect(58, 34, 61, 37, DARK)
+    c.rect(67, 34, 70, 37, DARK)
 
     # Gear.
     if weapon == "sword":
-        c.line(44, 40, 50, 20, STEEL_LIGHT, 2)
-        c.line(45, 40, 50, 22, STEEL)
-        c.rect(42, 38, 47, 40, WOOD_DARK)
+        c.line(88, 80, 102, 38, STEEL_LIGHT, 4)
+        c.line(90, 80, 102, 42, STEEL, 2)
+        c.rect(83, 76, 95, 80, WOOD_DARK)
+        c.rect(86, 80, 90, 85, LEATHER)
+        c.rect(86, 85, 90, 87, AMBER)
     elif weapon == "dagger":
-        c.line(44, 38, 48, 29, STEEL_LIGHT, 2)
-        c.rect(42, 37, 46, 39, LEATHER)
+        c.line(87, 76, 97, 56, STEEL_LIGHT, 3)
+        c.line(89, 76, 97, 58, STEEL, 1)
+        c.rect(83, 74, 92, 77, LEATHER)
     elif weapon == "crossbow":
-        c.line(21, 31, 43, 31, WOOD, 2)
-        c.line(24, 26, 24, 36, WOOD_DARK, 2)
-        c.line(40, 26, 40, 36, WOOD_DARK, 2)
-        c.line(24, 26, 40, 36, BONE_DARK)
-        c.line(24, 36, 40, 26, BONE_DARK)
-        c.line(36, 31, 47, 31, STEEL_LIGHT, 1)
+        c.line(42, 62, 86, 62, WOOD, 4)
+        c.line(48, 51, 48, 73, WOOD_DARK, 3)
+        c.line(80, 51, 80, 73, WOOD_DARK, 3)
+        c.line(48, 51, 80, 73, BONE_DARK, 1)
+        c.line(48, 73, 80, 51, BONE_DARK, 1)
+        c.line(72, 62, 95, 62, STEEL_LIGHT, 2)
     elif weapon == "bow":
-        for offset, dx in ((-8, 2), (-6, 1), (-3, 0), (0, 0), (3, 0), (6, 1), (8, 2)):
-            c.put(44 + dx, 33 + offset, WOOD_LIGHT)
-        c.line(44, 25, 44, 41, BONE_DARK)
+        for offset, dx in (
+            (-16, 4), (-14, 3), (-11, 2), (-7, 1), (-3, 0),
+            (0, 0), (3, 0), (7, 1), (11, 2), (14, 3), (16, 4),
+        ):
+            c.rect(88 + dx, 66 + offset, 90 + dx, 67 + offset, WOOD_LIGHT)
+        c.line(88, 50, 88, 82, BONE_DARK, 1)
 
     if staff:
-        c.rect(45, 20, 47, 54, WOOD)
-        c.ellipse(46, 18, 4, 4, TEAL)
-        c.ellipse(46, 18, 2, 2, TEAL_LIGHT)
+        c.rect(90, 38, 95, 108, WOOD)
+        c.rect(91, 40, 92, 107, WOOD_LIGHT)
+        c.ellipse(92, 34, 8, 8, TEAL_DARK)
+        c.ellipse(92, 34, 5, 5, TEAL)
+        c.ellipse(92, 34, 3, 3, TEAL_LIGHT)
 
-    # Off-hand lantern hanging at the belt, kept inside the silhouette.
-    c.rect(28, 35, 35, 42, STEEL_DARK)
+    # Off-hand lantern hanging at the belt.
+    c.rect(56, 70, 71, 85, STEEL_DARK)
+    c.rect(60, 67, 67, 70, STEEL)
 
     c.shade()
-    c.outline()
+    c.outline(thickness=1)
 
     # Accents survive the outline: bright eyes and the lantern core.
     if hood:
-        c.put(30, 18, accent)
-        c.put(34, 18, accent)
+        c.rect(59, 35, 61, 36, accent)
+        c.rect(67, 35, 69, 36, accent)
 
-    c.rect(29, 36, 34, 41, accent)
-    c.rect(30, 37, 31, 39, AMBER_LIGHT)
-    c.put(32, 37, AMBER_LIGHT)
+    c.rect(58, 72, 69, 83, accent)
+    c.rect(60, 74, 65, 80, AMBER_LIGHT)
+    c.rect(61, 75, 63, 78, EMBER_CORE)
 
     return c
 
 
 def draw_direwolf() -> Canvas:
-    c = Canvas()
+    c = Canvas(STANDARD_SIZE)
+
     # Tail sweeping to the upper left.
-    c.poly([(22, 33), (25, 29), (16, 18), (14, 20), (19, 32)], ASH)
-    # High shoulder hump / mane and body mass.
-    c.ellipse(32, 26, 15, 17, ASH)
-    c.ellipse(32, 21, 12, 11, ASH_LIGHT)
-    c.ellipse(32, 30, 10, 12, (0x54, 0x4C, 0x41))
+    c.poly([(44, 66), (51, 58), (32, 34), (27, 38), (38, 64)], ASH)
+    c.poly([(36, 54), (44, 58), (30, 36)], ASH_LIGHT)
 
-    # Pale bone ridge along the back, top reaches y=9.
-    for index, x in enumerate((21, 26, 31, 36, 41)):
-        top = 9 + (index % 2)
-        c.poly([(x - 3, 19), (x, top), (x + 3, 19)], BONE_DARK)
+    # Muscular torso & thick shoulder ruff.
+    c.ellipse(64, 52, 30, 34, ASH)
+    c.ellipse(64, 42, 24, 22, ASH_LIGHT)
+    c.ellipse(64, 60, 20, 23, ASH_DARK)
 
-    # Four tapered legs with broad paws on the y=54 line.
-    for x, shade in ((19, ASH), (25, ASH_LIGHT), (36, ASH_LIGHT), (42, ASH)):
-        c.poly([(x, 38), (x + 5, 38), (x + 6, 52), (x - 1, 52)], shade)
-        c.rect(x - 2, 51, x + 6, 54, (0x3A, 0x32, 0x2B))
-        c.put(x + 5, 50, BONE_DARK)
-        c.put(x + 6, 50, BONE_DARK)
+    # Pale jagged bone ridge along the spine, top reaches y=16.
+    for index, x in enumerate((42, 52, 62, 72, 82)):
+        top = 16 + (index % 2) * 3
+        c.poly([(x - 6, 38), (x, top), (x + 6, 38)], BONE_DARK)
+        c.poly([(x - 3, 36), (x, top + 2), (x + 3, 36)], BONE)
 
-    # Dark mane framing the head.
-    c.ellipse(32, 41, 12, 10, (0x3E, 0x36, 0x2E))
-    # Head facing the camera, with a pale muzzle.
-    c.ellipse(32, 43, 9, 7, ASH_LIGHT)
-    c.poly([(25, 39), (19, 30), (30, 36)], ASH)
-    c.poly([(39, 39), (45, 30), (34, 36)], ASH)
-    c.poly([(21, 31), (18, 26), (25, 29)], (0x54, 0x4C, 0x41))
-    c.poly([(43, 31), (46, 26), (39, 29)], (0x54, 0x4C, 0x41))
-    c.ellipse(32, 49, 6, 5, BONE_DARK)
-    c.rect(30, 50, 34, 54, (0x3A, 0x32, 0x2B))
+    # Four tapered legs with broad paws anchored at y=108.
+    for x, shade in ((38, ASH), (50, ASH_LIGHT), (72, ASH_LIGHT), (84, ASH)):
+        c.poly([(x, 76), (x + 10, 76), (x + 12, 104), (x - 2, 104)], shade)
+        c.rect(x - 4, 102, x + 12, 108, ASH_DARK)
+        c.rect(x + 8, 100, x + 11, 103, BONE_DARK)
+
+    # Shaggy dark mane framing the head.
+    c.ellipse(64, 82, 24, 19, ASH_DARK)
+
+    # Head, ears, and pale snout.
+    c.ellipse(64, 86, 18, 14, ASH_LIGHT)
+    c.poly([(50, 78), (37, 58), (60, 72)], ASH)
+    c.poly([(78, 78), (91, 58), (68, 72)], ASH)
+    c.poly([(42, 62), (35, 52), (50, 58)], ASH_DARK)
+    c.poly([(86, 62), (93, 52), (78, 58)], ASH_DARK)
+    c.ellipse(64, 98, 12, 9, BONE_DARK)
+    c.rect(60, 100, 68, 108, ASH_DARK)
 
     c.shade()
-    c.outline()
+    c.outline(thickness=1)
 
-    # Feral red eyes and pale fangs after the rim.
-    c.put(28, 42, (0xC0, 0x3A, 0x2E))
-    c.put(29, 42, (0xC0, 0x3A, 0x2E))
-    c.put(35, 42, (0xC0, 0x3A, 0x2E))
-    c.put(36, 42, (0xC0, 0x3A, 0x2E))
-    c.put(29, 52, BONE)
-    c.put(35, 52, BONE)
+    # Feral red eyes and pale fangs.
+    c.rect(56, 83, 59, 85, FERAL_RED)
+    c.rect(69, 83, 72, 85, FERAL_RED)
+    c.rect(58, 103, 60, 106, BONE)
+    c.rect(68, 103, 70, 106, BONE)
     return c
 
 
 def draw_mireghoul() -> Canvas:
-    c = Canvas()
-    # Hunched back and tattered grave cloth.
-    c.ellipse(32, 29, 12, 14, GHOUL_DARK)
-    c.poly([(22, 30), (42, 30), (39, 46), (33, 40), (30, 47), (24, 43)], (0x3D, 0x44, 0x3E))
-    # Long arms.
-    c.rect(18, 24, 23, 49, GHOUL)
-    c.rect(41, 24, 46, 49, GHOUL)
-    c.rect(17, 47, 22, 52, GHOUL_DARK)
-    c.rect(42, 47, 47, 52, GHOUL_DARK)
-    # Legs.
-    c.rect(26, 42, 30, 52, GHOUL_DARK)
-    c.rect(34, 42, 38, 52, GHOUL_DARK)
-    c.rect(24, 51, 30, 54, GHOUL)
-    c.rect(34, 51, 40, 54, GHOUL)
-    # Skull-like head, top at y=8.
-    c.ellipse(32, 16, 8, 9, GHOUL)
-    c.ellipse(32, 19, 5, 5, (0x53, 0x5A, 0x52))
-    c.rect(29, 12, 35, 14, TEAL_DARK)
-    c.rect(27, 7, 29, 11, BONE_DARK)
-    c.rect(35, 7, 37, 11, BONE_DARK)
-    # Ribs.
-    for y in (25, 29, 33):
-        c.rect(27, y, 37, y + 1, BONE_DARK)
+    c = Canvas(STANDARD_SIZE)
+
+    # Hunched corpse-grey back and tattered grave cloth.
+    c.ellipse(64, 58, 24, 28, GHOUL_DARK)
+    c.poly([(44, 60), (84, 60), (79, 94), (67, 82), (60, 96), (48, 86)], (0x3D, 0x44, 0x3E))
+
+    # Long grasping arms and claws.
+    c.rect(36, 48, 46, 98, GHOUL)
+    c.rect(82, 48, 92, 98, GHOUL)
+    c.rect(34, 94, 44, 104, GHOUL_DARK)
+    c.rect(84, 94, 94, 104, GHOUL_DARK)
+    c.rect(35, 102, 37, 106, BONE_DARK)
+    c.rect(40, 102, 42, 106, BONE_DARK)
+    c.rect(86, 102, 88, 106, BONE_DARK)
+    c.rect(91, 102, 93, 106, BONE_DARK)
+
+    # Legs anchored at y=108.
+    c.rect(52, 84, 60, 104, GHOUL_DARK)
+    c.rect(68, 84, 76, 104, GHOUL_DARK)
+    c.rect(48, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 80, 108, GHOUL)
+
+    # Skull-like head, top reaches y=15.
+    c.ellipse(64, 32, 16, 18, GHOUL)
+    c.ellipse(64, 38, 10, 10, GHOUL_DARK)
+    c.rect(58, 24, 70, 28, TEAL_DARK)
+    c.rect(54, 15, 58, 22, BONE_DARK)
+    c.rect(70, 15, 74, 22, BONE_DARK)
+
+    # Exposed ribcage.
+    for y in (50, 58, 66):
+        c.rect(54, y, 74, y + 3, BONE_DARK)
+        c.rect(56, y, 72, y + 1, BONE)
 
     c.shade()
-    c.outline()
+    c.outline(thickness=1)
 
-    c.put(29, 16, TEAL_LIGHT)
-    c.put(35, 16, TEAL_LIGHT)
-    c.put(31, 22, TEAL)
+    c.rect(57, 31, 60, 33, TEAL_LIGHT)
+    c.rect(68, 31, 71, 33, TEAL_LIGHT)
+    c.rect(62, 43, 66, 45, TEAL)
     return c
 
 
 def draw_cursedstag() -> Canvas:
-    c = Canvas()
-    # Lean cursed body with a hunched shoulder hump.
-    c.ellipse(32, 30, 13, 12, ASH)
-    c.ellipse(32, 25, 10, 9, ASH_LIGHT)
-    c.ellipse(32, 33, 9, 9, (0x54, 0x4C, 0x41))
-    # Twisted bone antlers, top at y=9.
+    c = Canvas(STANDARD_SIZE)
+
+    # Lean cursed body with hunched shoulder hump.
+    c.ellipse(64, 60, 26, 24, ASH)
+    c.ellipse(64, 50, 20, 18, ASH_LIGHT)
+    c.ellipse(64, 66, 18, 18, ASH_DARK)
+
+    # Twisted branching bone antlers, top reaches y=16.
     for side in (-1, 1):
-        base_x = 32 + (side * 9)
-        c.line(base_x, 18, base_x + (side * 4), 12, BONE_DARK, 2)
-        c.line(base_x + (side * 4), 12, base_x + (side * 7), 9, BONE_DARK, 2)
-        c.line(base_x + (side * 2), 15, base_x + (side * 8), 15, BONE, 2)
-        c.line(base_x, 18, base_x + (side * 10), 19, BONE_DARK, 2)
-    # Four tapered legs with broad hooves on the y=54 line.
-    for x, shade in ((20, ASH), (26, ASH_LIGHT), (36, ASH_LIGHT), (42, ASH)):
-        c.poly([(x, 38), (x + 5, 38), (x + 5, 52), (x - 1, 52)], shade)
-        c.rect(x - 2, 51, x + 5, 54, (0x3A, 0x32, 0x2B))
-    # Head facing the camera with a pale muzzle.
-    c.ellipse(32, 43, 8, 7, ASH_LIGHT)
-    c.ellipse(32, 49, 5, 5, BONE_DARK)
-    c.rect(29, 51, 35, 54, (0x3A, 0x32, 0x2B))
+        bx = 64 + (side * 18)
+        c.line(bx, 36, bx + (side * 8), 23, BONE_DARK, 4)
+        c.line(bx + (side * 8), 23, bx + (side * 14), 16, BONE, 3)
+        c.line(bx + (side * 4), 29, bx + (side * 17), 29, BONE, 3)
+        c.line(bx, 36, bx + (side * 20), 38, BONE_DARK, 3)
+
+    # Four tapered legs with hooves on y=108.
+    for x, shade in ((40, ASH), (52, ASH_LIGHT), (72, ASH_LIGHT), (84, ASH)):
+        c.poly([(x, 76), (x + 10, 76), (x + 10, 104), (x - 2, 104)], shade)
+        c.rect(x - 4, 102, x + 10, 108, ASH_DARK)
+
+    # Head facing the camera with pale skull muzzle.
+    c.ellipse(64, 86, 16, 14, ASH_LIGHT)
+    c.ellipse(64, 98, 10, 9, BONE_DARK)
+    c.rect(58, 102, 70, 108, ASH_DARK)
 
     c.shade()
-    c.outline()
+    c.outline(thickness=1)
 
-    # Glowing cursed eyes after the rim.
-    c.put(28, 42, (0xC0, 0x3A, 0x2E))
-    c.put(29, 42, (0xC0, 0x3A, 0x2E))
-    c.put(35, 42, (0xC0, 0x3A, 0x2E))
-    c.put(36, 42, (0xC0, 0x3A, 0x2E))
+    c.rect(56, 83, 59, 85, FERAL_RED)
+    c.rect(69, 83, 72, 85, FERAL_RED)
     return c
 
 
 def draw_swamplurker() -> Canvas:
-    c = Canvas()
-    # Huge hunched back draped in rotting mire cloth.
-    c.ellipse(32, 30, 15, 14, GHOUL_DARK)
-    c.poly([(18, 28), (46, 28), (42, 46), (36, 40), (32, 48), (27, 40), (22, 46)], (0x3D, 0x44, 0x3E))
-    # Long grasping arms.
-    c.rect(14, 26, 19, 50, GHOUL)
-    c.rect(45, 26, 50, 50, GHOUL)
-    c.rect(13, 48, 19, 53, GHOUL_DARK)
-    c.rect(45, 48, 51, 53, GHOUL_DARK)
-    # Short legs.
-    c.rect(25, 42, 30, 52, GHOUL_DARK)
-    c.rect(34, 42, 39, 52, GHOUL_DARK)
-    c.rect(23, 51, 30, 54, GHOUL)
-    c.rect(34, 51, 41, 54, GHOUL)
-    # Low skull head with a bony crest, top at y=9.
-    c.ellipse(32, 18, 8, 9, GHOUL)
-    c.ellipse(32, 21, 5, 5, (0x53, 0x5A, 0x52))
-    c.rect(27, 9, 29, 14, BONE_DARK)
-    c.rect(35, 9, 37, 14, BONE_DARK)
-    c.rect(31, 8, 33, 13, BONE)
-    c.rect(29, 15, 35, 16, TEAL_DARK)
-    # Ribs.
-    for y in (27, 31, 35):
-        c.rect(26, y, 38, y + 1, BONE_DARK)
+    c = Canvas(STANDARD_SIZE)
+
+    # Massive hunched back draped in rotting mire cloth.
+    c.ellipse(64, 60, 30, 28, GHOUL_DARK)
+    c.poly([(36, 56), (92, 56), (84, 92), (72, 80), (64, 96), (54, 80), (44, 92)], (0x3D, 0x44, 0x3E))
+
+    # Long grasping arms & claws.
+    c.rect(28, 52, 38, 100, GHOUL)
+    c.rect(90, 52, 100, 100, GHOUL)
+    c.rect(26, 96, 38, 106, GHOUL_DARK)
+    c.rect(90, 96, 102, 106, GHOUL_DARK)
+
+    # Heavy legs anchored at y=108.
+    c.rect(50, 84, 60, 104, GHOUL_DARK)
+    c.rect(68, 84, 78, 104, GHOUL_DARK)
+    c.rect(46, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 82, 108, GHOUL)
+
+    # Low skull head with bony crest, top reaches y=16.
+    c.ellipse(64, 36, 16, 18, GHOUL)
+    c.ellipse(64, 42, 10, 10, GHOUL_DARK)
+    c.rect(54, 18, 58, 28, BONE_DARK)
+    c.rect(70, 18, 74, 28, BONE_DARK)
+    c.rect(62, 16, 66, 26, BONE)
+    c.rect(58, 30, 70, 32, TEAL_DARK)
+
+    for y in (54, 62, 70):
+        c.rect(52, y, 76, y + 3, BONE_DARK)
 
     c.shade()
-    c.outline()
+    c.outline(thickness=1)
 
-    c.put(29, 18, TEAL_LIGHT)
-    c.put(35, 18, TEAL_LIGHT)
-    c.put(31, 24, TEAL)
+    c.rect(57, 35, 60, 37, TEAL_LIGHT)
+    c.rect(68, 35, 71, 37, TEAL_LIGHT)
+    c.rect(62, 47, 66, 49, TEAL)
     return c
 
 
-def draw_campfire() -> Canvas:
-    c = Canvas()
-    # Stone ring.
-    for angle in range(0, 360, 30):
-        rad = math.radians(angle)
-        c.ellipse(32 + math.cos(rad) * 18, 48 + math.sin(rad) * 7, 3, 2, STONE)
-    # Logs.
-    c.line(20, 52, 43, 42, WOOD, 4)
-    c.line(44, 52, 21, 42, WOOD_DARK, 4)
-    # Flames.
-    c.poly([(32, 14), (39, 30), (36, 40), (32, 44), (28, 40), (25, 30)], (0xC8, 0x53, 0x27))
-    c.poly([(32, 20), (37, 32), (34, 40), (32, 42), (29, 37), (27, 30)], AMBER)
-    c.poly([(32, 27), (35, 34), (33, 40), (32, 41), (30, 36), (30, 31)], AMBER_LIGHT)
-    # Embers.
-    for x, y in ((24, 20), (40, 24), (19, 32), (45, 35), (36, 12)):
-        c.put(x, y, AMBER_LIGHT)
+# ---------------------------------------------------------------------------
+# Boss sprite (256x256, foot anchor x=128, y=216)
+# ---------------------------------------------------------------------------
+
+
+def draw_boss_mire_sovereign() -> Canvas:
+    c = Canvas(BOSS_SIZE)
+
+    # Tattered mire-shroud & hulking abyssal carapace torso.
+    c.poly(
+        [
+            (72, 84),
+            (184, 84),
+            (196, 164),
+            (172, 200),
+            (148, 178),
+            (128, 206),
+            (108, 178),
+            (84, 200),
+            (60, 164),
+        ],
+        MOSS_DARK,
+    )
+    c.ellipse(128, 114, 58, 52, GHOUL_DARK)
+    c.ellipse(128, 98, 48, 34, STONE_DARK)
+
+    # Armored abyssal shoulder carapace pauldrons.
+    c.ellipse(76, 94, 24, 18, STONE)
+    c.ellipse(180, 94, 24, 18, STONE)
+    c.ellipse(76, 90, 16, 11, STONE_LIGHT)
+    c.ellipse(180, 90, 16, 11, STONE_LIGHT)
+
+    # Massive grasping arms and bone claws.
+    c.rect(46, 96, 68, 188, GHOUL)
+    c.rect(188, 96, 210, 188, GHOUL)
+    c.rect(42, 182, 68, 204, GHOUL_DARK)
+    c.rect(188, 182, 214, 204, GHOUL_DARK)
+    for cx in (46, 56, 66, 190, 200, 210):
+        c.poly([(cx - 3, 202), (cx, 214), (cx + 3, 202)], BONE)
+
+    # Heavy pillar legs anchored at y=216.
+    c.rect(96, 164, 118, 208, GHOUL_DARK)
+    c.rect(138, 164, 160, 208, GHOUL_DARK)
+    c.rect(90, 204, 120, 216, STONE_DARK)
+    c.rect(136, 204, 166, 216, STONE_DARK)
+
+    # Horned skull crown, top reaches y=34 (height = 216 - 34 + 1 = 183 px).
+    c.ellipse(128, 66, 26, 28, GHOUL)
+    c.ellipse(128, 76, 16, 14, GHOUL_DARK)
+    for side in (-1, 1):
+        hx = 128 + (side * 22)
+        c.line(hx, 60, hx + (side * 22), 42, BONE_DARK, 7)
+        c.line(hx + (side * 22), 42, hx + (side * 34), 34, BONE, 5)
+        c.line(hx + (side * 12), 50, hx + (side * 28), 54, BONE_DARK, 4)
+
+    # Exposed ribcage framing the glowing weak-point cavity.
+    for y in (104, 118, 132, 146):
+        c.rect(96, y, 160, y + 6, BONE_DARK)
+        c.rect(100, y, 156, y + 3, BONE)
+
+    # Recessed teal weak-point core in chest.
+    c.ellipse(128, 124, 18, 22, TEAL_DARK)
 
     c.shade()
-    c.outline()
-    c.put(32, 34, (0xFF, 0xEF, 0xBE))
+    c.outline(thickness=2)
+
+    # Glowing eyes & necrotic weak-point core survive the outline.
+    c.rect(114, 62, 121, 66, TEAL_LIGHT)
+    c.rect(135, 62, 142, 66, TEAL_LIGHT)
+    c.ellipse(128, 124, 12, 15, TEAL)
+    c.ellipse(128, 124, 6, 8, TEAL_LIGHT)
+    return c
+
+
+# ---------------------------------------------------------------------------
+# Detached weapon & shield overlays (64x64, grip pivot centered at 32, 32)
+# ---------------------------------------------------------------------------
+
+
+def draw_wpn_sword() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Pommel & grip centered around (32, 32), blade upright pointing up.
+    c.ellipse(32, 54, 4, 3, STEEL_LIGHT)
+    c.rect(30, 32, 34, 52, LEATHER)
+    c.rect(22, 29, 42, 33, WOOD_DARK)
+    c.rect(24, 30, 40, 32, STEEL_LIGHT)
+    c.poly([(29, 29), (35, 29), (34, 10), (32, 4), (30, 10)], STEEL_LIGHT)
+    c.line(32, 9, 32, 27, STEEL_DARK, 1)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_dagger() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 45, 3, 2, STEEL_DARK)
+    c.rect(30, 32, 34, 43, LEATHER)
+    c.rect(25, 30, 39, 33, STEEL_DARK)
+    c.poly([(30, 30), (34, 30), (34, 16), (32, 10), (30, 16)], STEEL_LIGHT)
+    c.line(32, 15, 32, 28, STEEL, 1)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_halberd() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Long shaft passing through grip pivot (32, 32).
+    c.rect(30, 12, 34, 58, WOOD)
+    c.rect(31, 14, 32, 57, WOOD_LIGHT)
+    # Spear tip at top.
+    c.poly([(29, 14), (35, 14), (32, 3)], STEEL_LIGHT)
+    # Crescent axe head.
+    c.poly([(34, 14), (47, 10), (49, 24), (34, 24)], STEEL)
+    c.poly([(44, 11), (47, 10), (49, 24), (45, 23)], STEEL_LIGHT)
+    c.rect(28, 16, 36, 22, STEEL_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_bow() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Curved upright longbow with grip at (32, 32).
+    for offset, dx in (
+        (-22, -6), (-18, -4), (-14, -2), (-9, -1), (-4, 0),
+        (0, 0), (4, 0), (9, -1), (14, -2), (18, -4), (22, -6),
+    ):
+        c.rect(31 + dx, 32 + offset, 34 + dx, 33 + offset, WOOD_LIGHT if abs(offset) > 5 else LEATHER)
+    c.line(26, 10, 26, 54, BONE_DARK, 1)
+    # Nocked upright arrow.
+    c.line(32, 14, 32, 48, WOOD, 1)
+    c.poly([(29, 16), (35, 16), (32, 8)], STEEL_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_crossbow() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Stock upright through (32, 32).
+    c.rect(30, 16, 34, 50, WOOD)
+    c.rect(31, 28, 33, 48, LEATHER_LIGHT)
+    # Prod arms.
+    c.line(14, 22, 50, 22, STEEL_DARK, 3)
+    c.line(14, 22, 32, 30, BONE_DARK, 1)
+    c.line(50, 22, 32, 30, BONE_DARK, 1)
+    # Loaded bolt.
+    c.line(32, 10, 32, 29, STEEL_LIGHT, 2)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_staff() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(30, 18, 34, 58, WOOD)
+    c.rect(31, 20, 32, 57, WOOD_LIGHT)
+    c.ellipse(32, 13, 7, 7, TEAL_DARK)
+    c.ellipse(32, 13, 5, 5, TEAL)
+    c.shade()
+    c.outline(thickness=1)
+    c.ellipse(32, 13, 3, 3, TEAL_LIGHT)
+    return c
+
+
+def draw_shd_iron() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(14, 14), (50, 14), (48, 38), (32, 52), (16, 38)], STEEL_DARK)
+    c.poly([(18, 18), (46, 18), (44, 36), (32, 47), (20, 36)], STEEL)
+    c.rect(30, 18, 34, 46, STEEL_LIGHT)
+    c.rect(18, 30, 46, 34, STEEL_LIGHT)
+    c.ellipse(32, 32, 5, 5, AMBER)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+# ---------------------------------------------------------------------------
+# Props (128x128)
+# ---------------------------------------------------------------------------
+
+
+def draw_campfire() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+    # Faceted stone ring.
+    for angle in range(0, 360, 30):
+        rad = math.radians(angle)
+        sx = 64 + math.cos(rad) * 36
+        sy = 96 + math.sin(rad) * 14
+        c.ellipse(sx, sy, 7, 5, STONE_DARK)
+        c.ellipse(sx - 1, sy - 1, 5, 3, STONE)
+    # Crossed charred logs.
+    c.line(38, 102, 88, 82, WOOD, 8)
+    c.line(90, 102, 40, 82, WOOD_DARK, 8)
+    # Multi-layered flames.
+    c.poly([(64, 26), (80, 60), (74, 82), (64, 90), (54, 82), (48, 60)], FLAME_ORANGE)
+    c.poly([(64, 40), (75, 64), (70, 82), (64, 86), (57, 78), (53, 62)], AMBER)
+    c.poly([(64, 54), (70, 70), (67, 81), (64, 83), (60, 76), (59, 64)], AMBER_LIGHT)
+    # Rising sparks.
+    for x, y in ((46, 38), (82, 46), (36, 62), (92, 68), (72, 22)):
+        c.rect(x, y, x + 2, y + 2, AMBER_LIGHT)
+
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(63, 66, 66, 72, EMBER_CORE)
     return c
 
 
 def draw_portal() -> Canvas:
-    c = Canvas()
-    c.ellipse(32, 32, 22, 24, TEAL_DARK)
-    c.ellipse(32, 32, 19, 21, (0x18, 0x2A, 0x2C))
-    c.ellipse(32, 32, 15, 17, TEAL)
-    c.ellipse(32, 32, 11, 13, (0x12, 0x1E, 0x22))
-    # Rune stones around the rim.
+    c = Canvas(STANDARD_SIZE)
+    c.ellipse(64, 64, 46, 48, TEAL_DARK)
+    c.ellipse(64, 64, 39, 41, (0x18, 0x2A, 0x2C))
+    c.ellipse(64, 64, 31, 33, TEAL)
+    c.ellipse(64, 64, 22, 24, (0x12, 0x1E, 0x22))
+    # Rune stones around the perimeter.
     for angle in range(0, 360, 45):
         rad = math.radians(angle)
-        c.ellipse(32 + math.cos(rad) * 22, 32 + math.sin(rad) * 24, 3, 3, STONE_LIGHT)
+        cx = 64 + math.cos(rad) * 45
+        cy = 64 + math.sin(rad) * 48
+        c.ellipse(cx, cy, 7, 7, STONE)
+        c.ellipse(cx - 1, cy - 1, 4, 4, STONE_LIGHT)
     c.shade()
-    c.outline()
-    for x, y in ((32, 17), (44, 27), (32, 47), (20, 27), (38, 22), (26, 39)):
-        c.put(x, y, TEAL_LIGHT)
+    c.outline(thickness=1)
+    for x, y in ((64, 34), (88, 54), (64, 94), (40, 54), (76, 44), (52, 78)):
+        c.rect(x - 1, y - 1, x + 1, y + 1, TEAL_LIGHT)
     return c
 
 
 def draw_loot() -> Canvas:
-    c = Canvas()
-    c.poly([(22, 36), (42, 36), (44, 45), (20, 45)], LEATHER_LIGHT)
-    c.rect(21, 44, 43, 53, LEATHER)
-    c.rect(21, 44, 43, 46, WOOD_DARK)
-    c.rect(30, 40, 34, 47, AMBER)
-    c.rect(31, 41, 33, 44, AMBER_LIGHT)
-    c.rect(23, 48, 27, 50, RUST)
-    c.rect(36, 48, 40, 50, RUST)
+    c = Canvas(STANDARD_SIZE)
+    # Strapped leather satchel / strongbox.
+    c.poly([(44, 72), (84, 72), (88, 90), (40, 90)], LEATHER_LIGHT)
+    c.rect(42, 88, 86, 106, LEATHER)
+    c.rect(42, 88, 86, 92, WOOD_DARK)
+    c.rect(46, 74, 52, 104, RUST)
+    c.rect(76, 74, 82, 104, RUST)
+    c.rect(59, 80, 69, 95, AMBER)
+    c.rect(61, 82, 67, 89, AMBER_LIGHT)
     c.shade()
-    c.outline()
-    c.put(32, 42, (0xFF, 0xF0, 0xC0))
-    c.put(18, 32, AMBER_LIGHT)
-    c.put(46, 34, AMBER)
+    c.outline(thickness=1)
+    c.rect(63, 83, 65, 86, EMBER_CORE)
+    c.rect(35, 63, 38, 66, AMBER_LIGHT)
+    c.rect(91, 67, 94, 70, AMBER)
     return c
 
 
 def draw_marker() -> Canvas:
-    c = Canvas()
-    c.poly([(32, 8), (42, 20), (32, 32), (22, 20)], (0xC8, 0x8A, 0x2E))
-    c.rect(30, 14, 34, 24, AMBER_LIGHT)
-    c.rect(30, 27, 34, 31, AMBER_LIGHT)
-    c.rect(31, 34, 33, 46, (0x8A, 0x5E, 0x2A))
+    c = Canvas(STANDARD_SIZE)
+    c.poly([(64, 16), (84, 40), (64, 64), (44, 40)], (0xC8, 0x8A, 0x2E))
+    c.rect(60, 28, 68, 48, AMBER_LIGHT)
+    c.rect(60, 54, 68, 62, AMBER_LIGHT)
+    c.rect(62, 68, 66, 92, (0x8A, 0x5E, 0x2A))
     c.shade()
-    c.outline()
-    c.put(31, 17, (0xFF, 0xF0, 0xC8))
+    c.outline(thickness=1)
+    c.rect(62, 32, 65, 36, EMBER_CORE)
     return c
 
 
 # ---------------------------------------------------------------------------
-# Tiles, walls and ground
+# Seamless 128x128 ground and wall tiles
 # ---------------------------------------------------------------------------
 
 
-def _periodic_noise(x: int, y: int, seed: int) -> float:
-    """Smooth, tileable 64-period value noise from a few sine octaves."""
+def _periodic_noise(x: int, y: int, size: int, seed: int) -> float:
+    """Smooth, tileable periodic value noise across [0, size)."""
     value = 0.0
 
-    for kx, ky, amplitude in ((1, 1, 0.45), (2, 3, 0.25), (3, 2, 0.18), (5, 4, 0.12)):
+    for kx, ky, amplitude in ((1, 1, 0.42), (2, 3, 0.24), (3, 2, 0.18), (5, 4, 0.10), (7, 6, 0.06)):
         phase = ((seed * 37 + kx * 11 + ky * 7) % 360) * math.pi / 180.0
-        value += math.sin((2.0 * math.pi * kx * x / SIZE) + phase) * math.cos(
-            (2.0 * math.pi * ky * y / SIZE) + phase * 0.5
+        value += math.sin((2.0 * math.pi * kx * x / size) + phase) * math.cos(
+            (2.0 * math.pi * ky * y / size) + phase * 0.5
         ) * amplitude
 
     return value
@@ -668,12 +993,13 @@ def draw_ground(
     speckle_count: int,
     feature: str = "",
 ) -> Canvas:
-    c = Canvas()
+    size = STANDARD_SIZE
+    c = Canvas(size)
 
-    for y in range(SIZE):
-        for x in range(SIZE):
-            noise = _periodic_noise(x, y, seed) * amplitude
-            detail = (_hash01(x, y, seed) - 0.5) * amplitude * 0.35
+    for y in range(size):
+        for x in range(size):
+            noise = _periodic_noise(x, y, size, seed) * amplitude
+            detail = (_hash01(x % size, y % size, seed) - 0.5) * amplitude * 0.25
             factor = 1.0 + noise + detail
             c.put(
                 x,
@@ -687,100 +1013,139 @@ def draw_ground(
 
     rng = random.Random(seed)
 
+    # Toroidally wrapped micro-speckles so no edges clip or form seams.
     for _ in range(speckle_count):
-        x = rng.randrange(4, SIZE - 4)
-        y = rng.randrange(4, SIZE - 4)
-        length = rng.randrange(1, 3)
-        c.rect(x, y, x + length, y, speckle)
+        x = rng.randrange(0, size)
+        y = rng.randrange(0, size)
+        length = rng.randrange(1, 4)
+        c.rect_wrap(x, y, x + length, y, speckle)
 
     if feature == "camp":
-        # Trampled dirt, a few pebbles and a hint of grass.
-        for cx, cy in ((14, 18), (47, 41), (30, 52), (52, 12)):
-            c.ellipse(cx, cy, 3, 2, (0x4A, 0x47, 0x3E))
-            c.ellipse(cx - 1, cy - 1, 2, 1, (0x5A, 0x57, 0x4C))
-        for x, y in ((8, 44), (11, 42), (55, 24), (57, 27)):
-            c.put(x, y, MOSS_DARK)
-            c.put(x + 1, y - 1, MOSS_DARK)
+        for cx, cy in ((28, 36), (94, 82), (60, 108), (112, 20), (4, 68)):
+            c.ellipse_wrap(cx, cy, 5, 3, (0x4A, 0x47, 0x3E))
+            c.ellipse_wrap(cx - 1, cy - 1, 3, 2, (0x5A, 0x57, 0x4C))
+        for x, y in ((16, 88), (22, 84), (110, 48), (114, 54)):
+            c.put_wrap(x, y, MOSS_DARK)
+            c.put_wrap(x + 1, y - 1, MOSS_DARK)
     elif feature == "woods":
-        # Curled roots and moss patches that wrap safely inside the tile.
         for points in (
-            [(4, 50), (14, 47), (20, 51), (28, 48)],
-            [(36, 10), (43, 14), (50, 11), (58, 15)],
+            [(8, 100), (28, 94), (42, 102), (58, 96)],
+            [(72, 20), (88, 28), (104, 22), (124, 30)],
         ):
             for i in range(len(points) - 1):
-                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 2)
-        for cx, cy in ((12, 20), (46, 38), (30, 8)):
-            c.ellipse(cx, cy, 4, 3, MOSS_DARK)
-            c.ellipse(cx - 1, cy - 1, 2, 1, MOSS)
+                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 2, wrap=True)
+        for cx, cy in ((24, 40), (92, 76), (60, 12)):
+            c.ellipse_wrap(cx, cy, 7, 5, MOSS_DARK)
+            c.ellipse_wrap(cx - 1, cy - 1, 4, 2, MOSS)
     elif feature == "swamp":
-        # Shallow mire puddles with a teal rim.
-        for cx, cy, rx, ry in ((18, 20, 8, 4), (46, 44, 9, 5), (34, 8, 6, 3)):
-            c.ellipse(cx, cy, rx + 1, ry + 1, (0x2C, 0x33, 0x2D))
-            c.ellipse(cx, cy, rx, ry, (0x33, 0x45, 0x40))
-            c.ellipse(cx - 1, cy - 1, rx - 3, ry - 2, (0x3B, 0x55, 0x4C))
-            c.put(cx - 2, cy - 1, TEAL_DARK)
-        for x, y in ((10, 38), (52, 16), (26, 56)):
-            c.rect(x, y, x + 1, y + 1, (0x5E, 0x5A, 0x50))
+        for cx, cy, rx, ry in ((36, 40, 14, 7), (92, 88, 16, 8), (68, 14, 11, 5)):
+            c.ellipse_wrap(cx, cy, rx + 2, ry + 2, (0x2C, 0x33, 0x2D))
+            c.ellipse_wrap(cx, cy, rx, ry, (0x33, 0x45, 0x40))
+            c.ellipse_wrap(cx - 2, cy - 1, max(2, rx - 5), max(1, ry - 3), (0x3B, 0x55, 0x4C))
+            c.put_wrap(cx - 3, cy - 1, TEAL_DARK)
+        for x, y in ((20, 76), (104, 32), (52, 112)):
+            c.rect_wrap(x, y, x + 2, y + 2, (0x5E, 0x5A, 0x50))
 
     return c
 
 
 def draw_wall(kind: str) -> Canvas:
-    c = Canvas()
+    size = STANDARD_SIZE
+    c = Canvas(size)
 
     if kind == "world":
-        c.rect(0, 0, 63, 63, STONE_DARK)
+        c.rect(0, 0, size - 1, size - 1, STONE_DARK)
         for row in range(4):
-            offset = 0 if row % 2 == 0 else 8
+            offset = 0 if row % 2 == 0 else 16
             for col in range(4):
-                x0 = offset + col * 16
-                c.rect(x0 + 1, row * 16 + 1, x0 + 15, row * 16 + 15, STONE)
-                c.rect(x0 + 1, row * 16 + 1, x0 + 15, row * 16 + 3, STONE_LIGHT)
+                x0 = offset + col * 32
+                y0 = row * 32
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 30, y0 + 30, STONE)
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 30, y0 + 6, STONE_LIGHT)
     elif kind == "camp":
-        # Vertical palisade logs bound with iron bands.
-        c.rect(0, 0, 63, 63, WOOD_DARK)
+        c.rect(0, 0, size - 1, size - 1, WOOD_DARK)
         for index in range(8):
-            x = index * 8
-            c.rect(x + 1, 0, x + 7, 63, WOOD if index % 2 == 0 else WOOD_LIGHT)
-            c.rect(x + 1, 0, x + 2, 63, WOOD_LIGHT)
-            c.rect(x + 6, 0, x + 7, 63, WOOD_DARK)
-        c.rect(0, 12, 63, 15, STEEL_DARK)
-        c.rect(0, 48, 63, 51, STEEL_DARK)
-        c.rect(0, 12, 63, 12, STEEL)
+            x = index * 16
+            c.rect(x + 2, 0, x + 14, size - 1, WOOD if index % 2 == 0 else WOOD_LIGHT)
+            c.rect(x + 2, 0, x + 4, size - 1, WOOD_LIGHT)
+            c.rect(x + 12, 0, x + 14, size - 1, WOOD_DARK)
+        c.rect(0, 24, size - 1, 30, STEEL_DARK)
+        c.rect(0, 96, size - 1, 102, STEEL_DARK)
+        c.rect(0, 24, size - 1, 26, STEEL)
+        for x in range(8, size, 16):
+            c.rect(x - 1, 26, x + 1, 28, STEEL_LIGHT)
+            c.rect(x - 1, 98, x + 1, 100, STEEL_LIGHT)
     elif kind == "woods":
-        # Mossy dark stone with creeping roots.
-        c.rect(0, 0, 63, 63, STONE_DARK)
+        c.rect(0, 0, size - 1, size - 1, STONE_DARK)
         for row in range(4):
+            offset = 16 if row % 2 else 0
             for col in range(4):
-                x0 = col * 16 + (8 if row % 2 else 0)
-                c.rect(x0 + 1, row * 16 + 1, x0 + 14, row * 16 + 14, (0x3E, 0x46, 0x40))
-                c.rect(x0 + 1, row * 16 + 1, x0 + 14, row * 16 + 2, (0x55, 0x5F, 0x52))
-        for points in ([(2, 10), (14, 18), (8, 32), (20, 44), (14, 62)], [(48, 0), (42, 14), (54, 26), (46, 40)]):
+                x0 = col * 32 + offset
+                y0 = row * 32
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 29, (0x3E, 0x46, 0x40))
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 5, (0x55, 0x5F, 0x52))
+        for points in ([(4, 20), (28, 36), (16, 64), (40, 88), (28, 124)], [(96, 0), (84, 28), (108, 52), (92, 80)]):
             for i in range(len(points) - 1):
-                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 3)
-        for cx, cy in ((10, 52), (50, 8), (30, 28), (58, 54)):
-            c.ellipse(cx, cy, 5, 3, MOSS_DARK)
-            c.ellipse(cx - 1, cy - 1, 3, 2, MOSS)
+                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 4, wrap=True)
+        for cx, cy in ((20, 104), (100, 16), (60, 56), (116, 108)):
+            c.ellipse_wrap(cx, cy, 9, 5, MOSS_DARK)
+            c.ellipse_wrap(cx - 2, cy - 2, 5, 3, MOSS)
     elif kind == "swamp":
-        # Cracked, water-stained stone with necrotic slime and bone.
-        c.rect(0, 0, 63, 63, (0x35, 0x3A, 0x36))
+        c.rect(0, 0, size - 1, size - 1, (0x35, 0x3A, 0x36))
         for row in range(4):
+            offset = 16 if row % 2 else 0
             for col in range(4):
-                x0 = col * 16 + (8 if row % 2 else 0)
-                c.rect(x0 + 1, row * 16 + 1, x0 + 14, row * 16 + 14, (0x43, 0x4A, 0x44))
-                c.rect(x0 + 1, row * 16 + 1, x0 + 14, row * 16 + 2, (0x59, 0x63, 0x58))
-        c.line(6, 4, 20, 26, (0x28, 0x2D, 0x29), 2)
-        c.line(20, 26, 12, 46, (0x28, 0x2D, 0x29), 2)
-        c.line(44, 2, 38, 22, (0x28, 0x2D, 0x29), 2)
-        c.line(38, 22, 52, 40, (0x28, 0x2D, 0x29), 2)
-        for cx, cy in ((14, 44), (48, 52), (44, 14)):
-            c.ellipse(cx, cy, 6, 3, TEAL_DARK)
-            c.ellipse(cx - 1, cy - 1, 4, 2, TEAL)
-        for x, y in ((10, 14), (28, 50), (54, 34), (34, 16)):
-            c.rect(x, y, x + 2, y + 1, BONE_DARK)
+                x0 = col * 32 + offset
+                y0 = row * 32
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 29, (0x43, 0x4A, 0x44))
+                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 5, (0x59, 0x63, 0x58))
+        c.line(12, 8, 40, 52, (0x28, 0x2D, 0x29), 3, wrap=True)
+        c.line(40, 52, 24, 92, (0x28, 0x2D, 0x29), 3, wrap=True)
+        c.line(88, 4, 76, 44, (0x28, 0x2D, 0x29), 3, wrap=True)
+        c.line(76, 44, 104, 80, (0x28, 0x2D, 0x29), 3, wrap=True)
+        for cx, cy in ((28, 88), (96, 104), (88, 28)):
+            c.ellipse_wrap(cx, cy, 10, 5, TEAL_DARK)
+            c.ellipse_wrap(cx - 2, cy - 2, 6, 3, TEAL)
+        for x, y in ((20, 28), (56, 100), (108, 68), (68, 32)):
+            c.rect_wrap(x, y, x + 4, y + 2, BONE_DARK)
 
-    c.shade()
+    c.shade(wrap=True)
     return c
+
+
+def validate_floor_seams(name: str, canvas: Canvas) -> None:
+    """Fails fast if a floor tile introduces an edge discontinuity."""
+    pixels = canvas.rows()
+    size = canvas.size
+
+    def lum(px: tuple[int, int, int, int]) -> float:
+        return 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2]
+
+    interior_h = []
+    seam_h = []
+    for y in range(size):
+        seam_h.append(abs(lum(pixels[y][size - 1]) - lum(pixels[y][0])))
+        for x in range(size - 1):
+            interior_h.append(abs(lum(pixels[y][x]) - lum(pixels[y][x + 1])))
+
+    interior_v = []
+    seam_v = []
+    for x in range(size):
+        seam_v.append(abs(lum(pixels[size - 1][x]) - lum(pixels[0][x])))
+        for y in range(size - 1):
+            interior_v.append(abs(lum(pixels[y][x]) - lum(pixels[y + 1][x])))
+
+    avg_int_h = sum(interior_h) / len(interior_h)
+    avg_seam_h = sum(seam_h) / len(seam_h)
+    avg_int_v = sum(interior_v) / len(interior_v)
+    avg_seam_v = sum(seam_v) / len(seam_v)
+
+    if avg_seam_h > max(avg_int_h * 2.0, 8.0) or avg_seam_v > max(avg_int_v * 2.0, 8.0):
+        raise RuntimeError(
+            f"Seamless edge validation failed for '{name}': "
+            f"h_seam={avg_seam_h:.2f} (int={avg_int_h:.2f}), "
+            f"v_seam={avg_seam_v:.2f} (int={avg_int_v:.2f})"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -857,9 +1222,10 @@ def build_sprites() -> dict[str, Canvas]:
         hood=True,
         staff=True,
         accent=TEAL_LIGHT,
-        face=(0x8C, 0x94, 0x88),
+        face=GHOUL,
     )
     sprites["enemy_swamplurker"] = draw_swamplurker()
+    sprites["boss_mire_sovereign"] = draw_boss_mire_sovereign()
     sprites["npc_warden"] = draw_humanoid(
         cloak=SLATE,
         body=(0x3F, 0x5A, 0x7A),
@@ -893,27 +1259,40 @@ def build_sprites() -> dict[str, Canvas]:
         accent=TEAL_LIGHT,
         face=(0xB7, 0xAA, 0x8C),
     )
+
+    # Detached weapon & shield overlays (64x64).
+    sprites["wpn_sword"] = draw_wpn_sword()
+    sprites["wpn_dagger"] = draw_wpn_dagger()
+    sprites["wpn_bow"] = draw_wpn_bow()
+    sprites["wpn_crossbow"] = draw_wpn_crossbow()
+    sprites["wpn_halberd"] = draw_wpn_halberd()
+    sprites["wpn_staff"] = draw_wpn_staff()
+    sprites["shd_iron"] = draw_shd_iron()
+
+    # World props (128x128).
     sprites["world_campfire"] = draw_campfire()
     sprites["world_portal"] = draw_portal()
     sprites["loot_drop"] = draw_loot()
     sprites["npc_marker"] = draw_marker()
 
+    # Walls (128x128).
     sprites["world_wall"] = draw_wall("world")
     sprites["wall_camp"] = draw_wall("camp")
     sprites["wall_woods"] = draw_wall("woods")
     sprites["wall_swamp"] = draw_wall("swamp")
 
+    # Seamless muted low-contrast floor tiles (128x128).
     sprites["zone_camp_ground"] = draw_ground(
-        (0x3F, 0x3C, 0x32), seed=11, amplitude=0.13, speckle=(0x4C, 0x48, 0x3C), speckle_count=38, feature="camp"
+        (0x3F, 0x3C, 0x32), seed=11, amplitude=0.11, speckle=(0x4C, 0x48, 0x3C), speckle_count=56, feature="camp"
     )
     sprites["zone_woods_ground"] = draw_ground(
-        (0x2C, 0x37, 0x2D), seed=23, amplitude=0.12, speckle=(0x3B, 0x47, 0x37), speckle_count=44, feature="woods"
+        (0x2C, 0x37, 0x2D), seed=23, amplitude=0.10, speckle=(0x3B, 0x47, 0x37), speckle_count=64, feature="woods"
     )
     sprites["zone_swamp_ground"] = draw_ground(
-        (0x2E, 0x38, 0x33), seed=37, amplitude=0.14, speckle=(0x3B, 0x48, 0x42), speckle_count=48, feature="swamp"
+        (0x2E, 0x38, 0x33), seed=37, amplitude=0.11, speckle=(0x3B, 0x48, 0x42), speckle_count=70, feature="swamp"
     )
     sprites["tile_swamp_ground"] = draw_ground(
-        (0x2F, 0x39, 0x32), seed=53, amplitude=0.12, speckle=(0x3C, 0x47, 0x3F), speckle_count=40, feature="swamp"
+        (0x2F, 0x39, 0x32), seed=53, amplitude=0.10, speckle=(0x3C, 0x47, 0x3F), speckle_count=60, feature="swamp"
     )
 
     return sprites
@@ -1399,17 +1778,20 @@ def main() -> int:
     sprites = build_sprites()
 
     for name, canvas in sprites.items():
+        if name.startswith("floor_") or name.endswith("_ground"):
+            validate_floor_seams(name, canvas)
+
         write_png(SPRITE_DIR / f"{name}.png", canvas.rows())
 
         box = canvas.bbox()
 
         if box is not None:
             left, top, right, bottom = box
-            print(f"{name:24s} 64x64  bbox x{left}-{right} y{top}-{bottom}")
+            print(f"{name:24s} {canvas.size}x{canvas.size} bbox x{left}-{right} y{top}-{bottom}")
 
     # Optional human-readable contact sheet for quick art review.
     if "--contact-sheet" in sys.argv:
-        cell = 64
+        cell = STANDARD_SIZE
         columns = 5
         rows = (len(sprites) + columns - 1) // columns
         sheet = [[(0x14, 0x12, 0x18, 255)] * (columns * cell) for _ in range(rows * cell)]
@@ -1418,15 +1800,18 @@ def main() -> int:
             origin_x = (index % columns) * cell
             origin_y = (index // columns) * cell
             pixels = canvas.rows()
+            step = max(1, canvas.size // cell)
+            draw_dim = min(cell, canvas.size)
+            pad = (cell - draw_dim) // 2
 
-            for y in range(cell):
-                for x in range(cell):
-                    pixel = pixels[y][x]
+            for y in range(draw_dim):
+                for x in range(draw_dim):
+                    pixel = pixels[y * step][x * step]
 
                     if pixel[3] > 0:
-                        sheet[origin_y + y][origin_x + x] = pixel
+                        sheet[origin_y + pad + y][origin_x + pad + x] = pixel
 
-        write_png(REPO_ROOT / "art_contact_sheet.png", scale_nearest(sheet, 2))
+        write_png(REPO_ROOT / "art_contact_sheet.png", sheet)
         print("wrote art_contact_sheet.png")
 
     if "--skip-audio" not in sys.argv:

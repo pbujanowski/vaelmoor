@@ -27,44 +27,53 @@ namespace Vaelmoor.UI;
 /// </summary>
 public sealed class HudRenderer : IDisposable
 {
-    /// <summary>Width of every vitals bar in screen pixels.</summary>
-    public const int BarWidth = 200;
+    /// <summary>UI scale factor applied for the 1080p HD virtual viewport (T7.1).</summary>
+    public const float UiScale = 1.5f;
 
-    /// <summary>Height of every vitals bar in screen pixels.</summary>
-    public const int BarHeight = 14;
+    /// <summary>Reference virtual viewport width at 1080p.</summary>
+    public const int VirtualWidth = Camera2D.VirtualWidth;
 
-    /// <summary>Height of the thin lantern fuel bar drawn under the Dread bar (T6.4).</summary>
-    public const int LanternFuelBarHeight = 5;
+    /// <summary>Reference virtual viewport height at 1080p.</summary>
+    public const int VirtualHeight = Camera2D.VirtualHeight;
 
-    /// <summary>Gap in pixels between the Dread bar and the lantern fuel bar (T6.4).</summary>
-    public const int LanternFuelBarGap = 2;
+    /// <summary>Width of every vitals bar in 1080p screen pixels (200 * 1.5).</summary>
+    public const int BarWidth = 300;
+
+    /// <summary>Height of every vitals bar in 1080p screen pixels (14 * 1.5).</summary>
+    public const int BarHeight = 21;
+
+    /// <summary>Height of the thin lantern fuel bar drawn under the Dread bar (T6.4, scaled 1.5x).</summary>
+    public const int LanternFuelBarHeight = 8;
+
+    /// <summary>Gap in pixels between the Dread bar and the lantern fuel bar (T6.4, scaled 1.5x).</summary>
+    public const int LanternFuelBarGap = 3;
 
     /// <summary>Radians per second of the crimson Dread pulse at Rattled and Terrified (T6.4).</summary>
     public const float DreadPulseSpeed = 4f;
 
-    /// <summary>Vertical gap between two vitals bars in screen pixels.</summary>
-    public const int BarGap = 8;
+    /// <summary>Vertical gap between two vitals bars in 1080p screen pixels (8 * 1.5).</summary>
+    public const int BarGap = 12;
 
-    /// <summary>Distance of the HUD from the screen edges in screen pixels.</summary>
-    public const int Margin = 16;
+    /// <summary>Distance of the HUD from the screen edges in 1080p screen pixels (16 * 1.5).</summary>
+    public const int Margin = 24;
 
-    /// <summary>Side length of the square lantern indicator in screen pixels.</summary>
-    public const int LanternIconSize = 14;
+    /// <summary>Side length of the square lantern indicator in 1080p screen pixels (14 * 1.5).</summary>
+    public const int LanternIconSize = 21;
 
-    /// <summary>Width of the active quest tracker panel in screen pixels.</summary>
-    public const int QuestPanelWidth = 340;
+    /// <summary>Width of the active quest tracker panel in 1080p screen pixels (340 * 1.5).</summary>
+    public const int QuestPanelWidth = 510;
 
     /// <summary>Maximum number of active quests shown by the tracker.</summary>
     public const int MaxTrackedQuests = 2;
 
-    /// <summary>Width of the inventory overlay panel in screen pixels.</summary>
-    public const int InventoryPanelWidth = 460;
+    /// <summary>Width of the inventory overlay panel in 1080p screen pixels (460 * 1.5).</summary>
+    public const int InventoryPanelWidth = 690;
 
     /// <summary>Maximum number of inventory rows the overlay shows at once.</summary>
     public const int MaxVisibleInventoryRows = 8;
 
-    /// <summary>Pixel scale of the built-in debug font.</summary>
-    public const int TextScale = 2;
+    /// <summary>Pixel scale of the built-in debug font at 1080p (2 * 1.5 = 3).</summary>
+    public const int TextScale = 3;
 
     /// <summary>Width of one glyph cell in font pixels.</summary>
     public const int GlyphWidth = 5;
@@ -81,7 +90,8 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Vertical axis magnitude below which the selection does not move.</summary>
     public const float SelectionDeadZone = 0.5f;
 
-    private const int PanelPadding = 12;
+    private const int PanelPadding = 18;
+    private const int BorderThickness = 2;
 
     private static readonly Color _healthColor = new(206, 58, 58);
     private static readonly Color _staminaColor = new(74, 198, 92);
@@ -110,9 +120,9 @@ public sealed class HudRenderer : IDisposable
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
     private readonly InventoryService _inventoryService;
     private readonly QuestService _quests;
+    private readonly GraphicsDevice _graphicsDevice;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
-    private readonly Viewport _viewport;
 
     private readonly string _healthLabel;
     private readonly string _staminaLabel;
@@ -156,7 +166,7 @@ public sealed class HudRenderer : IDisposable
         _inventoryService = inventoryService;
         _quests = quests;
 
-        _viewport = graphicsDevice.Viewport;
+        _graphicsDevice = graphicsDevice;
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _pixel = new Texture2D(graphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
@@ -183,11 +193,72 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Selected inventory row; always clamped to the current item count.</summary>
     public int SelectedInventorySlot { get; private set; }
 
-    /// <summary>Height of one text line in screen pixels, including the gap to the next line.</summary>
-    public static int LineHeight => (GlyphHeight * TextScale) + 4;
+    /// <summary>Height of one text line in 1080p screen pixels, including the gap to the next line.</summary>
+    public static int LineHeight => (GlyphHeight * TextScale) + ScaleUi(4);
 
     /// <summary>Screen advance of one glyph cell, including its spacing.</summary>
     public static int GlyphAdvance => (GlyphWidth + GlyphSpacing) * TextScale;
+
+    /// <summary>Scales a pre-1080p pixel value by <see cref="UiScale"/> (1.5x at 1080p); non-finite scales yield 0.</summary>
+    public static int ScaleUi(int basePixels, float scale = UiScale)
+    {
+        return float.IsFinite(scale)
+            ? (int)MathF.Round(basePixels * MathF.Max(scale, 0f))
+            : 0;
+    }
+
+    /// <summary>
+    /// Full-screen veil rectangle in virtual UI units. Covers the whole virtual canvas at any viewport, so a
+    /// `1920x1080` canvas is fully veiled even when the window is resized to a pillarboxed aspect ratio.
+    /// </summary>
+    public static Rectangle GetFullScreenRect(Point virtualViewport)
+    {
+        // A degenerate axis collapses the veil to nothing instead of a half-covering strip.
+        if (virtualViewport.X <= 0 || virtualViewport.Y <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        return new Rectangle(0, 0, virtualViewport.X, virtualViewport.Y);
+    }
+
+    /// <summary>
+    /// Responsive viewport scale factor relative to the <c>1920x1080</c> virtual reference. Returns <c>1.0</c> at
+    /// native <c>1080p</c> so 1080p-scaled HUD widgets render pixel-for-pixel without resampling.
+    /// </summary>
+    public static float GetViewportScale(int viewportWidth, int viewportHeight)
+    {
+        if (viewportWidth <= 0 || viewportHeight <= 0)
+        {
+            return 1f;
+        }
+
+        return Math.Clamp(
+            MathF.Min(viewportWidth / (float)VirtualWidth, viewportHeight / (float)VirtualHeight),
+            0.5f,
+            2f);
+    }
+
+    /// <summary>Computes the virtual UI canvas size in 1080p-scaled units for the active viewport.</summary>
+    public static Point GetVirtualViewportSize(int viewportWidth, int viewportHeight)
+    {
+        float scale = GetViewportScale(viewportWidth, viewportHeight);
+        return new Point(
+            Math.Max(1, (int)MathF.Round(viewportWidth / scale)),
+            Math.Max(1, (int)MathF.Round(viewportHeight / scale)));
+    }
+
+    /// <summary>Anchors a panel rectangle to the top-right corner of the virtual viewport.</summary>
+    public static Rectangle AnchorTopRight(int virtualWidth, int width, int height, int margin)
+    {
+        return new Rectangle(virtualWidth - margin - width, margin, width, height);
+    }
+
+    /// <summary>Anchors a panel rectangle to the geometric center of the virtual viewport.</summary>
+    public static Rectangle AnchorCenter(int virtualWidth, int virtualHeight, int width, int height)
+    {
+        return new Rectangle((virtualWidth - width) / 2, (virtualHeight - height) / 2, width, height);
+    }
 
     /// <summary>Squared pixel width of a text run drawn with the built-in debug font.</summary>
     public static int MeasureTextWidth(string? text)
@@ -426,13 +497,13 @@ public sealed class HudRenderer : IDisposable
             return;
         }
 
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        BeginUiBatch(out Point viewport);
 
         int width = MeasureTextWidth(label) + (PanelPadding * 2);
         int height = LineHeight + (PanelPadding * 2);
         Rectangle panel = new(
-            (_viewport.Width - width) / 2,
-            (_viewport.Height / 2) + 80,
+            (viewport.X - width) / 2,
+            (viewport.Y / 2) + ScaleUi(80),
             width,
             height);
 
@@ -445,7 +516,7 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Draws the whole HUD in screen space. Call once per frame while the world is visible.</summary>
     public void Draw()
     {
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        BeginUiBatch(out Point viewport);
 
         int player = FindPlayer();
 
@@ -454,11 +525,11 @@ public sealed class HudRenderer : IDisposable
             DrawVitals(player);
         }
 
-        DrawQuestTracker();
+        DrawQuestTracker(viewport.X);
 
         if (IsInventoryOpen)
         {
-            DrawInventory(player);
+            DrawInventory(player, viewport);
         }
 
         _spriteBatch.End();
@@ -470,31 +541,36 @@ public sealed class HudRenderer : IDisposable
     /// </summary>
     public void DrawGameOver(int lostXp)
     {
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        BeginUiBatch(out Point viewport);
 
         int widest = Math.Max(MeasureTextWidth(_gameOverTitleLabel), MeasureTextWidth(_gameOverRespawnLabel));
-        int panelWidth = Math.Max(widest + (PanelPadding * 2), 260);
-        int panelHeight = (PanelPadding * 2) + (LineHeight * 3) + 8;
-        Rectangle panel = new(
-            (_viewport.Width - panelWidth) / 2,
-            (_viewport.Height - panelHeight) / 2,
-            panelWidth,
-            panelHeight);
+        int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(260));
+        int panelHeight = (PanelPadding * 2) + (LineHeight * 3) + ScaleUi(8);
+        Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
-        _spriteBatch.Draw(_pixel, new Rectangle(0, 0, _viewport.Width, _viewport.Height), _gameOverVeilColor);
+        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
         DrawPanel(panel);
 
         int y = panel.Y + PanelPadding;
         DrawText(_gameOverTitleLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverTitleLabel)) / 2), y, _gameOverTitleColor);
 
-        y += LineHeight + 4;
+        y += LineHeight + ScaleUi(4);
         int x = DrawText(_gameOverXpLostLabel, panel.X + PanelPadding, y, _hintColor);
-        DrawNumber(lostXp, x + 6, y, _labelColor);
+        DrawNumber(lostXp, x + ScaleUi(6), y, _labelColor);
 
         y += LineHeight;
         DrawText(_gameOverRespawnLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverRespawnLabel)) / 2), y, _labelColor);
 
         _spriteBatch.End();
+    }
+
+    private void BeginUiBatch(out Point virtualViewport)
+    {
+        Viewport current = _graphicsDevice.Viewport;
+        float scale = GetViewportScale(current.Width, current.Height);
+        virtualViewport = GetVirtualViewportSize(current.Width, current.Height);
+        Matrix transform = scale == 1f ? Matrix.Identity : Matrix.CreateScale(scale, scale, 1f);
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
     }
 
     public void Dispose()
@@ -507,22 +583,24 @@ public sealed class HudRenderer : IDisposable
     private void DrawVitals(int player)
     {
         bool hasStats = _stats.TryGet(player, out StatsComponent stats);
+        int labelOffsetX = ScaleUi(8);
+        int labelOffsetY = -ScaleUi(1);
 
         int top = Margin;
         Rectangle healthBar = new(Margin, top, BarWidth, BarHeight);
         DrawBar(healthBar, hasStats ? GetBarFraction(stats.CurrentHealth, stats.MaxHealth) : 0f, _healthColor);
-        DrawText(_healthLabel, healthBar.Right + 8, top - 1, _labelColor);
+        DrawText(_healthLabel, healthBar.Right + labelOffsetX, top + labelOffsetY, _labelColor);
 
         int staminaTop = top + BarHeight + BarGap;
         Rectangle staminaBar = new(Margin, staminaTop, BarWidth, BarHeight);
         DrawBar(staminaBar, hasStats ? GetBarFraction(stats.CurrentStamina, stats.MaxStamina) : 0f, _staminaColor);
-        DrawText(_staminaLabel, staminaBar.Right + 8, staminaTop - 1, _labelColor);
+        DrawText(_staminaLabel, staminaBar.Right + labelOffsetX, staminaTop + labelOffsetY, _labelColor);
 
         int dreadTop = staminaTop + BarHeight + BarGap;
         Rectangle dreadBar = new(Margin, dreadTop, BarWidth, BarHeight);
         DreadThreshold threshold = hasStats ? StealthSystem.GetDreadThreshold(stats.CurrentDread) : DreadThreshold.Composed;
         DrawBar(dreadBar, hasStats ? GetBarFraction(stats.CurrentDread, StatsComponent.MaxDread) : 0f, GetDreadBarColor(threshold, _elapsedSeconds));
-        DrawText(_dreadLabel, dreadBar.Right + 8, dreadTop - 1, _labelColor);
+        DrawText(_dreadLabel, dreadBar.Right + labelOffsetX, dreadTop + labelOffsetY, _labelColor);
 
         // Thin amber oil gauge directly under the Dread bar (T6.4).
         int fuelTop = dreadTop + BarHeight + LanternFuelBarGap;
@@ -533,25 +611,25 @@ public sealed class HudRenderer : IDisposable
         bool isLanternLit = _stealth.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
         Rectangle lanternIcon = new(Margin, lanternTop, LanternIconSize, LanternIconSize);
         _spriteBatch.Draw(_pixel, lanternIcon, GetLanternColor(isLanternLit));
-        DrawBorder(lanternIcon, 1, _panelBorderColor);
-        DrawText(_lanternLabel, lanternIcon.Right + 8, lanternTop - 1, _labelColor);
+        DrawBorder(lanternIcon, BorderThickness, _panelBorderColor);
+        DrawText(_lanternLabel, lanternIcon.Right + labelOffsetX, lanternTop + labelOffsetY, _labelColor);
 
         // Level and localized class name sit under the bars.
-        int levelTop = lanternTop + LanternIconSize + 8;
+        int levelTop = lanternTop + LanternIconSize + labelOffsetX;
         int x = Margin;
         x = DrawText(_levelLabel, x, levelTop, _hintColor);
-        x = DrawNumber(hasStats ? stats.Level : 1, x + 6, levelTop, _labelColor);
+        x = DrawNumber(hasStats ? stats.Level : 1, x + ScaleUi(6), levelTop, _labelColor);
 
         string classLabel = GetClassLabel(hasStats ? stats.ClassId : null);
 
         if (classLabel.Length > 0)
         {
-            DrawText(classLabel, x + 12, levelTop, _labelColor);
+            DrawText(classLabel, x + ScaleUi(12), levelTop, _labelColor);
         }
     }
 
     /// <summary>Active quest tracker panel in the top-right corner, with one line per objective.</summary>
-    private void DrawQuestTracker()
+    private void DrawQuestTracker(int virtualWidth)
     {
         IReadOnlyList<ActiveQuest> active = _quests.ActiveQuests;
         int questCount = Math.Min(active.Count, MaxTrackedQuests);
@@ -568,8 +646,7 @@ public sealed class HudRenderer : IDisposable
         }
 
         int panelHeight = (PanelPadding * 2) + (LineHeight * (lineCount + 1));
-        int left = _viewport.Width - Margin - QuestPanelWidth;
-        Rectangle panel = new(left, Margin, QuestPanelWidth, panelHeight);
+        Rectangle panel = AnchorTopRight(virtualWidth, QuestPanelWidth, panelHeight, Margin);
 
         DrawPanel(panel);
         DrawText(_questHeaderLabel, panel.X + PanelPadding, panel.Y + PanelPadding, _hintColor);
@@ -593,17 +670,17 @@ public sealed class HudRenderer : IDisposable
             for (int j = 0; j < objectives.Count; j++)
             {
                 QuestObjectiveDefinition objective = objectives[j];
-                int x = DrawText(GetObjectiveLabel(objective), panel.X + PanelPadding + 8, y, _hintColor);
-                x = DrawNumber(quest.GetObjectiveProgress(j), x + 6, y, _labelColor);
-                x = DrawGlyph('/', x + 4, y, _hintColor);
-                DrawNumber(objective.RequiredCount, x + 4, y, _labelColor);
+                int x = DrawText(GetObjectiveLabel(objective), panel.X + PanelPadding + ScaleUi(8), y, _hintColor);
+                x = DrawNumber(quest.GetObjectiveProgress(j), x + ScaleUi(6), y, _labelColor);
+                x = DrawGlyph('/', x + ScaleUi(4), y, _hintColor);
+                DrawNumber(objective.RequiredCount, x + ScaleUi(4), y, _labelColor);
                 y += LineHeight;
             }
         }
     }
 
     /// <summary>Text-only inventory overlay: item rows, a highlighted selection and the equip/use hints.</summary>
-    private void DrawInventory(int player)
+    private void DrawInventory(int player, Point virtualViewport)
     {
         InventoryComponent? inventory = null;
         bool hasInventory = player >= 0 && _inventories.TryGet(player, out inventory);
@@ -612,16 +689,12 @@ public sealed class HudRenderer : IDisposable
         int bodyRows = Math.Max(visibleRows, 1);
 
         int panelHeight = (PanelPadding * 3) + (LineHeight * (bodyRows + 4));
-        Rectangle panel = new(
-            (_viewport.Width - InventoryPanelWidth) / 2,
-            (_viewport.Height - panelHeight) / 2,
-            InventoryPanelWidth,
-            panelHeight);
+        Rectangle panel = AnchorCenter(virtualViewport.X, virtualViewport.Y, InventoryPanelWidth, panelHeight);
 
         DrawPanel(panel);
         DrawText(_inventoryTitleLabel, panel.X + PanelPadding, panel.Y + PanelPadding, _labelColor);
 
-        int y = panel.Y + PanelPadding + LineHeight + 4;
+        int y = panel.Y + PanelPadding + LineHeight + ScaleUi(4);
 
         if (!hasInventory || itemCount == 0)
         {
@@ -636,19 +709,19 @@ public sealed class HudRenderer : IDisposable
             {
                 int index = firstRow + i;
                 InventorySlot slot = inventory!.Items[index];
-                Rectangle row = new(panel.X + PanelPadding, y - 2, InventoryPanelWidth - (PanelPadding * 2), LineHeight);
+                Rectangle row = new(panel.X + PanelPadding, y - ScaleUi(2), InventoryPanelWidth - (PanelPadding * 2), LineHeight);
 
                 if (index == SelectedInventorySlot)
                 {
                     _spriteBatch.Draw(_pixel, row, _selectionColor);
                 }
 
-                int x = DrawText(GetItemLabel(slot.ItemId), panel.X + PanelPadding + 4, y, _labelColor);
+                int x = DrawText(GetItemLabel(slot.ItemId), panel.X + PanelPadding + ScaleUi(4), y, _labelColor);
 
                 if (slot.Quantity > 1)
                 {
-                    x = DrawText("x", x + 8, y, _hintColor);
-                    DrawNumber(slot.Quantity, x + 4, y, _labelColor);
+                    x = DrawText("x", x + ScaleUi(8), y, _hintColor);
+                    DrawNumber(slot.Quantity, x + ScaleUi(4), y, _labelColor);
                 }
 
                 y += LineHeight;
@@ -729,13 +802,13 @@ public sealed class HudRenderer : IDisposable
     {
         _spriteBatch.Draw(_pixel, bar, _barTrackColor);
         _spriteBatch.Draw(_pixel, GetBarFill(bar, fraction), color);
-        DrawBorder(bar, 1, _panelBorderColor);
+        DrawBorder(bar, BorderThickness, _panelBorderColor);
     }
 
     private void DrawPanel(Rectangle panel)
     {
         _spriteBatch.Draw(_pixel, panel, _panelColor);
-        DrawBorder(panel, 1, _panelBorderColor);
+        DrawBorder(panel, BorderThickness, _panelBorderColor);
     }
 
     private void DrawBorder(Rectangle box, int thickness, Color color)

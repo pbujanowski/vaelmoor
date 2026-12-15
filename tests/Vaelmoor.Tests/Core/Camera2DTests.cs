@@ -9,6 +9,21 @@ namespace Vaelmoor.Tests.Core;
 public sealed class Camera2DTests
 {
     [Fact]
+    public void ParameterlessConstructorDefaultsTo1080pAndOnePointFiveZoom()
+    {
+        Camera2D camera = new();
+
+        Assert.Equal(1920, Camera2D.VirtualWidth);
+        Assert.Equal(1080, Camera2D.VirtualHeight);
+        Assert.Equal(1.5f, Camera2D.DefaultZoom, 3);
+        Assert.Equal(1920, camera.ViewportWidth);
+        Assert.Equal(1080, camera.ViewportHeight);
+        Assert.Equal(1.5f, camera.Zoom, 3);
+        Assert.Equal(1280f, camera.ViewportWidth / camera.Zoom, 2);
+        Assert.Equal(720f, camera.ViewportHeight / camera.Zoom, 2);
+    }
+
+    [Fact]
     public void ConstructorRejectsNonPositiveViewport()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Camera2D(0, 720));

@@ -12,6 +12,92 @@ namespace Vaelmoor.Tests.UI;
 public sealed class HudRendererTests
 {
     [Fact]
+    public void UiConstantsAndAnchoringScaleCrisplyTo1080p()
+    {
+        Assert.Equal(1.5f, HudRenderer.UiScale, 3);
+        Assert.Equal(1920, HudRenderer.VirtualWidth);
+        Assert.Equal(1080, HudRenderer.VirtualHeight);
+        Assert.Equal(300, HudRenderer.BarWidth);
+        Assert.Equal(3, HudRenderer.TextScale);
+        Assert.Equal(300, HudRenderer.ScaleUi(200));
+
+        Assert.Equal(1f, HudRenderer.GetViewportScale(1920, 1080), 3);
+        Assert.Equal(new Point(1920, 1080), HudRenderer.GetVirtualViewportSize(1920, 1080));
+        Assert.Equal(new Rectangle(1920 - 24 - 510, 24, 510, 100), HudRenderer.AnchorTopRight(1920, 510, 100, 24));
+        Assert.Equal(new Rectangle((1920 - 690) / 2, (1080 - 400) / 2, 690, 400), HudRenderer.AnchorCenter(1920, 1080, 690, 400));
+    }
+
+    [Fact]
+    public void ViewportScaleClampsAndNeverDividesByZero()
+    {
+        Assert.Equal(0.5f, HudRenderer.GetViewportScale(960, 540), 3);
+        Assert.Equal(2f, HudRenderer.GetViewportScale(3840, 2160), 3);
+        Assert.Equal(HudRenderer.UiScale, HudRenderer.GetViewportScale(2880, 1620), 3);
+        Assert.Equal(1f, HudRenderer.GetViewportScale(1920, 1080), 3);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-1920, 1080)]
+    [InlineData(1920, 0)]
+    [InlineData(100, 100)]
+    public void ViewportScaleIsSafeForDegenerateSizes(int width, int height)
+    {
+        float scale = HudRenderer.GetViewportScale(width, height);
+
+        Assert.True(scale > 0f);
+        Point virtualSize = HudRenderer.GetVirtualViewportSize(width, height);
+        Assert.True(virtualSize.X >= 1 && virtualSize.Y >= 1);
+    }
+
+    [Fact]
+    public void VirtualViewportUsesTheSmallestDimension()
+    {
+        Assert.Equal(new Point(1920, 1080), HudRenderer.GetVirtualViewportSize(1920, 1080));
+        // 720p scales back up to the same 1920x1080 virtual canvas at uniform 2/3 scale.
+        Assert.Equal(new Point(1920, 1080), HudRenderer.GetVirtualViewportSize(1280, 720));
+        Assert.Equal(new Point(1920, 1080), HudRenderer.GetVirtualViewportSize(3840, 2160));
+        // Ultrawide keeps its extra width: the height dimension drives the scale.
+        Assert.Equal(new Point(2560, 1080), HudRenderer.GetVirtualViewportSize(2560, 1080));
+    }
+
+    [Fact]
+    public void ScaleUiHandlesZeroAndNegativeInput()
+    {
+        Assert.Equal(0, HudRenderer.ScaleUi(0));
+        Assert.Equal(-15, HudRenderer.ScaleUi(-10));
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void ScaleUiRejectsNonFiniteScale(float scale)
+    {
+        Assert.Equal(0, HudRenderer.ScaleUi(200, scale));
+    }
+
+    [Fact]
+    public void FullScreenRectCoversTheViewport()
+    {
+        var rect = HudRenderer.GetFullScreenRect(new Point(1920, 1080));
+        Assert.Equal(new Rectangle(0, 0, 1920, 1080), rect);
+        Assert.Equal(new Rectangle(0, 0, 0, 0), HudRenderer.GetFullScreenRect(default));
+        Assert.Equal(new Rectangle(0, 0, 0, 0), HudRenderer.GetFullScreenRect(new Point(-5, 1080)));
+    }
+
+    [Fact]
+    public void OddViewportAnchorsCenterWithoutOverflow()
+    {
+        Rectangle centered = HudRenderer.AnchorCenter(1001, 601, 690, 400);
+        Assert.Equal(new Rectangle((1001 - 690) / 2, (601 - 400) / 2, 690, 400), centered);
+        Assert.True(centered.Right <= 1001 && centered.Bottom <= 601);
+
+        Rectangle topRight = HudRenderer.AnchorTopRight(1001, 510, 100, 24);
+        Assert.Equal(new Rectangle(1001 - 24 - 510, 24, 510, 100), topRight);
+    }
+
+    [Fact]
     public void BarFractionIsTheRatioInsideThePool()
     {
         Assert.Equal(0.5f, HudRenderer.GetBarFraction(50f, 100f), 3);

@@ -4,7 +4,7 @@
 - **Title:** Vaelmoor
 - **Genre:** 2D Top-Down Dark Fantasy Action-RPG
 - **Tech Stack:** C# (.NET 10.0), MonoGame 3.8.* (DesktopGL), xUnit (Unit Tests)
-- **Visual & Audio Pipeline:** AI-generated 2D sprites (`.png` with transparent background, standardized `64x64` grid) and AI/procedural SFX & ambient loops (`.wav` / `.ogg`) loaded from `Content/Raw/` via `manifest.json`, with automatic greybox/silent fallbacks when assets are missing.
+- **Visual & Audio Pipeline:** AI-generated 2D sprites (`.png` with transparent background, standardized `128x128` grid (world units stay `64x64`; bosses `256x256`, detached `wpn_*`/`shd_*` overlays `64x64`, per T7.1)) and AI/procedural SFX & ambient loops (`.wav` / `.ogg`) loaded from `Content/Raw/` via `manifest.json`, with automatic greybox/silent fallbacks when assets are missing.
 
 ## Core Design & Input Pillars
 1. **8-Directional Aiming & Movement (No Mouse Aiming):**

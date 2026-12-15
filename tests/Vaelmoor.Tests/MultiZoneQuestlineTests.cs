@@ -250,15 +250,15 @@ public sealed class MultiZoneQuestlineTests
     [Fact]
     public void WorldToScreenProjectsThroughTheCamera()
     {
-        Camera2D camera = new(1280, 720)
+        Camera2D camera = new(1920, 1080)
         {
             Position = new Vector2(100f, 100f),
         };
 
         Vector2 screen = RenderSystem.WorldToScreen(new Vector2(150f, 100f), camera);
 
-        Assert.Equal(690f, screen.X, 3);
-        Assert.Equal(360f, screen.Y, 3);
+        Assert.Equal(1035f, screen.X, 3);
+        Assert.Equal(540f, screen.Y, 3);
     }
 
     private static int CreatePlayer(EntityManager entities)
