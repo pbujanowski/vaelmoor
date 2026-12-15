@@ -173,6 +173,14 @@ public sealed class DataIntegrityTests
                     continue;
                 }
 
+                if (objective.Type == QuestObjectiveType.KillEnemy)
+                {
+                    Assert.True(
+                        Data.Enemies.ContainsKey(objective.TargetId),
+                        $"Quest '{quest.Id}' hunts unknown enemy '{objective.TargetId}'.");
+                    continue;
+                }
+
                 Assert.True(
                     Enum.TryParse(objective.TargetId, ignoreCase: true, out EnemyArchetype archetype)
                     && Enum.IsDefined(archetype),

@@ -104,6 +104,9 @@ public sealed class EnemyDefinition
 
     /// <summary>Biomes this enemy can spawn in.</summary>
     public IReadOnlyList<string> BiomeTags { get; init; } = Array.Empty<string>();
+
+    /// <summary>Dread added to a target hit by this enemy's projectile; <c>0</c> means no Dread (T6.5).</summary>
+    public float ProjectileDread { get; init; }
 }
 
 /// <summary>
@@ -383,7 +386,10 @@ public static class DataLoader
                 EnemyRangedWeaponType,
                 MathF.Max(definition.Strength, 1f),
                 RangedWeaponComponent.DefaultProjectileSpeed,
-                definition.AttackRange));
+                definition.AttackRange,
+                1f,
+                0f,
+                MathF.Max(definition.ProjectileDread, 0f)));
         }
 
         return enemy;
@@ -561,6 +567,12 @@ public static class DataLoader
             return false;
         }
 
+        if (dto.ProjectileDread < 0f)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'projectileDread' cannot be negative.");
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(dto.DropTableId))
         {
             warn($"Skipping enemy '{id}' in {path}: missing 'dropTableId'.");
@@ -587,6 +599,7 @@ public static class DataLoader
             XPReward = dto.XPReward,
             DropTableId = dto.DropTableId.Trim(),
             BiomeTags = CopyBiomeTags(dto.BiomeTags),
+            ProjectileDread = dto.ProjectileDread,
         };
 
         return true;
@@ -676,6 +689,8 @@ public static class DataLoader
         public string? DropTableId { get; set; }
 
         public string[]? BiomeTags { get; set; }
+
+        public float ProjectileDread { get; set; }
     }
 
     private sealed class ClassDefinitionDto

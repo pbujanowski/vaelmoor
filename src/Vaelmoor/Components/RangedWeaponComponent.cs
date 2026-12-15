@@ -34,6 +34,9 @@ public struct RangedWeaponComponent
     /// <summary>Length of the slow in seconds.</summary>
     public float SlowDuration;
 
+    /// <summary>Dread added to a target hit by a shot; <c>0</c> means no Dread (T6.5).</summary>
+    public float DreadOnHit;
+
     /// <summary>
     /// Set by the projectile system once the current active swing fired; cleared when the swing ends, so one
     /// swing fires exactly one projectile.
@@ -56,7 +59,8 @@ public struct RangedWeaponComponent
         float projectileSpeed,
         float maxRange,
         float slowEffect,
-        float slowDuration)
+        float slowDuration,
+        float dreadOnHit = 0f)
     {
         WeaponType = weaponType ?? string.Empty;
         Damage = damage;
@@ -64,6 +68,7 @@ public struct RangedWeaponComponent
         MaxRange = maxRange;
         SlowEffect = slowEffect;
         SlowDuration = slowDuration;
+        DreadOnHit = dreadOnHit;
         HasFiredThisSwing = false;
     }
 }

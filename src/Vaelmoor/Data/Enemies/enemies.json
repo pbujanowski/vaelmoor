@@ -86,6 +86,71 @@
       "biomeTags": [
         "Mire"
       ]
+    },
+    {
+      "id": "CursedStag",
+      "archetype": "Beast",
+      "level": 3,
+      "maxHealth": 75,
+      "strength": 15,
+      "dexterity": 13,
+      "vitality": 8,
+      "endurance": 10,
+      "moveSpeed": 155,
+      "aggroRange": 320,
+      "attackRange": 46,
+      "windupDuration": 0.35,
+      "activeDuration": 0.15,
+      "recoveryDuration": 0.55,
+      "xpReward": 50,
+      "dropTableId": "CursedStagDrops",
+      "biomeTags": [
+        "Forest"
+      ]
+    },
+    {
+      "id": "CultistAcolyte",
+      "archetype": "Human",
+      "level": 4,
+      "maxHealth": 65,
+      "strength": 12,
+      "dexterity": 12,
+      "vitality": 8,
+      "endurance": 9,
+      "moveSpeed": 80,
+      "aggroRange": 300,
+      "attackRange": 220,
+      "windupDuration": 0.7,
+      "activeDuration": 0.1,
+      "recoveryDuration": 0.9,
+      "xpReward": 55,
+      "dropTableId": "CultistAcolyteDrops",
+      "projectileDread": 15,
+      "biomeTags": [
+        "Forest",
+        "Mire"
+      ]
+    },
+    {
+      "id": "SwampLurker",
+      "archetype": "Monster",
+      "level": 5,
+      "maxHealth": 180,
+      "strength": 18,
+      "dexterity": 6,
+      "vitality": 16,
+      "endurance": 12,
+      "moveSpeed": 55,
+      "aggroRange": 200,
+      "attackRange": 52,
+      "windupDuration": 0.9,
+      "activeDuration": 0.6,
+      "recoveryDuration": 1.0,
+      "xpReward": 90,
+      "dropTableId": "SwampLurkerDrops",
+      "biomeTags": [
+        "Mire"
+      ]
     }
   ]
 }

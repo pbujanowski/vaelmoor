@@ -167,7 +167,8 @@ public sealed class ProjectileSystem : ISystem
                 MathF.Max(weapon.Damage, 0f),
                 weapon.SlowEffect,
                 MathF.Max(weapon.SlowDuration, 0f),
-                range);
+                range,
+                MathF.Max(weapon.DreadOnHit, 0f));
         }
     }
 
@@ -388,6 +389,11 @@ public sealed class ProjectileSystem : ISystem
             damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
 
+            if (data.DreadOnHit > 0f)
+            {
+                stats.CurrentDread = Math.Clamp(stats.CurrentDread + data.DreadOnHit, 0f, StatsComponent.MaxDread);
+            }
+
             _events.Publish(new DamageDealtEvent(data.OwnerId, target, damage, isCrit: false, hitDirection));
 
             if (stats.CurrentHealth <= 0f)
@@ -492,7 +498,8 @@ public sealed class ProjectileSystem : ISystem
         float damage,
         float slowEffect,
         float slowDuration,
-        float maxRange)
+        float maxRange,
+        float dreadOnHit = 0f)
     {
         int projectile = _entities.CreateEntity();
 
@@ -507,7 +514,8 @@ public sealed class ProjectileSystem : ISystem
             damage,
             slowEffect,
             maxRange,
-            slowDuration));
+            slowDuration,
+            dreadOnHit));
 
         return projectile;
     }

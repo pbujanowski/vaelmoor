@@ -26,10 +26,13 @@ public sealed class QuestLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
 
-        Assert.Equal(3, quests.Count);
+        Assert.Equal(6, quests.Count);
         Assert.True(quests.ContainsKey("HuntTheDireWolves"));
+        Assert.True(quests.ContainsKey("PurgeTheAshSwamp"));
         Assert.True(quests.ContainsKey("BreakTheBandits"));
+        Assert.True(quests.ContainsKey("CutOffTheCult"));
         Assert.True(quests.ContainsKey("GatherGraveMoss"));
+        Assert.True(quests.ContainsKey("HeartOfTheMire"));
     }
 
     [Fact]
@@ -43,7 +46,24 @@ public sealed class QuestLoaderTests : IDisposable
         Assert.Equal("Beast", objective.TargetId);
         Assert.Equal(3, objective.RequiredCount);
         Assert.Equal(120, hunt.Rewards.XP);
-        Assert.Equal("WolfFang", Assert.Single(hunt.Rewards.ItemIds));
+        Assert.Equal(2, hunt.Rewards.ItemIds.Count);
+        Assert.All(hunt.Rewards.ItemIds, itemId => Assert.Equal("LanternOil", itemId));
+        Assert.Equal(string.Empty, hunt.PrerequisiteQuestId);
+
+        QuestDefinition purge = quests["PurgeTheAshSwamp"];
+        Assert.Equal("HuntTheDireWolves", purge.PrerequisiteQuestId);
+        Assert.Equal(QuestObjectiveType.KillArchetype, Assert.Single(purge.Objectives).Type);
+        Assert.Equal("Monster", purge.Objectives[0].TargetId);
+        Assert.Equal(5, purge.Objectives[0].RequiredCount);
+
+        QuestDefinition cult = quests["CutOffTheCult"];
+        Assert.Equal("BreakTheBandits", cult.PrerequisiteQuestId);
+        Assert.Equal(QuestObjectiveType.KillEnemy, Assert.Single(cult.Objectives).Type);
+        Assert.Equal("CultistAcolyte", cult.Objectives[0].TargetId);
+
+        QuestDefinition heart = quests["HeartOfTheMire"];
+        Assert.Equal("GatherGraveMoss", heart.PrerequisiteQuestId);
+        Assert.True(heart.CompletesCampaign);
 
         QuestDefinition gather = quests["GatherGraveMoss"];
         QuestObjectiveDefinition collect = Assert.Single(gather.Objectives);

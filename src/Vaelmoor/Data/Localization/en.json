@@ -51,6 +51,12 @@
   "quest.breakTheBandits.description": "Deserters raid the road. Kill three bandits and the trade route reopens.",
   "quest.gatherGraveMoss.title": "Gather Grave Moss",
   "quest.gatherGraveMoss.description": "Moss from a fresh grave dulls the Dread. Bring two bundles.",
+  "quest.purgeTheAshSwamp.title": "Purge the Ash Swamp",
+  "quest.purgeTheAshSwamp.description": "The mire breeds monsters. Put down five of them in the Ash Swamp.",
+  "quest.cutOffTheCult.title": "Cut Off the Cult",
+  "quest.cutOffTheCult.description": "Cultist acolytes whisper in the Ash Swamp. Silence three of their scouts.",
+  "quest.heartOfTheMire.title": "Heart of the Mire",
+  "quest.heartOfTheMire.description": "A swamp lurker carries the Heart of the Mire. Claim it and the valley is free.",
   "skill.swordMastery.name": "Sword Mastery",
   "skill.swordMastery.description": "Years of drilling turn a blade into an extension of the arm.",
   "skill.stealth.name": "Stealth",
@@ -108,5 +114,9 @@
   "item.sedativeTincture.name": "Sedative Tincture",
   "item.sedativeTincture.description": "A numbing draught that quiets the Dread without any light.",
   "item.whetstone.name": "Whetstone",
-  "item.whetstone.description": "A honing stone that sharpens a blade for a short, bloody while."
+  "item.whetstone.description": "A honing stone that sharpens a blade for a short, bloody while.",
+  "item.swampHeart.name": "Swamp Heart",
+  "item.swampHeart.description": "A cold, pulsing heart torn from a swamp lurker.",
+  "item.mireheartRelic.name": "Mireheart Relic",
+  "item.mireheartRelic.description": "A relic trinket of the old mire, proof that the swamp is cleansed."
 }

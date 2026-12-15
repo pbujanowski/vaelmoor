@@ -19,6 +19,9 @@ public enum QuestState
 
     /// <summary>The player handed the quest in and received the rewards.</summary>
     Completed,
+
+    /// <summary>The quest waits behind a prerequisite quest that is not completed yet (T6.5).</summary>
+    Locked,
 }
 
 /// <summary>Kind of counter a quest objective tracks.</summary>
@@ -29,6 +32,9 @@ public enum QuestObjectiveType
 
     /// <summary>Counts items collected by the player through <see cref="ItemCollectedEvent"/>, for example <c>GraveMoss</c>.</summary>
     CollectItem,
+
+    /// <summary>Counts kills of one enemy definition id, for example <c>CultistAcolyte</c> (T6.5).</summary>
+    KillEnemy,
 }
 
 /// <summary>One counter of a quest, loaded from <c>Data/Quests/quests.json</c>. Pure data.</summary>
@@ -72,6 +78,12 @@ public sealed class QuestDefinition
     public IReadOnlyList<QuestObjectiveDefinition> Objectives { get; init; } = Array.Empty<QuestObjectiveDefinition>();
 
     public QuestRewardDefinition Rewards { get; init; } = new();
+
+    /// <summary>Quest id that must be completed before this one unlocks; empty means always available (T6.5).</summary>
+    public string PrerequisiteQuestId { get; init; } = string.Empty;
+
+    /// <summary>True when handing this quest in completes the campaign (T6.5).</summary>
+    public bool CompletesCampaign { get; init; }
 }
 
 /// <summary>
@@ -167,6 +179,11 @@ public sealed class QuestService : IDisposable
     private readonly List<ActiveQuest> _activeQuests = new();
     private readonly HashSet<string> _completedQuestIds = new(StringComparer.OrdinalIgnoreCase);
 
+    // Quest chain indexes built once in the constructor (T6.5 audit fix). GetNextQuestId and IsCampaignComplete then
+    // read plain arrays, so no iteration over a Dictionary enumerator happens on the Interaction Update path.
+    private readonly QuestDefinition[] _campaignQuests;
+    private readonly Dictionary<string, string> _nextQuestByPrerequisite = new(StringComparer.OrdinalIgnoreCase);
+
     public QuestService(
         EntityManager entities,
         EventBus events,
@@ -187,6 +204,27 @@ public sealed class QuestService : IDisposable
         _players = entities.GetPool<PlayerTagComponent>();
         _killTracked = entities.GetPool<QuestKillTrackedComponent>();
 
+        // Chain indexes are built once here. The quest book is loaded before construction and never changes after it.
+        List<QuestDefinition> campaignQuests = new();
+
+        foreach (KeyValuePair<string, QuestDefinition> pair in quests)
+        {
+            QuestDefinition definition = pair.Value;
+
+            if (definition.CompletesCampaign)
+            {
+                campaignQuests.Add(definition);
+            }
+
+            if (!string.IsNullOrWhiteSpace(definition.PrerequisiteQuestId)
+                && !_nextQuestByPrerequisite.ContainsKey(definition.PrerequisiteQuestId))
+            {
+                _nextQuestByPrerequisite.Add(definition.PrerequisiteQuestId, definition.Id);
+            }
+        }
+
+        _campaignQuests = campaignQuests.ToArray();
+
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
         _events.Subscribe<ItemCollectedEvent>(OnItemCollected);
     }
@@ -196,6 +234,23 @@ public sealed class QuestService : IDisposable
 
     /// <summary>Ids of every handed-in quest, compared case-insensitively.</summary>
     public IReadOnlyCollection<string> CompletedQuestIds => _completedQuestIds;
+
+    /// <summary>True once a quest flagged <see cref="QuestDefinition.CompletesCampaign"/> was handed in (T6.5).</summary>
+    public bool IsCampaignComplete
+    {
+        get
+        {
+            for (int i = 0; i < _campaignQuests.Length; i++)
+            {
+                if (_completedQuestIds.Contains(_campaignQuests[i].Id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>Number of quest definitions known to the service.</summary>
     public int QuestCount => _quests.Count;
@@ -213,9 +268,41 @@ public sealed class QuestService : IDisposable
             return active.State;
         }
 
-        return !string.IsNullOrWhiteSpace(questId) && _completedQuestIds.Contains(questId)
-            ? QuestState.Completed
-            : QuestState.Available;
+        if (!string.IsNullOrWhiteSpace(questId) && _completedQuestIds.Contains(questId))
+        {
+            return QuestState.Completed;
+        }
+
+        if (!string.IsNullOrWhiteSpace(questId)
+            && _quests.TryGetValue(questId, out QuestDefinition? definition)
+            && !string.IsNullOrWhiteSpace(definition.PrerequisiteQuestId)
+            && !_completedQuestIds.Contains(definition.PrerequisiteQuestId))
+        {
+            return QuestState.Locked;
+        }
+
+        return QuestState.Available;
+    }
+
+    /// <summary>
+    /// Id of the quest whose prerequisite is <paramref name="questId"/> and that is currently available, or an empty
+    /// string when the chain ends here (T6.5). Used by NPCs to offer the next quest of their chain.
+    /// </summary>
+    public string GetNextQuestId(string questId)
+    {
+        if (string.IsNullOrWhiteSpace(questId))
+        {
+            return string.Empty;
+        }
+
+        if (_nextQuestByPrerequisite.TryGetValue(questId, out string? nextQuestId)
+            && !_completedQuestIds.Contains(nextQuestId)
+            && FindActiveQuest(nextQuestId) is null)
+        {
+            return nextQuestId;
+        }
+
+        return string.Empty;
     }
 
     /// <summary>Accepted quest of <paramref name="questId"/>, or <see langword="null"/> when it is not active.</summary>
@@ -247,6 +334,12 @@ public sealed class QuestService : IDisposable
             || !_quests.TryGetValue(questId, out QuestDefinition? definition)
             || _completedQuestIds.Contains(definition.Id)
             || FindActiveQuest(definition.Id) is not null)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(definition.PrerequisiteQuestId)
+            && !_completedQuestIds.Contains(definition.PrerequisiteQuestId))
         {
             return false;
         }
@@ -358,7 +451,10 @@ public sealed class QuestService : IDisposable
             return;
         }
 
-        if (AdvanceObjectives(QuestObjectiveType.KillArchetype, GetArchetypeName(definition.Archetype), 1))
+        bool matchedArchetype = AdvanceObjectives(QuestObjectiveType.KillArchetype, GetArchetypeName(definition.Archetype), 1);
+        bool matchedEnemy = AdvanceObjectives(QuestObjectiveType.KillEnemy, definition.Id, 1);
+
+        if (matchedArchetype || matchedEnemy)
         {
             _killTracked.Add(dead, default);
         }
@@ -595,6 +691,8 @@ public static class QuestLoader
             DescriptionKey = dto.DescriptionKey.Trim(),
             Objectives = objectives,
             Rewards = rewards,
+            PrerequisiteQuestId = dto.PrerequisiteQuestId?.Trim() ?? string.Empty,
+            CompletesCampaign = dto.CompletesCampaign,
         };
 
         return true;
@@ -726,6 +824,10 @@ public static class QuestLoader
         public QuestObjectiveDto?[]? Objectives { get; set; }
 
         public QuestRewardDto? Rewards { get; set; }
+
+        public string? PrerequisiteQuestId { get; set; }
+
+        public bool CompletesCampaign { get; set; }
     }
 
     private sealed class QuestObjectiveDto

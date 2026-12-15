@@ -29,6 +29,9 @@ public sealed class InteractionSystem : ISystem
     /// <summary>Minimum dot between the player's facing and the direction to the NPC; <c>0.5</c> is the frontal 120° cone.</summary>
     public const float FacingDotThreshold = 0.5f;
 
+    /// <summary>Maximum follow-up steps when an NPC walks its quest chain (T6.5).</summary>
+    public const int MaxChainSteps = 16;
+
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<NPCComponent> _npcs;
@@ -122,18 +125,20 @@ public sealed class InteractionSystem : ISystem
             return;
         }
 
-        switch (_quests.GetState(npc.QuestId))
+        string questId = ResolveOfferedQuest(npc.QuestId);
+
+        switch (_quests.GetState(questId))
         {
             case QuestState.Available:
-                if (_quests.AcceptQuest(npc.QuestId))
+                if (_quests.AcceptQuest(questId))
                 {
-                    RecordTransition(npc.QuestId, QuestState.InProgress);
+                    RecordTransition(questId, QuestState.InProgress);
                 }
 
                 break;
 
             case QuestState.ReadyToTurnIn:
-                if (_quests.TryTurnIn(npc.QuestId, out QuestDefinition definition))
+                if (_quests.TryTurnIn(questId, out QuestDefinition definition))
                 {
                     RecordTransition(definition.Id, QuestState.Completed);
                     GrantRewards(player, definition.Rewards);
@@ -145,9 +150,37 @@ public sealed class InteractionSystem : ISystem
                 break;
 
             default:
-                // InProgress and Completed quests only talk; the state machine moves on its own.
+                // InProgress, Locked and Completed quests only talk; the state machine moves on its own.
                 break;
         }
+    }
+
+    /// <summary>
+    /// Quest the NPC offers now: its own quest until it is completed, then each follow-up quest that names it as
+    /// the prerequisite (T6.5). The loop is bounded, so a cyclic quest chain cannot spin forever.
+    /// </summary>
+    private string ResolveOfferedQuest(string firstQuestId)
+    {
+        string questId = firstQuestId;
+
+        for (int i = 0; i < MaxChainSteps; i++)
+        {
+            if (_quests.GetState(questId) != QuestState.Completed)
+            {
+                break;
+            }
+
+            string next = _quests.GetNextQuestId(questId);
+
+            if (string.IsNullOrEmpty(next) || string.Equals(next, questId, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            questId = next;
+        }
+
+        return questId;
     }
 
     private void RecordTransition(string questId, QuestState state)

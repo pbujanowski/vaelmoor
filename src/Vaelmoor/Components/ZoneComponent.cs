@@ -39,13 +39,25 @@ public struct ZoneComponent
     /// <summary>Biomes of this zone; enemy spawns must share at least one tag.</summary>
     public string[] BiomeTags;
 
+    /// <summary>Screen-space darkness strength of the zone in the <c>0..1</c> range; <c>0</c> is fully lit (T6.5).</summary>
+    public float AmbientDarkness;
+
+    /// <summary>Radius in pixels of the light circle when the Lantern is lit (T6.5).</summary>
+    public float LanternLightRadius;
+
+    /// <summary>Radius in pixels of the narrow visibility halo when the Lantern is unlit (T6.5).</summary>
+    public float UnlitLightRadius;
+
     public ZoneComponent(
         string zoneId,
         ZoneKind kind,
         string groundTextureKey,
         string wallTextureKey,
         string ambientAudioKey,
-        string[]? biomeTags = null)
+        string[]? biomeTags = null,
+        float ambientDarkness = 0f,
+        float lanternLightRadius = 260f,
+        float unlitLightRadius = 90f)
     {
         ZoneId = zoneId ?? string.Empty;
         Kind = kind;
@@ -53,6 +65,9 @@ public struct ZoneComponent
         WallTextureKey = wallTextureKey ?? string.Empty;
         AmbientAudioKey = ambientAudioKey ?? string.Empty;
         BiomeTags = biomeTags is null ? Array.Empty<string>() : (string[])biomeTags.Clone();
+        AmbientDarkness = Math.Clamp(ambientDarkness, 0f, 1f);
+        LanternLightRadius = MathF.Max(lanternLightRadius, 0f);
+        UnlitLightRadius = MathF.Max(unlitLightRadius, 0f);
     }
 
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>

@@ -9,6 +9,9 @@
       "ambientAudioKey": "ambient_camp",
       "biomeTags": [ "Camp" ],
       "enemyWeights": {},
+      "ambientDarkness": 0.0,
+      "lanternLightRadius": 260,
+      "unlitLightRadius": 90,
       "entryPoints": {
         "default": { "x": 10, "y": 9 },
         "from_woods": { "x": 17, "y": 8 }
@@ -37,6 +40,9 @@
         "Beast": 50,
         "Human": 50
       },
+      "ambientDarkness": 0.45,
+      "lanternLightRadius": 260,
+      "unlitLightRadius": 90,
       "entryPoints": {
         "default": { "x": 3, "y": 12 },
         "from_camp": { "x": 2, "y": 12 },
@@ -61,8 +67,12 @@
       "biomeTags": [ "Mire" ],
       "enemyWeights": {
         "Monster": 70,
-        "Beast": 30
+        "Beast": 30,
+        "Human": 25
       },
+      "ambientDarkness": 0.75,
+      "lanternLightRadius": 240,
+      "unlitLightRadius": 90,
       "entryPoints": {
         "default": { "x": 3, "y": 15 },
         "from_woods": { "x": 2, "y": 15 }
