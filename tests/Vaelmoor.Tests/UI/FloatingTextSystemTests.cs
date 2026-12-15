@@ -312,6 +312,29 @@ public sealed class FloatingTextSystemTests
         system.Draw();
     }
 
+    [Fact]
+    public void LabelsRefreshOnLocalizationChanged()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "vaelmoor-float-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "en.json"), """{ "combat.text.crit": "CRIT!" }""");
+            File.WriteAllText(Path.Combine(dir, "pl.json"), """{ "combat.text.crit": "KRYT!" }""");
+            LocalizationService localization = LocalizationService.Load(dir, "en");
+            using FloatingTextSystem system = new(_entities, _events, camera: null, graphicsDevice: null, localization);
+            Assert.Equal("CRIT!", system.GetLabel(FloatingTextKind.Crit));
+
+            Assert.True(localization.SetLanguage("pl"));
+
+            Assert.Equal("KRYT!", system.GetLabel(FloatingTextKind.Crit));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private int CreateEntity(Vector2 position)
     {
         int entity = _entities.CreateEntity();

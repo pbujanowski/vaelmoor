@@ -3,6 +3,13 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Vaelmoor.Services;
 
+/// <summary>Device the player used last (T7.3). Drives the keyboard or gamepad prompts of the HUD legend.</summary>
+public enum InputDeviceType
+{
+    Keyboard,
+    GamePad,
+}
+
 /// <summary>
 /// Polls keyboard, mouse and gamepad once per frame and exposes game intents.
 /// "Pressed" values are edge-triggered: they are true for one frame only.
@@ -20,6 +27,9 @@ public sealed class InputService
     public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
     public const Keys DebugToggleKey = Keys.F1;
+
+    /// <summary>Keyboard key that shows or hides the HUD control legend (T7.3).</summary>
+    public const Keys LegendToggleKey = Keys.H;
     public const Keys PauseKey = Keys.Escape;
     public const Keys RespawnKey = Keys.R;
     public const Keys ContinueKey = Keys.Enter;
@@ -36,25 +46,40 @@ public sealed class InputService
     public const Buttons CrouchButton = Buttons.RightStick;
     public const Buttons LanternButton = Buttons.RightShoulder;
     public const Buttons DebugToggleButton = Buttons.Back;
+
+    /// <summary>GamePad button that shows or hides the HUD control legend; never <see cref="DebugToggleButton"/> (T7.3).</summary>
+    public const Buttons LegendToggleButton = Buttons.DPadDown;
     public const Buttons PauseButton = Buttons.Start;
 
+    // Every enum value is copied once at static init, so the device scan never allocates inside Update().
+    private static readonly Keys[] _allKeys = Enum.GetValues<Keys>();
+    private static readonly Buttons[] _allButtons = Enum.GetValues<Buttons>();
+
     private readonly IInputSource _source;
+    private readonly EventBus? _events;
 
     private KeyboardState _previousKeyboard;
     private MouseState _previousMouse;
     private GamePadState _previousGamePad;
     private bool _hasPreviousSnapshot;
 
-    public InputService()
-        : this(new MonoGameInputSource())
+    public InputService(EventBus? events = null)
+        : this(new MonoGameInputSource(), events)
     {
     }
 
-    public InputService(IInputSource source)
+    public InputService(IInputSource source, EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         _source = source;
+        _events = events;
     }
+
+    /// <summary>Device the player used last; starts on <see cref="InputDeviceType.Keyboard"/> (T7.3).</summary>
+    public InputDeviceType ActiveDevice { get; private set; } = InputDeviceType.Keyboard;
+
+    /// <summary>True for one frame when the legend toggle was pressed (H or DPad down).</summary>
+    public bool IsLegendTogglePressed { get; private set; }
 
     /// <summary>Move axis in screen space: X right, Y down. Length is at most 1.</summary>
     public Vector2 MoveDirection { get; private set; }
@@ -130,14 +155,84 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, DebugToggleButton);
         IsPausePressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
             || IsButtonPressed(gamePad, previousGamePad, PauseButton);
+        IsLegendTogglePressed = IsKeyPressed(keyboard, previousKeyboard, LegendToggleKey)
+            || IsButtonPressed(gamePad, previousGamePad, LegendToggleButton);
         IsRespawnPressed = IsKeyPressed(keyboard, previousKeyboard, RespawnKey);
         IsContinuePressed = IsKeyPressed(keyboard, previousKeyboard, ContinueKey);
         ClassSelectionPressed = ReadClassSelection(keyboard, previousKeyboard);
+        UpdateActiveDevice(keyboard, mouse, gamePad);
 
         _previousKeyboard = keyboard;
         _previousMouse = mouse;
         _previousGamePad = gamePad;
         _hasPreviousSnapshot = true;
+    }
+
+    /// <summary>
+    /// Switches <see cref="ActiveDevice"/> to the device that is in use and publishes one
+    /// <see cref="InputDeviceChangedEvent"/> per real switch. GamePad activity wins over keyboard activity on the
+    /// same frame, so an explicit button press or stick push is never lost.
+    /// </summary>
+    private void UpdateActiveDevice(KeyboardState keyboard, MouseState mouse, GamePadState gamePad)
+    {
+        InputDeviceType detected = ActiveDevice;
+
+        if (HasGamePadActivity(gamePad))
+        {
+            detected = InputDeviceType.GamePad;
+        }
+        else if (HasKeyboardActivity(keyboard, mouse))
+        {
+            detected = InputDeviceType.Keyboard;
+        }
+
+        if (detected == ActiveDevice)
+        {
+            return;
+        }
+
+        ActiveDevice = detected;
+        _events?.Publish(new InputDeviceChangedEvent(detected));
+    }
+
+    private static bool HasGamePadActivity(GamePadState gamePad)
+    {
+        Vector2 left = gamePad.ThumbSticks.Left;
+        Vector2 right = gamePad.ThumbSticks.Right;
+        float deadZoneSquared = StickDeadZone * StickDeadZone;
+
+        if (left.LengthSquared() > deadZoneSquared || right.LengthSquared() > deadZoneSquared)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < _allButtons.Length; i++)
+        {
+            if (gamePad.IsButtonDown(_allButtons[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasKeyboardActivity(KeyboardState keyboard, MouseState mouse)
+    {
+        if (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < _allKeys.Length; i++)
+        {
+            if (keyboard.IsKeyDown(_allKeys[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static Vector2 ReadMoveDirection(KeyboardState keyboard, GamePadState gamePad)

@@ -174,7 +174,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
-        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests);
+        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
@@ -185,6 +185,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _states = new GameStateManager(this, _input);
         _states.SetCanContinue(_save.HasSave);
         _continueLabel = _localization.Get("menu.continue");
+        _localization.Changed += OnLocalizationChanged;
         _audio = new AudioService(_world.Entities, _world.Events, new SoundEffectOutput(_assets, Warn));
 
         _ui = new SpriteBatch(GraphicsDevice);
@@ -212,6 +213,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     protected override void UnloadContent()
     {
         Window.ClientSizeChanged -= OnClientSizeChanged;
+        _localization.Changed -= OnLocalizationChanged;
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
         _world.Events.Unsubscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
@@ -692,6 +694,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         {
             Warn($"Auto-save after quest '{evt.QuestId}' failed.");
         }
+    }
+
+    /// <summary>Refreshes the cached Continue label after a language switch (T7.3).</summary>
+    private void OnLocalizationChanged(LocalizationChangedEvent evt)
+    {
+        _continueLabel = _localization.Get("menu.continue");
     }
 
     private static void Warn(string message)

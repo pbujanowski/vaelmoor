@@ -166,6 +166,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private readonly Texture2D? _pixel;
     private readonly FloatingText[] _popups = new FloatingText[MaxPopups];
     private readonly string[] _labels = new string[Enum.GetValues<FloatingTextKind>().Length];
+    private readonly LocalizationService? _localization;
 
     private readonly Action<DamageDealtEvent> _damageHandler;
     private readonly Action<BackstabEvent> _backstabHandler;
@@ -199,12 +200,10 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _transforms = entities.GetPool<TransformComponent>();
         _events = events;
         _camera = camera;
+        _localization = localization;
 
         // Resolve the tag text once, so drawing stays a plain array lookup (AGENTS.md localization rule).
-        for (int kind = 0; kind < _labels.Length; kind++)
-        {
-            _labels[kind] = ResolveLabel((FloatingTextKind)kind, localization);
-        }
+        RefreshLabels();
 
         if (graphicsDevice is not null)
         {
@@ -227,6 +226,24 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Subscribe(_dreadThresholdHandler);
         _events.Subscribe(_lanternUnavailableHandler);
 
+        if (_localization is not null)
+        {
+            _localization.Changed += OnLocalizationChanged;
+        }
+    }
+
+    /// <summary>Re-resolves every cached tag label after a language switch (T7.3).</summary>
+    private void OnLocalizationChanged(LocalizationChangedEvent evt)
+    {
+        RefreshLabels();
+    }
+
+    private void RefreshLabels()
+    {
+        for (int kind = 0; kind < _labels.Length; kind++)
+        {
+            _labels[kind] = ResolveLabel((FloatingTextKind)kind, _localization);
+        }
     }
 
     /// <summary>True when the system has no graphics device and therefore never draws.</summary>
@@ -430,6 +447,11 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Unsubscribe(_dreadMaxHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
         _events.Unsubscribe(_lanternUnavailableHandler);
+
+        if (_localization is not null)
+        {
+            _localization.Changed -= OnLocalizationChanged;
+        }
 
         _spriteBatch?.Dispose();
         _pixel?.Dispose();
