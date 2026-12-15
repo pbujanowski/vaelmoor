@@ -51,6 +51,12 @@
   "quest.breakTheBandits.description": "Dezerterzy napadają na trakt. Zabij trzech bandytów, a szlak handlowy znów będzie bezpieczny.",
   "quest.gatherGraveMoss.title": "Zbierz mch z grobu",
   "quest.gatherGraveMoss.description": "Mech ze świeżego grobu łagodzi Grozę. Przynieś dwa pęki.",
+  "quest.purgeTheAshSwamp.title": "Oczyść Popielne Bagno",
+  "quest.purgeTheAshSwamp.description": "Bagno rodzi potwory. Zabij pięć z nich w Popielnym Bagnie.",
+  "quest.cutOffTheCult.title": "Odciąć Kult",
+  "quest.cutOffTheCult.description": "Akolicy kultu szepczą w Popielnym Bagnie. Ucisz trzech ich zwiadowców.",
+  "quest.heartOfTheMire.title": "Serce Bagien",
+  "quest.heartOfTheMire.description": "Bagnowy czyhacz nosi Serce Bagien. Odbierz je, a dolina będzie wolna.",
   "skill.swordMastery.name": "Mistrzostwo Miecza",
   "skill.swordMastery.description": "Lata ćwiczeń czynią z ostrza przedłużenie ramienia.",
   "skill.stealth.name": "Skradanie",
@@ -108,5 +114,9 @@
   "item.sedativeTincture.name": "Nalewka Uspokajająca",
   "item.sedativeTincture.description": "Tłumiąca nalewka, która ucisza Grozę bez światła.",
   "item.whetstone.name": "Osełka",
-  "item.whetstone.description": "Kamień do ostrzenia, który na krótko zaostrza klingę."
+  "item.whetstone.description": "Kamień do ostrzenia, który na krótko zaostrza klingę.",
+  "item.swampHeart.name": "Bagnowe Serce",
+  "item.swampHeart.description": "Zimne, pulsujące serce wydarte z bagnowego czyhacza.",
+  "item.mireheartRelic.name": "Relikwia Bagiennego Serca",
+  "item.mireheartRelic.description": "Relikwia starego bagna, dowód że bagno zostało oczyszczone."
 }

@@ -11,7 +11,7 @@ public sealed class ZoneLoaderServiceTests : IDisposable
 {
     private static readonly string[] _expectedForestTags = { "Forest", "Ruins" };
     private static readonly string[] _expectedMireTags = { "Mire" };
-    private static readonly string[] _expectedForestCandidates = { "BanditArcher", "DeserterBandit", "DireWolf" };
+    private static readonly string[] _expectedForestCandidates = { "BanditArcher", "CultistAcolyte", "CursedStag", "DeserterBandit", "DireWolf" };
 
     private readonly string _directory;
 
@@ -467,7 +467,9 @@ public sealed class ZoneLoaderServiceTests : IDisposable
             Assert.True(
                 key == DataLoader.GetEnemyTextureKey("DireWolf")
                 || key == DataLoader.GetEnemyTextureKey("DeserterBandit")
-                || key == DataLoader.GetEnemyTextureKey("BanditArcher"),
+                || key == DataLoader.GetEnemyTextureKey("BanditArcher")
+                || key == DataLoader.GetEnemyTextureKey("CursedStag")
+                || key == DataLoader.GetEnemyTextureKey("CultistAcolyte"),
                 $"Unexpected enemy spawned: {key}");
         }
     }

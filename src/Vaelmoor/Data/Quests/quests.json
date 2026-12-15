@@ -10,7 +10,25 @@
       "rewards": {
         "xp": 120,
         "itemIds": [
-          "WolfFang"
+          "LanternOil",
+          "LanternOil"
+        ]
+      }
+    },
+    {
+      "id": "PurgeTheAshSwamp",
+      "titleKey": "quest.purgeTheAshSwamp.title",
+      "descriptionKey": "quest.purgeTheAshSwamp.description",
+      "prerequisiteQuestId": "HuntTheDireWolves",
+      "objectives": [
+        { "type": "KillArchetype", "targetId": "Monster", "requiredCount": 5 }
+      ],
+      "rewards": {
+        "xp": 320,
+        "itemIds": [
+          "WatchmanHalberd",
+          "ShadowfangKris",
+          "BlessedRepeater"
         ]
       }
     },
@@ -24,7 +42,23 @@
       "rewards": {
         "xp": 160,
         "itemIds": [
-          "HealingDraught",
+          "WardenChainmail"
+        ]
+      }
+    },
+    {
+      "id": "CutOffTheCult",
+      "titleKey": "quest.cutOffTheCult.title",
+      "descriptionKey": "quest.cutOffTheCult.description",
+      "prerequisiteQuestId": "BreakTheBandits",
+      "objectives": [
+        { "type": "KillEnemy", "targetId": "CultistAcolyte", "requiredCount": 3 }
+      ],
+      "rewards": {
+        "xp": 220,
+        "itemIds": [
+          "LanternOil",
+          "LanternOil",
           "LanternOil"
         ]
       }
@@ -39,8 +73,24 @@
       "rewards": {
         "xp": 80,
         "itemIds": [
-          "StaminaTonic",
+          "SedativeTincture",
           "SedativeTincture"
+        ]
+      }
+    },
+    {
+      "id": "HeartOfTheMire",
+      "titleKey": "quest.heartOfTheMire.title",
+      "descriptionKey": "quest.heartOfTheMire.description",
+      "prerequisiteQuestId": "GatherGraveMoss",
+      "completesCampaign": true,
+      "objectives": [
+        { "type": "CollectItem", "targetId": "SwampHeart", "requiredCount": 1 }
+      ],
+      "rewards": {
+        "xp": 400,
+        "itemIds": [
+          "MireheartRelic"
         ]
       }
     }

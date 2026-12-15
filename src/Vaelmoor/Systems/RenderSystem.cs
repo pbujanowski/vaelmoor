@@ -28,6 +28,14 @@ public sealed class RenderSystem : IDisposable
     private static readonly Color _wallWoodsColor = new(34, 58, 40);
     private static readonly Color _wallSwampColor = new(94, 106, 68);
     private static readonly Color _worldPortalColor = new(64, 220, 230);
+    private static readonly Color _darknessColor = new(0, 0, 0);
+    private static readonly Color _lanternGlowColor = new(242, 161, 60);
+
+    /// <summary>Side length in pixels of the generated radial light and glow textures (T6.5).</summary>
+    public const int LightTextureSize = 128;
+
+    /// <summary>Peak alpha of the warm additive glow inside the lantern light circle (T6.5).</summary>
+    public const float LanternGlowStrength = 0.3f;
 
     // Cached once so Span.Sort never has to box a struct comparer or allocate a delegate per frame.
     private static readonly Comparison<RenderEntry> _sortComparison = CompareEntries;
@@ -39,9 +47,14 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<SpriteAnimationComponent> _animations;
+    private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<StatsComponent> _stats;
     private readonly Camera2D _camera;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
+    private readonly Texture2D _lightTexture;
+    private readonly Texture2D _glowTexture;
     private readonly Func<string, Texture2D?>? _textureLookup;
     private readonly Action<string> _warningSink;
 
@@ -71,6 +84,9 @@ public sealed class RenderSystem : IDisposable
         _players = entities.GetPool<PlayerTagComponent>();
         _actions = entities.GetPool<ActionStateComponent>();
         _animations = entities.GetPool<SpriteAnimationComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _stats = entities.GetPool<StatsComponent>();
         _camera = camera;
         _textureLookup = textureLookup;
         _warningSink = warningSink ?? DefaultWarningSink;
@@ -78,6 +94,73 @@ public sealed class RenderSystem : IDisposable
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _pixel = new Texture2D(graphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
+        _lightTexture = CreateRadialTexture(graphicsDevice, _darknessColor);
+        _glowTexture = CreateRadialTexture(graphicsDevice, _lanternGlowColor);
+    }
+
+    /// <summary>
+    /// Screen-space darkness of a zone: <c>0</c> in a safe hub or when the data has no darkness, otherwise the
+    /// zone's <see cref="ZoneComponent.AmbientDarkness"/> (T6.5).
+    /// </summary>
+    public static float GetDarknessLevel(in ZoneComponent zone)
+    {
+        if (zone.Kind == ZoneKind.Safe)
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(zone.AmbientDarkness, 0f, 1f);
+    }
+
+    /// <summary>Screen-space overlay tint for a darkness level in the <c>0..1</c> range: black with the level as alpha (T6.5).</summary>
+    public static Color GetDarknessTint(float darkness)
+    {
+        byte alpha = (byte)MathF.Round(Math.Clamp(darkness, 0f, 1f) * 255f);
+        return new Color(_darknessColor.R, _darknessColor.G, _darknessColor.B, alpha);
+    }
+
+    /// <summary>Radius in world pixels of the clear light circle: the lit lantern radius or the unlit halo (T6.5).</summary>
+    public static float GetLightRadius(in ZoneComponent zone, bool isLanternLit)
+    {
+        return MathF.Max(isLanternLit ? zone.LanternLightRadius : zone.UnlitLightRadius, 0f);
+    }
+
+    /// <summary>World position projected to screen pixels through the camera (T6.5).</summary>
+    public static Vector2 WorldToScreen(Vector2 worldPosition, Camera2D camera)
+    {
+        Vector2 offset = worldPosition - (camera.Position + camera.ShakeOffset);
+        float zoom = MathF.Max(camera.Zoom, 0.01f);
+        return (offset * zoom) + new Vector2(camera.ViewportWidth * 0.5f, camera.ViewportHeight * 0.5f);
+    }
+
+    /// <summary>
+    /// Builds a radial 128x128 texture once at startup: dark texture with alpha rising from clear center to full
+    /// edge, or warm glow with alpha fading from center to zero edge. Built outside Draw, so drawing allocates nothing.
+    /// </summary>
+    private static Texture2D CreateRadialTexture(GraphicsDevice graphicsDevice, Color color)
+    {
+        Texture2D texture = new(graphicsDevice, LightTextureSize, LightTextureSize);
+        Color[] pixels = new Color[LightTextureSize * LightTextureSize];
+        float center = (LightTextureSize - 1) * 0.5f;
+        bool isGlow = color.R > 0 || color.G > 0 || color.B > 0;
+
+        for (int y = 0; y < LightTextureSize; y++)
+        {
+            for (int x = 0; x < LightTextureSize; x++)
+            {
+                float dx = (x - center) / center;
+                float dy = (y - center) / center;
+                float distance = MathF.Sqrt((dx * dx) + (dy * dy));
+                float t = Math.Clamp(distance, 0f, 1f);
+                float alpha = isGlow
+                    ? MathF.Pow(1f - t, 1.5f) * LanternGlowStrength
+                    : (t * t) * (3f - (2f * t));
+                pixels[(y * LightTextureSize) + x] = new Color(color.R, color.G, color.B, (byte)MathF.Round(alpha * 255f));
+            }
+        }
+
+        texture.SetData(pixels);
+        return texture;
     }
 
     /// <summary>Centered screen rectangle of a sprite: position minus half the size.</summary>
@@ -326,6 +409,139 @@ public sealed class RenderSystem : IDisposable
         }
 
         _spriteBatch.End();
+
+        DrawDarknessOverlay();
+    }
+
+    /// <summary>
+    /// Screen-space darkness overlay (T6.5). Drawn after the world entities and before the floating text and HUD,
+    /// so those stay fully readable. Four dark rectangles cover the viewport outside the light circle's bounding
+    /// square and one radial texture covers the square itself, so no pixel is darkened twice. The lit lantern adds a
+    /// warm additive glow. Uses only pre-built textures, so a frame allocates nothing.
+    /// </summary>
+    private void DrawDarknessOverlay()
+    {
+        if (!TryGetLivingPlayer(out int player, out Vector2 playerPosition))
+        {
+            return;
+        }
+
+        if (!_zones.TryGet(player, out ZoneComponent zone))
+        {
+            return;
+        }
+
+        float darkness = GetDarknessLevel(in zone);
+
+        if (darkness <= 0f)
+        {
+            return;
+        }
+
+        bool isLanternLit = _stealths.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
+        float radius = GetLightRadius(in zone, isLanternLit);
+
+        if (radius <= 0f)
+        {
+            return;
+        }
+
+        Vector2 screenPosition = WorldToScreen(playerPosition, _camera);
+        float screenRadius = radius * MathF.Max(_camera.Zoom, 0.01f);
+        int width = _camera.ViewportWidth;
+        int height = _camera.ViewportHeight;
+        int centerX = (int)MathF.Round(screenPosition.X);
+        int centerY = (int)MathF.Round(screenPosition.Y);
+        int r = (int)MathF.Ceiling(screenRadius);
+        int left = centerX - r;
+        int right = centerX + r;
+        int top = centerY - r;
+        int bottom = centerY + r;
+        Color darkTint = GetDarknessTint(darkness);
+
+        _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.AlphaBlend);
+
+        int clampedTop = Math.Clamp(top, 0, height);
+        int clampedBottom = Math.Clamp(bottom, 0, height);
+        int clampedLeft = Math.Clamp(left, 0, width);
+        int clampedRight = Math.Clamp(right, 0, width);
+
+        if (clampedTop > 0)
+        {
+            _spriteBatch.Draw(_pixel, new Rectangle(0, 0, width, clampedTop), darkTint);
+        }
+
+        if (clampedBottom < height)
+        {
+            _spriteBatch.Draw(_pixel, new Rectangle(0, clampedBottom, width, height - clampedBottom), darkTint);
+        }
+
+        int bandHeight = clampedBottom - clampedTop;
+
+        if (bandHeight > 0)
+        {
+            if (clampedLeft > 0)
+            {
+                _spriteBatch.Draw(_pixel, new Rectangle(0, clampedTop, clampedLeft, bandHeight), darkTint);
+            }
+
+            if (clampedRight < width)
+            {
+                _spriteBatch.Draw(_pixel, new Rectangle(clampedRight, clampedTop, width - clampedRight, bandHeight), darkTint);
+            }
+        }
+
+        if (r > 0)
+        {
+            Rectangle circleBounds = new(left, top, r * 2, r * 2);
+            _spriteBatch.Draw(_lightTexture, circleBounds, darkTint);
+            _spriteBatch.End();
+
+            if (isLanternLit)
+            {
+                _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.Additive);
+                _spriteBatch.Draw(_glowTexture, circleBounds, Color.White);
+                _spriteBatch.End();
+            }
+        }
+        else
+        {
+            _spriteBatch.End();
+        }
+    }
+
+    /// <summary>Position of the first living player, if one has a transform.</summary>
+    private bool TryGetLivingPlayer(out int player, out Vector2 position)
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int candidate = players[i];
+
+            if (!_transforms.Contains(candidate))
+            {
+                continue;
+            }
+
+            if (_statsContainsDead(candidate))
+            {
+                continue;
+            }
+
+            player = candidate;
+            position = _transforms.Get(candidate).Position;
+            return true;
+        }
+
+        player = EntityManager.InvalidEntity;
+        position = default;
+        return false;
+    }
+
+    private bool _statsContainsDead(int entity)
+    {
+        return _stats.TryGet(entity, out StatsComponent stats) && stats.CurrentHealth <= 0f;
     }
 
     /// <summary>
@@ -502,6 +718,8 @@ public sealed class RenderSystem : IDisposable
     {
         _spriteBatch.Dispose();
         _pixel.Dispose();
+        _lightTexture.Dispose();
+        _glowTexture.Dispose();
     }
 
     private static void DefaultWarningSink(string message)

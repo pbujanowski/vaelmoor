@@ -39,6 +39,9 @@ public struct ProjectileComponent
     /// <summary>Length of the slow in seconds; the slow is skipped when it is zero.</summary>
     public float SlowDuration;
 
+    /// <summary>Dread added to the first target hit; <c>0</c> means no Dread (T6.5).</summary>
+    public float DreadOnHit;
+
     public ProjectileComponent(
         int ownerId,
         Faction ownerFaction,
@@ -59,7 +62,8 @@ public struct ProjectileComponent
         float damage,
         float slowEffect,
         float maxRange,
-        float slowDuration)
+        float slowDuration,
+        float dreadOnHit = 0f)
     {
         OwnerId = ownerId;
         OwnerFaction = ownerFaction;
@@ -70,5 +74,6 @@ public struct ProjectileComponent
         MaxRange = maxRange;
         DistanceTraveled = 0f;
         SlowDuration = slowDuration;
+        DreadOnHit = dreadOnHit;
     }
 }

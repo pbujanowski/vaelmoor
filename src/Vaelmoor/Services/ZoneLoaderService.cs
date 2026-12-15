@@ -41,6 +41,15 @@ public sealed class ZoneDefinition
     public IReadOnlyDictionary<EnemyArchetype, int> EnemyWeights { get; init; } =
         new Dictionary<EnemyArchetype, int>();
 
+    /// <summary>Screen-space darkness strength of the zone in the <c>0..1</c> range (T6.5).</summary>
+    public float AmbientDarkness { get; init; }
+
+    /// <summary>Radius in pixels of the lantern light circle while the Lantern is lit (T6.5).</summary>
+    public float LanternLightRadius { get; init; } = ZoneLoaderService.DefaultLanternLightRadius;
+
+    /// <summary>Radius in pixels of the narrow visibility halo while the Lantern is unlit (T6.5).</summary>
+    public float UnlitLightRadius { get; init; } = ZoneLoaderService.DefaultUnlitLightRadius;
+
     /// <summary>
     /// Named arrival tiles, keyed by entry tag (for example <c>from_camp</c>) with a case-insensitive comparer.
     /// <c>default</c> is the fallback for every tag the zone does not name.
@@ -367,6 +376,12 @@ public static class ZoneLoaderService
     /// <summary>Collider height of a named NPC body in pixels.</summary>
     public const int NamedNpcColliderHeight = 24;
 
+    /// <summary>Default radius in pixels of the lit lantern light circle when the data omits it (T6.5).</summary>
+    public const float DefaultLanternLightRadius = 260f;
+
+    /// <summary>Default radius in pixels of the unlit visibility halo when the data omits it (T6.5).</summary>
+    public const float DefaultUnlitLightRadius = 90f;
+
     private const string ZonesFolderName = "Zones";
 
     private const byte TransparentAlphaThreshold = 128;
@@ -473,7 +488,10 @@ public static class ZoneLoaderService
             definition.GroundTextureKey,
             definition.WallTextureKey,
             definition.AmbientAudioKey,
-            biomeTags);
+            biomeTags,
+            definition.AmbientDarkness,
+            definition.LanternLightRadius,
+            definition.UnlitLightRadius);
     }
 
     /// <summary>
@@ -990,6 +1008,9 @@ public static class ZoneLoaderService
             AmbientAudioKey = dto.AmbientAudioKey.Trim(),
             BiomeTags = CopyTags(dto.BiomeTags),
             EnemyWeights = weights,
+            AmbientDarkness = Math.Clamp(dto.AmbientDarkness, 0f, 1f),
+            LanternLightRadius = dto.LanternLightRadius > 0f ? dto.LanternLightRadius : DefaultLanternLightRadius,
+            UnlitLightRadius = dto.UnlitLightRadius > 0f ? dto.UnlitLightRadius : DefaultUnlitLightRadius,
             EntryPoints = CopyEntryPoints(dto.EntryPoints, id, path, warn),
             Portals = CopyPortals(dto.Portals, id, path, warn),
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
@@ -1240,6 +1261,12 @@ public static class ZoneLoaderService
         public string[]? BiomeTags { get; set; }
 
         public Dictionary<string, int>? EnemyWeights { get; set; }
+
+        public float AmbientDarkness { get; set; }
+
+        public float LanternLightRadius { get; set; }
+
+        public float UnlitLightRadius { get; set; }
 
         public Dictionary<string, TileDto?>? EntryPoints { get; set; }
 

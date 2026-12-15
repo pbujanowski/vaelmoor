@@ -504,6 +504,74 @@ def draw_mireghoul() -> Canvas:
     return c
 
 
+def draw_cursedstag() -> Canvas:
+    c = Canvas()
+    # Lean cursed body with a hunched shoulder hump.
+    c.ellipse(32, 30, 13, 12, ASH)
+    c.ellipse(32, 25, 10, 9, ASH_LIGHT)
+    c.ellipse(32, 33, 9, 9, (0x54, 0x4C, 0x41))
+    # Twisted bone antlers, top at y=9.
+    for side in (-1, 1):
+        base_x = 32 + (side * 9)
+        c.line(base_x, 18, base_x + (side * 4), 12, BONE_DARK, 2)
+        c.line(base_x + (side * 4), 12, base_x + (side * 7), 9, BONE_DARK, 2)
+        c.line(base_x + (side * 2), 15, base_x + (side * 8), 15, BONE, 2)
+        c.line(base_x, 18, base_x + (side * 10), 19, BONE_DARK, 2)
+    # Four tapered legs with broad hooves on the y=54 line.
+    for x, shade in ((20, ASH), (26, ASH_LIGHT), (36, ASH_LIGHT), (42, ASH)):
+        c.poly([(x, 38), (x + 5, 38), (x + 5, 52), (x - 1, 52)], shade)
+        c.rect(x - 2, 51, x + 5, 54, (0x3A, 0x32, 0x2B))
+    # Head facing the camera with a pale muzzle.
+    c.ellipse(32, 43, 8, 7, ASH_LIGHT)
+    c.ellipse(32, 49, 5, 5, BONE_DARK)
+    c.rect(29, 51, 35, 54, (0x3A, 0x32, 0x2B))
+
+    c.shade()
+    c.outline()
+
+    # Glowing cursed eyes after the rim.
+    c.put(28, 42, (0xC0, 0x3A, 0x2E))
+    c.put(29, 42, (0xC0, 0x3A, 0x2E))
+    c.put(35, 42, (0xC0, 0x3A, 0x2E))
+    c.put(36, 42, (0xC0, 0x3A, 0x2E))
+    return c
+
+
+def draw_swamplurker() -> Canvas:
+    c = Canvas()
+    # Huge hunched back draped in rotting mire cloth.
+    c.ellipse(32, 30, 15, 14, GHOUL_DARK)
+    c.poly([(18, 28), (46, 28), (42, 46), (36, 40), (32, 48), (27, 40), (22, 46)], (0x3D, 0x44, 0x3E))
+    # Long grasping arms.
+    c.rect(14, 26, 19, 50, GHOUL)
+    c.rect(45, 26, 50, 50, GHOUL)
+    c.rect(13, 48, 19, 53, GHOUL_DARK)
+    c.rect(45, 48, 51, 53, GHOUL_DARK)
+    # Short legs.
+    c.rect(25, 42, 30, 52, GHOUL_DARK)
+    c.rect(34, 42, 39, 52, GHOUL_DARK)
+    c.rect(23, 51, 30, 54, GHOUL)
+    c.rect(34, 51, 41, 54, GHOUL)
+    # Low skull head with a bony crest, top at y=9.
+    c.ellipse(32, 18, 8, 9, GHOUL)
+    c.ellipse(32, 21, 5, 5, (0x53, 0x5A, 0x52))
+    c.rect(27, 9, 29, 14, BONE_DARK)
+    c.rect(35, 9, 37, 14, BONE_DARK)
+    c.rect(31, 8, 33, 13, BONE)
+    c.rect(29, 15, 35, 16, TEAL_DARK)
+    # Ribs.
+    for y in (27, 31, 35):
+        c.rect(26, y, 38, y + 1, BONE_DARK)
+
+    c.shade()
+    c.outline()
+
+    c.put(29, 18, TEAL_LIGHT)
+    c.put(35, 18, TEAL_LIGHT)
+    c.put(31, 24, TEAL)
+    return c
+
+
 def draw_campfire() -> Canvas:
     c = Canvas()
     # Stone ring.
@@ -778,6 +846,20 @@ def build_sprites() -> dict[str, Canvas]:
         face=SKIN_DARK,
     )
     sprites["enemy_mireghoul"] = draw_mireghoul()
+    sprites["enemy_cursedstag"] = draw_cursedstag()
+    sprites["enemy_cultistacolyte"] = draw_humanoid(
+        cloak=(0x2E, 0x24, 0x3A),
+        body=(0x3E, 0x30, 0x4E),
+        trim=CRIMSON,
+        leg=(0x24, 0x1E, 0x2C),
+        boot=(0x1A, 0x16, 0x22),
+        head=(0x2E, 0x24, 0x3A),
+        hood=True,
+        staff=True,
+        accent=TEAL_LIGHT,
+        face=(0x8C, 0x94, 0x88),
+    )
+    sprites["enemy_swamplurker"] = draw_swamplurker()
     sprites["npc_warden"] = draw_humanoid(
         cloak=SLATE,
         body=(0x3F, 0x5A, 0x7A),

@@ -47,3 +47,4 @@
 - [x] **T6.2:** Zone Layout Maps & Biome Wall Differentiation
 - [x] **T6.3:** AI Visual & Audio Asset Production Pipeline & Art Bible
 - [x] **T6.4:** Lantern Fuel Economy, Dread Thresholds & Item Expansion
+- [x] **T6.5:** Multi-Zone Questline, New Enemies & Dynamic Darkness Overlay

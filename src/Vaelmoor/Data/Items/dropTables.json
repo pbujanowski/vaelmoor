@@ -28,6 +28,30 @@
         { "itemId": "BlessedRepeater", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 },
         { "itemId": "BogwalkerBoots", "minQuantity": 1, "maxQuantity": 1, "chance": 0.1 }
       ]
+    },
+    {
+      "id": "CursedStagDrops",
+      "drops": [
+        { "itemId": "BeastHide", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
+        { "itemId": "WolfFang", "minQuantity": 1, "maxQuantity": 1, "chance": 0.3 },
+        { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 1, "chance": 0.15 }
+      ]
+    },
+    {
+      "id": "CultistAcolyteDrops",
+      "drops": [
+        { "itemId": "BanditCoin", "minQuantity": 1, "maxQuantity": 3, "chance": 0.7 },
+        { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 },
+        { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 1, "chance": 0.25 }
+      ]
+    },
+    {
+      "id": "SwampLurkerDrops",
+      "drops": [
+        { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
+        { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
+        { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 }
+      ]
     }
   ]
 }

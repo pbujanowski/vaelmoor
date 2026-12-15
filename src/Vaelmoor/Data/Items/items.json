@@ -218,6 +218,18 @@
       "nameKey": "item.ghoulEssence.name",
       "descriptionKey": "item.ghoulEssence.description",
       "type": "QuestItem"
+    },
+    {
+      "id": "SwampHeart",
+      "nameKey": "item.swampHeart.name",
+      "descriptionKey": "item.swampHeart.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "MireheartRelic",
+      "nameKey": "item.mireheartRelic.name",
+      "descriptionKey": "item.mireheartRelic.description",
+      "type": "QuestItem"
     }
   ]
 }
