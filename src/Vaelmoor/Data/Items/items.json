@@ -89,6 +89,80 @@
       "requiredClass": "Vanguard"
     },
     {
+      "id": "WatchmanHalberd",
+      "nameKey": "item.watchmanHalberd.name",
+      "descriptionKey": "item.watchmanHalberd.description",
+      "type": "Weapon",
+      "weaponType": "Sword",
+      "damage": 20,
+      "defense": 0,
+      "requiredClass": "Vanguard",
+      "reach": 74
+    },
+    {
+      "id": "ShadowfangKris",
+      "nameKey": "item.shadowfangKris.name",
+      "descriptionKey": "item.shadowfangKris.description",
+      "type": "Weapon",
+      "weaponType": "Dagger",
+      "damage": 12,
+      "defense": 0,
+      "requiredClass": "Stalker",
+      "backstabBonus": 0.35
+    },
+    {
+      "id": "BlessedRepeater",
+      "nameKey": "item.blessedRepeater.name",
+      "descriptionKey": "item.blessedRepeater.description",
+      "type": "Weapon",
+      "weaponType": "Crossbow",
+      "damage": 16,
+      "defense": 0,
+      "requiredClass": "WitchHunter",
+      "recoveryMultiplier": 0.7
+    },
+    {
+      "id": "WardenChainmail",
+      "nameKey": "item.wardenChainmail.name",
+      "descriptionKey": "item.wardenChainmail.description",
+      "type": "Armor",
+      "damage": 0,
+      "defense": 11,
+      "requiredClass": ""
+    },
+    {
+      "id": "BogwalkerBoots",
+      "nameKey": "item.bogwalkerBoots.name",
+      "descriptionKey": "item.bogwalkerBoots.description",
+      "type": "Armor",
+      "damage": 0,
+      "defense": 5,
+      "requiredClass": ""
+    },
+    {
+      "id": "LanternOil",
+      "nameKey": "item.lanternOil.name",
+      "descriptionKey": "item.lanternOil.description",
+      "type": "Consumable",
+      "restoreLanternFuel": 50,
+      "maxStack": 5
+    },
+    {
+      "id": "SedativeTincture",
+      "nameKey": "item.sedativeTincture.name",
+      "descriptionKey": "item.sedativeTincture.description",
+      "type": "Consumable",
+      "reduceDread": 40
+    },
+    {
+      "id": "Whetstone",
+      "nameKey": "item.whetstone.name",
+      "descriptionKey": "item.whetstone.description",
+      "type": "Consumable",
+      "meleeDamageBonus": 0.15,
+      "buffDuration": 30
+    },
+    {
       "id": "HealingDraught",
       "nameKey": "item.healingDraught.name",
       "descriptionKey": "item.healingDraught.description",

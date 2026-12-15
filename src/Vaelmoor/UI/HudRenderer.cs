@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 using Vaelmoor.Components;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.UI;
 
@@ -31,6 +32,15 @@ public sealed class HudRenderer : IDisposable
 
     /// <summary>Height of every vitals bar in screen pixels.</summary>
     public const int BarHeight = 14;
+
+    /// <summary>Height of the thin lantern fuel bar drawn under the Dread bar (T6.4).</summary>
+    public const int LanternFuelBarHeight = 5;
+
+    /// <summary>Gap in pixels between the Dread bar and the lantern fuel bar (T6.4).</summary>
+    public const int LanternFuelBarGap = 2;
+
+    /// <summary>Radians per second of the crimson Dread pulse at Rattled and Terrified (T6.4).</summary>
+    public const float DreadPulseSpeed = 4f;
 
     /// <summary>Vertical gap between two vitals bars in screen pixels.</summary>
     public const int BarGap = 8;
@@ -76,6 +86,9 @@ public sealed class HudRenderer : IDisposable
     private static readonly Color _healthColor = new(206, 58, 58);
     private static readonly Color _staminaColor = new(74, 198, 92);
     private static readonly Color _dreadColor = new(148, 78, 206);
+    private static readonly Color _dreadRattledColor = new(206, 74, 72);
+    private static readonly Color _dreadTerrifiedColor = new(240, 44, 36);
+    private static readonly Color _lanternFuelColor = new(226, 158, 48);
     private static readonly Color _barTrackColor = new(24, 20, 30, 220);
     private static readonly Color _panelColor = new(12, 10, 18, 215);
     private static readonly Color _panelBorderColor = new(120, 112, 136);
@@ -117,6 +130,7 @@ public sealed class HudRenderer : IDisposable
     private readonly string _gameOverRespawnLabel;
 
     private float _selectionRepeatTimer;
+    private float _elapsedSeconds;
 
     public HudRenderer(
         EntityManager entities,
@@ -269,6 +283,23 @@ public sealed class HudRenderer : IDisposable
         return isLanternLit ? _lanternLitColor : _lanternUnlitColor;
     }
 
+    /// <summary>
+    /// Color of the Dread bar (T6.4). Composed keeps the calm purple; Rattled and Terrified pulse toward crimson at
+    /// <see cref="DreadPulseSpeed"/>, so <paramref name="timeSeconds"/> only shifts the phase of the pulse.
+    /// </summary>
+    public static Color GetDreadBarColor(DreadThreshold threshold, float timeSeconds)
+    {
+        if (threshold == DreadThreshold.Composed)
+        {
+            return _dreadColor;
+        }
+
+        Color danger = threshold == DreadThreshold.Terrified ? _dreadTerrifiedColor : _dreadRattledColor;
+        float phase = float.IsFinite(timeSeconds) ? timeSeconds : 0f;
+        float pulse = 0.5f + (0.5f * MathF.Sin(phase * DreadPulseSpeed * MathF.Tau));
+        return Color.Lerp(_dreadColor, danger, pulse);
+    }
+
     /// <summary>Turns the inventory overlay on or off; opening always starts on the first row.</summary>
     public void ToggleInventory()
     {
@@ -284,6 +315,8 @@ public sealed class HudRenderer : IDisposable
     public void Update(float dt, InputService input)
     {
         ArgumentNullException.ThrowIfNull(input);
+
+        _elapsedSeconds += MathF.Max(dt, 0f);
 
         if (input.IsInventoryPressed)
         {
@@ -487,10 +520,16 @@ public sealed class HudRenderer : IDisposable
 
         int dreadTop = staminaTop + BarHeight + BarGap;
         Rectangle dreadBar = new(Margin, dreadTop, BarWidth, BarHeight);
-        DrawBar(dreadBar, hasStats ? GetBarFraction(stats.CurrentDread, StatsComponent.MaxDread) : 0f, _dreadColor);
+        DreadThreshold threshold = hasStats ? StealthSystem.GetDreadThreshold(stats.CurrentDread) : DreadThreshold.Composed;
+        DrawBar(dreadBar, hasStats ? GetBarFraction(stats.CurrentDread, StatsComponent.MaxDread) : 0f, GetDreadBarColor(threshold, _elapsedSeconds));
         DrawText(_dreadLabel, dreadBar.Right + 8, dreadTop - 1, _labelColor);
 
-        int lanternTop = dreadTop + BarHeight + BarGap;
+        // Thin amber oil gauge directly under the Dread bar (T6.4).
+        int fuelTop = dreadTop + BarHeight + LanternFuelBarGap;
+        Rectangle fuelBar = new(Margin, fuelTop, BarWidth, LanternFuelBarHeight);
+        DrawBar(fuelBar, hasStats ? GetBarFraction(stats.LanternFuel, StatsComponent.MaxLanternFuel) : 0f, _lanternFuelColor);
+
+        int lanternTop = fuelTop + LanternFuelBarHeight + BarGap;
         bool isLanternLit = _stealth.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
         Rectangle lanternIcon = new(Margin, lanternTop, LanternIconSize, LanternIconSize);
         _spriteBatch.Draw(_pixel, lanternIcon, GetLanternColor(isLanternLit));

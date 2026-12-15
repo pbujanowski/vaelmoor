@@ -39,6 +39,7 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(1, _events.SubscriberCount<EntityDiedEvent>());
         Assert.Equal(1, _events.SubscriberCount<ItemCollectedEvent>());
         Assert.Equal(1, _events.SubscriberCount<HitDefendedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<DreadThresholdChangedEvent>());
         Assert.Equal(1, _events.SubscriberCount<ZoneChangedEvent>());
     }
 
@@ -201,10 +202,53 @@ public sealed class AudioServiceTests : IDisposable
         _audio.Dispose();
 
         Assert.Equal(0, _events.SubscriberCount<DamageDealtEvent>());
+        Assert.Equal(0, _events.SubscriberCount<DreadThresholdChangedEvent>());
         Assert.Equal(0, _events.SubscriberCount<ZoneChangedEvent>());
         Assert.True(_output.Disposed);
 
         _events.Publish(new DamageDealtEvent(0, 0, 10f, isCrit: false, Vector2.UnitX));
+        Assert.Empty(_output.Plays);
+    }
+
+    [Fact]
+    public void DreadWorseningPlaysTheWarningCueForTheNewBand()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Composed, DreadThreshold.Rattled));
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Rattled, DreadThreshold.Terrified));
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Composed, DreadThreshold.Terrified));
+
+        Assert.Equal(3, _output.Plays.Count);
+        Assert.Equal(AudioService.DreadRattledCue, _output.Plays[0].Key);
+        Assert.Equal(AudioService.DreadTerrifiedCue, _output.Plays[1].Key);
+        Assert.Equal(AudioService.DreadTerrifiedCue, _output.Plays[2].Key);
+        Assert.All(_output.Plays, call => Assert.Equal(1f, call.Volume, precision: 3));
+    }
+
+    [Fact]
+    public void DreadImprovingOrStayingStaysSilent()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Terrified, DreadThreshold.Rattled));
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Rattled, DreadThreshold.Composed));
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Rattled, DreadThreshold.Rattled));
+
+        Assert.Empty(_output.Plays);
+    }
+
+    [Fact]
+    public void DreadWarningRespectsMasterVolume()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+        _audio.MasterVolume = 0f;
+
+        _events.Publish(new DreadThresholdChangedEvent(player, Vector2.Zero, DreadThreshold.Composed, DreadThreshold.Rattled));
+
         Assert.Empty(_output.Plays);
     }
 

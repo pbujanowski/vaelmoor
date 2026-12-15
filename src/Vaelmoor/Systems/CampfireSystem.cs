@@ -99,6 +99,7 @@ public sealed class CampfireSystem : ISystem
             stats.CurrentHealth = MathF.Max(stats.MaxHealth, 0f);
             stats.CurrentStamina = MathF.Max(stats.MaxStamina, 0f);
             stats.CurrentDread = 0f;
+            stats.LanternFuel = StatsComponent.MaxLanternFuel;
         }
 
         LastRestedCampfire = campfireEntity;

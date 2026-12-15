@@ -16,6 +16,22 @@ public enum DefensiveStyle
 }
 
 /// <summary>
+/// Sanity band of the Dread meter (T6.4). <see cref="Systems.StealthSystem"/> derives it from
+/// <see cref="StatsComponent.CurrentDread"/> and applies the matching stamina and damage penalties.
+/// </summary>
+public enum DreadThreshold
+{
+    /// <summary><c>0..49</c> Dread: no penalty.</summary>
+    Composed,
+
+    /// <summary><c>50..79</c> Dread: stamina regeneration is reduced by 25%.</summary>
+    Rattled,
+
+    /// <summary><c>80..100</c> Dread: stamina regeneration is halved and incoming damage rises by 15%.</summary>
+    Terrified,
+}
+
+/// <summary>
 /// Persistent attributes and runtime combat pools of an entity. Pure data: systems mutate it, the
 /// component itself contains no gameplay rules. Values are populated from <c>Data/Classes/classes.json</c>
 /// through <see cref="Services.DataLoader.CreateStats"/>.
@@ -24,6 +40,9 @@ public struct StatsComponent
 {
     /// <summary>Dread is always clamped to this inclusive range: <c>0..MaxDread</c>.</summary>
     public const float MaxDread = 100f;
+
+    /// <summary>Lantern oil capacity of one flask, in fuel units (T6.4).</summary>
+    public const float MaxLanternFuel = 100f;
 
     /// <summary>Data-driven class identifier, for example <c>Vanguard</c>.</summary>
     public string ClassId;
@@ -60,10 +79,24 @@ public struct StatsComponent
     public float CurrentDread;
 
     /// <summary>
-    /// Multiplier applied to <see cref="StaminaRegenRate"/>. <see cref="Systems.StealthSystem"/> lowers it while
-    /// the player is at maximum Dread (T3.4); everyone else keeps the default <c>1.0</c>.
+    /// Multiplier applied to <see cref="StaminaRegenRate"/>. <see cref="Systems.StealthSystem"/> derives it from the
+    /// Dread threshold of the player (T6.4); everyone else keeps the default <c>1.0</c>.
     /// </summary>
     public float StaminaRegenMultiplier;
+
+    /// <summary>
+    /// Current lantern oil in the <c>0..MaxLanternFuel</c> range (T6.4). A lit lantern burns it down; a campfire
+    /// refills the flask.
+    /// </summary>
+    public float LanternFuel;
+
+    /// <summary>
+    /// Melee damage multiplier granted by a temporary buff such as a Whetstone (T6.4); <c>1.0</c> when unbuffed.
+    /// </summary>
+    public float MeleeDamageMultiplier;
+
+    /// <summary>Seconds left of the temporary melee damage buff; zero when unbuffed.</summary>
+    public float MeleeDamageBuffRemaining;
 
     /// <summary>
     /// True while a lit lantern exposes this entity's weakness, so incoming attacks deal bonus damage (T3.4).
@@ -89,6 +122,9 @@ public struct StatsComponent
         StaminaRegenRate = 0f;
         CurrentDread = 0f;
         StaminaRegenMultiplier = 1f;
+        LanternFuel = MaxLanternFuel;
+        MeleeDamageMultiplier = 1f;
+        MeleeDamageBuffRemaining = 0f;
         IsLanternExposed = false;
     }
 }

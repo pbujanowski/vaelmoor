@@ -22,6 +22,34 @@ public readonly struct DreadMaxReachedEvent
 }
 
 /// <summary>
+/// Published by <see cref="Systems.StealthSystem"/> when the Dread of the player crosses a threshold (T6.4):
+/// <see cref="Components.DreadThreshold.Rattled"/> at 50 or <see cref="Components.DreadThreshold.Terrified"/> at 80.
+/// Audio and floating text subscribe to it, so the stealth system never calls the UI directly (AGENTS.md rule).
+/// </summary>
+public readonly struct DreadThresholdChangedEvent
+{
+    public DreadThresholdChangedEvent(int playerId, Vector2 position, Components.DreadThreshold previous, Components.DreadThreshold current)
+    {
+        PlayerId = playerId;
+        Position = position;
+        Previous = previous;
+        Current = current;
+    }
+
+    /// <summary>Player entity whose Dread band changed.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>World position of the player when the band changed.</summary>
+    public Vector2 Position { get; }
+
+    /// <summary>Threshold before the change.</summary>
+    public Components.DreadThreshold Previous { get; }
+
+    /// <summary>Threshold after the change.</summary>
+    public Components.DreadThreshold Current { get; }
+}
+
+/// <summary>
 /// Published by <see cref="Systems.PlayerDeathSystem"/> when the player entity dies (T5.2). The HUD, audio and
 /// the later save system (T5.3) subscribe to it instead of being called by the death system directly
 /// (AGENTS.md event-driven rule).

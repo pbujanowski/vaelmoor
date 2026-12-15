@@ -265,6 +265,28 @@ public sealed class InteractionSystemTests : IDisposable
     }
 
     [Fact]
+    public void RewardAtTheMaxStackCapIsSkipped()
+    {
+        var items = new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["WolfFang"] = new ItemDefinition { Id = "WolfFang", MaxStack = 2 },
+        };
+        var system = new InteractionSystem(_entities, _events, _input, _quests, _progression, items);
+
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        GetInventory(player).Items.Add(new InventorySlot("WolfFang", 2));
+        CreateNpc(new Vector2(30f, 0f), "Hunt");
+
+        PressInteract(system);
+        Kill("DireWolf", player);
+        Kill("DireWolf", player);
+        PressInteract(system);
+
+        Assert.Equal(QuestXp, GetStats(player).CurrentXP);
+        Assert.Equal(2, Assert.Single(GetInventory(player).Items).Quantity);
+    }
+
+    [Fact]
     public void FullInventoryStillPaysExperience()
     {
         int player = CreatePlayer(Vector2.Zero, Vector2.UnitX, maxInventorySlots: 0);
@@ -399,11 +421,12 @@ public sealed class InteractionSystemTests : IDisposable
         return _entities.GetPool<InventoryComponent>().Get(entity);
     }
 
-    private void PressInteract()
+    private void PressInteract(InteractionSystem? system = null)
     {
+        InteractionSystem target = system ?? _system;
         _source.Keyboard = new KeyboardState(Keys.E);
         _input.Update();
-        _system.Update(0f);
+        target.Update(0f);
 
         _source.Keyboard = new KeyboardState();
         _input.Update();

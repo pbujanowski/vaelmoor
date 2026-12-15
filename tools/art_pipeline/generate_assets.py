@@ -1176,6 +1176,43 @@ def _sfx_portal_enter() -> list[float]:
     return samples
 
 
+def _sfx_dread_rattled() -> list[float]:
+    length = int(0.55 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        rattled = (
+            math.sin(TAU * 220.0 * time) * 0.25
+            + math.sin(TAU * 415.0 * time) * 0.08
+        ) * math.exp(-4.5 * time)
+        wobble = math.sin(TAU * 11.0 * time) * 0.08 * math.exp(-3.0 * time)
+        envelope = min(1.0, progress * 40.0) * (1.0 - progress) ** 1.2
+        samples.append((rattled + wobble) * envelope)
+
+    return samples
+
+
+def _sfx_dread_terrified() -> list[float]:
+    length = int(0.85 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        terrified = (
+            math.sin(TAU * 174.0 * time) * 0.35
+            + math.sin(TAU * 261.0 * time) * 0.12
+            + math.sin(TAU * 522.0 * time) * 0.06
+        ) * math.exp(-2.8 * time)
+        wobble = math.sin(TAU * 16.0 * time) * 0.12 * math.exp(-2.0 * time)
+        envelope = min(1.0, progress * 30.0) * (1.0 - progress) ** 1.1
+        samples.append((terrified + wobble) * envelope)
+
+    return samples
+
+
 def _ffmpeg(*args: str) -> None:
     result = subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
@@ -1253,6 +1290,8 @@ def build_audio() -> None:
         "sfx_bow_shoot": _sfx_bow_shoot,
         "sfx_lantern_toggle": _sfx_lantern_toggle,
         "sfx_portal_enter": _sfx_portal_enter,
+        "sfx_dread_rattled": _sfx_dread_rattled,
+        "sfx_dread_terrified": _sfx_dread_terrified,
     }
 
     for name, factory in effects.items():
@@ -1315,7 +1354,7 @@ def main() -> int:
 
         build_audio()
 
-    print(f"Generated {len(sprites)} sprites and 11 audio assets.")
+    print(f"Generated {len(sprites)} sprites and 13 audio assets.")
     return 0
 
 

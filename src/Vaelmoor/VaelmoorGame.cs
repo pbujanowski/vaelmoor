@@ -145,7 +145,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
-        _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input);
+        _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _world.AddSystem(_loot);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _world.AddSystem(_progression);
@@ -154,7 +154,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
-        _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression));
+        _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression, items: _items));
         _world.AddSystem(new ZoneTransitionSystem(_world.Entities, _zoneTransitions, _input, _camera));
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_death);

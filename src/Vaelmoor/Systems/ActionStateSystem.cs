@@ -45,6 +45,7 @@ public sealed class ActionStateSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly InputService _input;
 
     public ActionStateSystem(EntityManager entities, InputService input)
@@ -56,6 +57,7 @@ public sealed class ActionStateSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _equipments = entities.GetPool<EquipmentComponent>();
         _input = input;
     }
 
@@ -171,7 +173,7 @@ public sealed class ActionStateSystem : ISystem
 
         if (action == ActionState.Attacking)
         {
-            ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, AttackRecoveryDuration);
+            ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, GetAttackRecovery(entity));
         }
         else
         {
@@ -187,6 +189,21 @@ public sealed class ActionStateSystem : ISystem
         state.BufferedAction = null;
         state.BufferTimer = 0f;
         return true;
+    }
+
+    /// <summary>
+    /// Attack recovery of an entity: <see cref="AttackRecoveryDuration"/> scaled by the recovery multiplier of the
+    /// equipped weapon (T6.4). An entity without equipment keeps the baseline cooldown.
+    /// </summary>
+    private float GetAttackRecovery(int entity)
+    {
+        if (!_equipments.TryGet(entity, out EquipmentComponent equipment) || equipment.RecoveryMultiplier <= 0f)
+        {
+            return AttackRecoveryDuration;
+        }
+
+        float multiplier = Math.Clamp(equipment.RecoveryMultiplier, 0.1f, 1f);
+        return AttackRecoveryDuration * multiplier;
     }
 
     /// <summary>

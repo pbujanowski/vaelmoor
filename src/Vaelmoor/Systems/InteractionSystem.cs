@@ -19,7 +19,8 @@ namespace Vaelmoor.Systems;
 /// </para>
 /// <para>
 /// Rewards are data-driven: XP goes through the public <see cref="ProgressionSystem.AwardExperience"/> entry point
-/// and item ids are stacked into the player's <see cref="InventoryComponent"/>. The update only iterates the
+/// and item ids are stacked into the player's <see cref="InventoryComponent"/>, capped by
+/// <see cref="ItemDefinition.MaxStack"/> when an item catalogue is supplied (T6.4). The update only iterates the
 /// sparse-set pools and rewards are granted on a key press, so resting frames allocate nothing.
 /// </para>
 /// </summary>
@@ -37,13 +38,15 @@ public sealed class InteractionSystem : ISystem
     private readonly QuestService _quests;
     private readonly ProgressionSystem _progression;
     private readonly EventBus _events;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
 
     public InteractionSystem(
         EntityManager entities,
         EventBus events,
         InputService input,
         QuestService quests,
-        ProgressionSystem progression)
+        ProgressionSystem progression,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -55,6 +58,7 @@ public sealed class InteractionSystem : ISystem
         _input = input;
         _quests = quests;
         _progression = progression;
+        _items = items;
 
         _transforms = entities.GetPool<TransformComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
@@ -210,7 +214,11 @@ public sealed class InteractionSystem : ISystem
         }
     }
 
-    /// <summary>Stacks one reward item into an existing slot or appends a new one when the inventory has room.</summary>
+    /// <summary>
+    /// Stacks one reward item into an existing slot or appends a new one when the inventory has room. The data-driven
+    /// <see cref="ItemDefinition.MaxStack"/> is enforced like the loot pickup (T6.4): a reward that would exceed the
+    /// limit is skipped, so a stack never grows past its cap.
+    /// </summary>
     private void AddItem(int player, string itemId)
     {
         if (string.IsNullOrWhiteSpace(itemId) || !_inventories.TryGet(player, out InventoryComponent inventory))
@@ -219,6 +227,7 @@ public sealed class InteractionSystem : ISystem
         }
 
         List<InventorySlot> items = inventory.Items;
+        int maxStack = GetMaxStack(itemId);
 
         for (int i = 0; i < items.Count; i++)
         {
@@ -227,16 +236,29 @@ public sealed class InteractionSystem : ISystem
                 continue;
             }
 
+            if (maxStack > 0 && items[i].Quantity + 1 > maxStack)
+            {
+                return;
+            }
+
             items[i] = new InventorySlot(items[i].ItemId, items[i].Quantity + 1);
             return;
         }
 
-        if (items.Count >= inventory.MaxSlots)
+        if (items.Count >= inventory.MaxSlots || (maxStack > 0 && 1 > maxStack))
         {
             return;
         }
 
         items.Add(new InventorySlot(itemId, 1));
+    }
+
+    /// <summary>Maximum stack of an item; <c>0</c> (unlimited) when there is no item catalogue or entry.</summary>
+    private int GetMaxStack(string itemId)
+    {
+        return _items is not null && _items.TryGetValue(itemId, out ItemDefinition? item)
+            ? Math.Max(item.MaxStack, 0)
+            : 0;
     }
 
     private bool IsDead(int entity)

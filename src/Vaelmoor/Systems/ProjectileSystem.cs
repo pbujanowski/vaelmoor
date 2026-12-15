@@ -384,6 +384,8 @@ public sealed class ProjectileSystem : ISystem
                 damage *= StealthSystem.LanternDamageMultiplier;
             }
 
+            // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
+            damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
 
             _events.Publish(new DamageDealtEvent(data.OwnerId, target, damage, isCrit: false, hitDirection));

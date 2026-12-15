@@ -16,11 +16,19 @@ public struct EquipmentComponent
     /// <summary>Worn body armor, for example <c>RaggedCloak</c>.</summary>
     public string ArmorItemId;
 
-    /// <summary>Creates an equipment set with every slot free.</summary>
+    /// <summary>
+    /// Recovery multiplier of the equipped main-hand weapon (T6.4); <c>1.0</c> for the baseline. A faster weapon
+    /// such as the Blessed Repeater stores a value below one, and <see cref="Systems.ActionStateSystem"/> scales the
+    /// player's attack recovery with it.
+    /// </summary>
+    public float RecoveryMultiplier;
+
+    /// <summary>Creates an equipment set with every slot free and the baseline recovery.</summary>
     public EquipmentComponent()
     {
         MainHandItemId = string.Empty;
         OffHandItemId = string.Empty;
         ArmorItemId = string.Empty;
+        RecoveryMultiplier = 1f;
     }
 }

@@ -31,7 +31,8 @@ public interface IAudioOutput : IDisposable
 
 /// <summary>
 /// Event-driven audio of the game (T5.1). It subscribes to <see cref="DamageDealtEvent"/>, <see cref="EntityDiedEvent"/>,
-/// <see cref="ItemCollectedEvent"/>, <see cref="HitDefendedEvent"/> and <see cref="ZoneChangedEvent"/>, so combat, loot and
+/// <see cref="ItemCollectedEvent"/>, <see cref="HitDefendedEvent"/>, <see cref="ZoneChangedEvent"/> and
+/// <see cref="DreadThresholdChangedEvent"/>, so combat, loot and
 /// zone systems never call audio directly (AGENTS.md event-driven rule). One-shot cues are positional: the volume and the
 /// pitch depend on the distance from the player, who is the listener. Ambient loops crossfade on a zone change.
 /// The handler runs inside <c>Update()</c>, so it reads pools and plays fixed-string keys without allocating.
@@ -49,6 +50,12 @@ public sealed class AudioService : IDisposable
 
     /// <summary>Cue of a collected world drop.</summary>
     public const string PickupCue = "sfx_item_pickup";
+
+    /// <summary>Cue played when Dread enters the Rattled band; a heartbeat-like warning (T6.4).</summary>
+    public const string DreadRattledCue = "sfx_dread_rattled";
+
+    /// <summary>Cue played when Dread enters the Terrified band; a whisper-like warning (T6.4).</summary>
+    public const string DreadTerrifiedCue = "sfx_dread_terrified";
 
     /// <summary>Length of the ambient crossfade, in seconds.</summary>
     public const float DefaultCrossfadeSeconds = 1.5f;
@@ -68,6 +75,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<ItemCollectedEvent> _pickupHandler;
     private readonly Action<HitDefendedEvent> _defendedHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
+    private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly float _crossfadeSeconds;
 
     private string _ambientKey = string.Empty;
@@ -96,12 +104,14 @@ public sealed class AudioService : IDisposable
         _pickupHandler = OnItemCollected;
         _defendedHandler = OnHitDefended;
         _zoneHandler = OnZoneChanged;
+        _dreadThresholdHandler = OnDreadThresholdChanged;
 
         events.Subscribe(_damageHandler);
         events.Subscribe(_deathHandler);
         events.Subscribe(_pickupHandler);
         events.Subscribe(_defendedHandler);
         events.Subscribe(_zoneHandler);
+        events.Subscribe(_dreadThresholdHandler);
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
@@ -246,6 +256,7 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_pickupHandler);
         _events.Unsubscribe(_defendedHandler);
         _events.Unsubscribe(_zoneHandler);
+        _events.Unsubscribe(_dreadThresholdHandler);
 
         _output.StopAll();
         _output.Dispose();
@@ -278,6 +289,28 @@ public sealed class AudioService : IDisposable
     private void OnZoneChanged(ZoneChangedEvent evt)
     {
         SetZone(evt.AmbientAudioKey);
+    }
+
+    /// <summary>
+    /// Plays a warning cue when Dread enters a worse band (T6.4). Recovering into a calmer band stays silent, so the
+    /// cue only marks the moment the penalties start. The cue is not distance-scaled: the player is the listener.
+    /// </summary>
+    private void OnDreadThresholdChanged(DreadThresholdChangedEvent evt)
+    {
+        if (evt.Current <= evt.Previous)
+        {
+            return;
+        }
+
+        string cue = evt.Current == DreadThreshold.Terrified ? DreadTerrifiedCue : DreadRattledCue;
+        float volume = Math.Clamp(SfxVolume * MasterVolume, 0f, 1f);
+
+        if (volume <= 0f)
+        {
+            return;
+        }
+
+        _output.Play(cue, volume, 0f);
     }
 
     /// <summary>Plays a positional cue: volume falls off with distance, pitch drops with distance and cue pitch.</summary>

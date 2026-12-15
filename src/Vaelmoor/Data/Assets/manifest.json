@@ -29,6 +29,8 @@
     { "key": "sfx_bow_shoot", "path": "Audio/sfx_bow_shoot.wav" },
     { "key": "sfx_lantern_toggle", "path": "Audio/sfx_lantern_toggle.wav" },
     { "key": "sfx_portal_enter", "path": "Audio/sfx_portal_enter.wav" },
+    { "key": "sfx_dread_rattled", "path": "Audio/sfx_dread_rattled.wav" },
+    { "key": "sfx_dread_terrified", "path": "Audio/sfx_dread_terrified.wav" },
     { "key": "bgm_ash_swamp", "path": "Audio/bgm_ash_swamp.ogg" },
     { "key": "ambient_camp", "path": "Audio/ambient_camp.ogg" },
     { "key": "ambient_woods", "path": "Audio/ambient_woods.ogg" },

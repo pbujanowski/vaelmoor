@@ -16,8 +16,10 @@ namespace Vaelmoor.Systems;
 /// </para>
 /// <para>
 /// A lit lantern exposes nearby <see cref="Faction.HostileMonster"/> entities to <see cref="LanternDamageMultiplier"/>
-/// damage and lets Dread decay. An unlit lantern in a <see cref="ZoneKind.Dark"/> zone lets Dread rise; at maximum
-/// Dread the player regenerates stamina at <see cref="MaxDreadStaminaRegenMultiplier"/> and attracts nearby monsters.
+/// damage, lets Dread decay and burns the finite <see cref="StatsComponent.LanternFuel"/> of the flask (T6.4). An
+/// empty flask puts the light out by itself. An unlit lantern in a <see cref="ZoneKind.Dark"/> zone lets Dread rise;
+/// the Dread band then scales stamina regeneration (<see cref="DreadThreshold.Rattled"/>,
+/// <see cref="DreadThreshold.Terrified"/>) and, at maximum Dread, attracts nearby monsters.
 /// </para>
 /// <para>
 /// Runs after <see cref="AISystem"/> and before <see cref="ActionStateSystem"/> in the deterministic order.
@@ -38,11 +40,26 @@ public sealed class StealthSystem : ISystem
     /// <summary>Dread gained per second in a dark zone while the lantern is unlit.</summary>
     public const float DreadRisePerSecond = 6f;
 
+    /// <summary>Lantern oil burnt per second while the lantern is lit (T6.4).</summary>
+    public const float LanternFuelDrainPerSecond = 1.2f;
+
+    /// <summary>Dread at which the player becomes <see cref="DreadThreshold.Rattled"/>.</summary>
+    public const float RattledDreadThreshold = 50f;
+
+    /// <summary>Dread at which the player becomes <see cref="DreadThreshold.Terrified"/>.</summary>
+    public const float TerrifiedDreadThreshold = 80f;
+
+    /// <summary>Stamina regeneration multiplier while <see cref="DreadThreshold.Rattled"/>: -25%.</summary>
+    public const float RattledStaminaRegenMultiplier = 0.75f;
+
+    /// <summary>Stamina regeneration multiplier while <see cref="DreadThreshold.Terrified"/>: -50%.</summary>
+    public const float TerrifiedStaminaRegenMultiplier = 0.5f;
+
+    /// <summary>Incoming damage multiplier while <see cref="DreadThreshold.Terrified"/>: +15%.</summary>
+    public const float TerrifiedIncomingDamageMultiplier = 1.15f;
+
     /// <summary>Radius in pixels in which maximum Dread attracts monsters.</summary>
     public const float DreadAttractRadius = 320f;
-
-    /// <summary>Stamina regeneration multiplier at maximum Dread: -20%.</summary>
-    public const float MaxDreadStaminaRegenMultiplier = 0.8f;
 
     /// <summary>Awareness per second gained by a player in full view at the closest range.</summary>
     public const float VisionAwarenessPerSecond = 120f;
@@ -139,8 +156,11 @@ public sealed class StealthSystem : ISystem
         }
         else if (_input.IsLanternPressed)
         {
-            stealth.IsLanternLit = !stealth.IsLanternLit;
+            // An empty flask cannot be lit again; an already burning lantern can always be put out.
+            stealth.IsLanternLit = !stealth.IsLanternLit && HasLanternFuel(player);
         }
+
+        BurnLanternFuel(player, ref stealth, dt);
 
         float visibility = stealth.IsLanternLit
             ? StealthComponent.LanternLitVisibilityMultiplier
@@ -183,6 +203,63 @@ public sealed class StealthSystem : ISystem
             && offHand.WeaponType == WeaponType.Lantern;
     }
 
+    /// <summary>True when the flask still holds oil, or when there is no stats component to track it.</summary>
+    private bool HasLanternFuel(int player)
+    {
+        return !_stats.Contains(player) || _stats.Get(player).LanternFuel > 0f;
+    }
+
+    /// <summary>
+    /// Burns the lantern oil of a lit lantern and puts the light out as soon as the flask is empty (T6.4).
+    /// An entity without stats keeps the legacy unlimited light.
+    /// </summary>
+    private void BurnLanternFuel(int player, ref StealthComponent stealth, float dt)
+    {
+        if (!stealth.IsLanternLit || !_stats.Contains(player))
+        {
+            return;
+        }
+
+        ref StatsComponent stats = ref _stats.Get(player);
+        stats.LanternFuel = MathF.Max(stats.LanternFuel - (LanternFuelDrainPerSecond * dt), 0f);
+
+        if (stats.LanternFuel <= 0f)
+        {
+            stats.LanternFuel = 0f;
+            stealth.IsLanternLit = false;
+        }
+    }
+
+    /// <summary>
+    /// Dread band of a meter value (T6.4). <c>0..49</c> is Composed, <c>50..79</c> Rattled and <c>80..100</c> Terrified.
+    /// </summary>
+    public static DreadThreshold GetDreadThreshold(float dread)
+    {
+        if (dread >= TerrifiedDreadThreshold)
+        {
+            return DreadThreshold.Terrified;
+        }
+
+        return dread >= RattledDreadThreshold ? DreadThreshold.Rattled : DreadThreshold.Composed;
+    }
+
+    /// <summary>Stamina regeneration multiplier of a Dread band: 1.0, 0.75 or 0.5.</summary>
+    public static float GetStaminaRegenMultiplier(DreadThreshold threshold)
+    {
+        return threshold switch
+        {
+            DreadThreshold.Rattled => RattledStaminaRegenMultiplier,
+            DreadThreshold.Terrified => TerrifiedStaminaRegenMultiplier,
+            _ => 1f,
+        };
+    }
+
+    /// <summary>Incoming damage multiplier of a Dread value: 1.15 at Terrified, 1.0 otherwise (T6.4).</summary>
+    public static float GetIncomingDamageMultiplier(float dread)
+    {
+        return GetDreadThreshold(dread) == DreadThreshold.Terrified ? TerrifiedIncomingDamageMultiplier : 1f;
+    }
+
     /// <summary>Resets the exposure flag of every entity, so a lantern that went out stops granting bonus damage.</summary>
     private void ClearLanternExposure()
     {
@@ -195,8 +272,9 @@ public sealed class StealthSystem : ISystem
     }
 
     /// <summary>
-    /// Lit lantern: Dread decays. Unlit lantern in a dark zone: Dread rises. At maximum Dread the player keeps the
-    /// <see cref="MaxDreadStaminaRegenMultiplier"/> penalty and nearby monsters are drawn to the player.
+    /// Lit lantern: Dread decays. Unlit lantern in a dark zone: Dread rises. The resulting Dread band scales the
+    /// stamina regeneration and is announced on the <see cref="DreadThresholdChangedEvent"/>; at maximum Dread the
+    /// player attracts nearby monsters (T6.4).
     /// </summary>
     private void UpdateDread(int player, ref StealthComponent stealth, float dt)
     {
@@ -207,6 +285,7 @@ public sealed class StealthSystem : ISystem
 
         ref StatsComponent stats = ref _stats.Get(player);
         bool wasAtMaxDread = stats.CurrentDread >= StatsComponent.MaxDread;
+        DreadThreshold previousThreshold = GetDreadThreshold(stats.CurrentDread);
         float dread = stats.CurrentDread;
 
         if (stealth.IsLanternLit)
@@ -220,22 +299,30 @@ public sealed class StealthSystem : ISystem
 
         stats.CurrentDread = Math.Clamp(dread, 0f, StatsComponent.MaxDread);
 
+        DreadThreshold threshold = GetDreadThreshold(stats.CurrentDread);
+        stats.StaminaRegenMultiplier = GetStaminaRegenMultiplier(threshold);
+
+        if (threshold != previousThreshold)
+        {
+            _events?.Publish(new DreadThresholdChangedEvent(player, GetPositionOrZero(player), previousThreshold, threshold));
+        }
+
         bool atMaxDread = stats.CurrentDread >= StatsComponent.MaxDread;
-        stats.StaminaRegenMultiplier = atMaxDread ? MaxDreadStaminaRegenMultiplier : 1f;
 
         if (atMaxDread)
         {
             if (!wasAtMaxDread)
             {
-                Vector2 position = _transforms.TryGet(player, out TransformComponent transform)
-                    ? transform.Position
-                    : Vector2.Zero;
-
-                _events?.Publish(new DreadMaxReachedEvent(player, position));
+                _events?.Publish(new DreadMaxReachedEvent(player, GetPositionOrZero(player)));
             }
 
             AttractMonsters(player);
         }
+    }
+
+    private Vector2 GetPositionOrZero(int entity)
+    {
+        return _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
     }
 
     private bool IsDarkZone(int player)

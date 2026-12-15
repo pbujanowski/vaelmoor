@@ -4,7 +4,8 @@
       "id": "DireWolfDrops",
       "drops": [
         { "itemId": "BeastHide", "minQuantity": 1, "maxQuantity": 2, "chance": 0.9 },
-        { "itemId": "WolfFang", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 }
+        { "itemId": "WolfFang", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 },
+        { "itemId": "ShadowfangKris", "minQuantity": 1, "maxQuantity": 1, "chance": 0.06 }
       ]
     },
     {
@@ -12,14 +13,20 @@
       "drops": [
         { "itemId": "BanditCoin", "minQuantity": 1, "maxQuantity": 5, "chance": 0.85 },
         { "itemId": "RustyBlade", "minQuantity": 1, "maxQuantity": 1, "chance": 0.25 },
-        { "itemId": "ArcherArrow", "minQuantity": 2, "maxQuantity": 4, "chance": 0.4 }
+        { "itemId": "ArcherArrow", "minQuantity": 2, "maxQuantity": 4, "chance": 0.4 },
+        { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 2, "chance": 0.35 },
+        { "itemId": "WatchmanHalberd", "minQuantity": 1, "maxQuantity": 1, "chance": 0.08 },
+        { "itemId": "WardenChainmail", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 }
       ]
     },
     {
       "id": "MireGhoulDrops",
       "drops": [
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.75 },
-        { "itemId": "GraveMoss", "minQuantity": 1, "maxQuantity": 3, "chance": 0.5 }
+        { "itemId": "GraveMoss", "minQuantity": 1, "maxQuantity": 3, "chance": 0.5 },
+        { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.2 },
+        { "itemId": "BlessedRepeater", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 },
+        { "itemId": "BogwalkerBoots", "minQuantity": 1, "maxQuantity": 1, "chance": 0.1 }
       ]
     }
   ]

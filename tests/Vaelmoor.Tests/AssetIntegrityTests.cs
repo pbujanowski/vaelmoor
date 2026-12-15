@@ -78,6 +78,8 @@ public sealed class AssetIntegrityTests
         "sfx_bow_shoot",
         "sfx_lantern_toggle",
         "sfx_portal_enter",
+        "sfx_dread_rattled",
+        "sfx_dread_terrified",
         "ambient_camp",
         "ambient_woods",
         "ambient_swamp",

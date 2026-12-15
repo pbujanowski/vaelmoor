@@ -101,4 +101,7 @@ public sealed class SaveData
     public float StaminaRegenRate { get; set; }
 
     public float CurrentDread { get; set; }
+
+    /// <summary>Lantern oil in the <c>0..StatsComponent.MaxLanternFuel</c> range (T6.4); old saves load with a full flask.</summary>
+    public float LanternFuel { get; set; } = Vaelmoor.Components.StatsComponent.MaxLanternFuel;
 }
