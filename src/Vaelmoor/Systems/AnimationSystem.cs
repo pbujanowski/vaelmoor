@@ -122,7 +122,7 @@ public static class SpriteAnimationRules
             return AnimationClip.Stagger;
         }
 
-        if (state.CurrentState is ActionState.Attacking or ActionState.Dodging)
+        if (state.CurrentState is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep)
         {
             return state.CurrentPhase == ActionPhase.Windup ? AnimationClip.Windup : AnimationClip.Attack;
         }
@@ -235,7 +235,7 @@ public static class WeaponPoseRules
             return WeaponPose.Staggered;
         }
 
-        if (state.CurrentState is ActionState.Attacking or ActionState.Dodging)
+        if (state.CurrentState is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep)
         {
             if (state.CurrentPhase == ActionPhase.Windup)
             {
@@ -302,24 +302,149 @@ public static class WeaponPoseRules
         return MathF.Atan2(direction.Y, direction.X);
     }
 
-    private static Vector2 ResolveSocket(Vector2 facing, float forward, float lateral)
+    internal static Vector2 ResolveSocket(Vector2 facing, float forward, float lateral)
     {
         Vector2 direction = NormalizeOrDown(facing);
         Vector2 perpendicular = new(-direction.Y, direction.X);
         return (direction * forward) + (perpendicular * lateral);
     }
 
-    private static Vector2 NormalizeOrDown(Vector2 facing)
+    internal static Vector2 NormalizeOrDown(Vector2 facing)
     {
         return facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
     }
 }
 
 /// <summary>
-/// Advances the sprite sheet frames of every entity from its <see cref="ActionStateComponent"/> and resolves the
-/// detached weapon and shield layer of every entity that has a <see cref="VisualTransformComponent"/> (T7.1b).
-/// Runs after the interaction system and before cleanup (AGENTS.md system order). Only writes component pools,
-/// so it allocates nothing per frame.
+/// Pure procedural kinematics rules of T7.2: sinusoidal walk bobbing and tilt, the windup pull-back and squash,
+/// the active lunge and stretch, the one-frame telegraph glint timing, and the surface-aware footstep cue.
+/// Presentation values only; shared by the system and its tests.
+/// </summary>
+public static class KinematicsRules
+{
+    /// <summary>Vertical bob amplitude of the walk cycle, in world units.</summary>
+    public const float WalkBobAmplitude = 1.5f;
+
+    /// <summary>Angular speed of the walk bob and tilt, in radians per second.</summary>
+    public const float WalkCycleSpeed = 9f;
+
+    /// <summary>Tilt amplitude of the walk cycle, in radians.</summary>
+    public const float WalkTiltAmplitude = 0.06f;
+
+    /// <summary>Seconds between two surface-aware footstep cues while walking.</summary>
+    public const float FootstepInterval = 0.32f;
+
+    /// <summary>Pull-back distance along <c>-FacingDirection</c> during <see cref="ActionPhase.Windup"/>, in units.</summary>
+    public const float WindupPullBack = 6f;
+
+    /// <summary>Width scale of the windup squash.</summary>
+    public const float WindupScaleX = 1.10f;
+
+    /// <summary>Height scale of the windup squash.</summary>
+    public const float WindupScaleY = 0.90f;
+
+    /// <summary>Forward lunge distance along <c>FacingDirection</c> during <see cref="ActionPhase.Active"/>, in units.</summary>
+    public const float ActiveLunge = 12f;
+
+    /// <summary>Width scale of the active stretch.</summary>
+    public const float ActiveScaleX = 0.92f;
+
+    /// <summary>Height scale of the active stretch.</summary>
+    public const float ActiveScaleY = 1.12f;
+
+    /// <summary>Seconds before <see cref="ActionPhase.Active"/> at which the one-frame glint fires (T7.2).</summary>
+    public const float GlintLeadTime = 0.15f;
+
+    /// <summary>Duration of the procedural slash-arc decal drawn during <see cref="ActionPhase.Active"/>, in seconds.</summary>
+    public const float SlashArcDuration = 0.12f;
+
+    /// <summary>Warm amber glint color <c>#FFD27A</c> of heavy weapon telegraphs.</summary>
+    public static readonly Color WarmGlintColor = new(255, 210, 122);
+
+    /// <summary>Teal glint color <c>#7FCFB8</c> of light weapon telegraphs.</summary>
+    public static readonly Color TealGlintColor = new(127, 207, 184);
+
+    /// <summary>Footstep cue of the camp gravel ground.</summary>
+    public const string StepCampCue = "sfx_step_camp";
+
+    /// <summary>Footstep cue of the forest floor.</summary>
+    public const string StepWoodsCue = "sfx_step_woods";
+
+    /// <summary>Footstep cue of the mire and swamp floor.</summary>
+    public const string StepSwampCue = "sfx_step_swamp";
+
+    /// <summary>Visual offset of a windup telegraph: pulled back along <c>-FacingDirection</c> by 6u.</summary>
+    public static Vector2 WindupOffset(Vector2 facing)
+    {
+        return -WeaponPoseRules.NormalizeOrDown(facing) * WindupPullBack;
+    }
+
+    /// <summary>Visual offset of the active lunge: snapped forward along <c>FacingDirection</c> by 12u.</summary>
+    public static Vector2 ActiveOffset(Vector2 facing)
+    {
+        return WeaponPoseRules.NormalizeOrDown(facing) * ActiveLunge;
+    }
+
+    /// <summary>Foot offset of the walk cycle at cycle time <paramref name="time"/>: a small vertical bob.</summary>
+    public static float WalkBob(float time)
+    {
+        return MathF.Sin(time * WalkCycleSpeed) * WalkBobAmplitude;
+    }
+
+    /// <summary>Tilt of the walk cycle at cycle time <paramref name="time"/>, in radians.</summary>
+    public static float WalkTilt(float time)
+    {
+        return MathF.Sin(time * WalkCycleSpeed * 0.5f) * WalkTiltAmplitude;
+    }
+
+    /// <summary>
+    /// Glint color of a windup: heavy weapons flash warm amber, light weapons teal. Used for the one-frame glint
+    /// and the matching procedural slash arc.
+    /// </summary>
+    public static Color GetGlintColor(string? weaponTextureKey)
+    {
+        return WeaponPoseRules.IsHeavyWeapon(weaponTextureKey) ? WarmGlintColor : TealGlintColor;
+    }
+
+    /// <summary>
+    /// Footstep cue of the zone under the entity (T7.2): Forest -> woods, Mire -> swamp, anything else (camp hub)
+    /// -> camp. A missing zone falls back to the camp cue.
+    /// </summary>
+    public static string GetFootstepCue(in ZoneComponent zone)
+    {
+        string[]? tags = zone.BiomeTags;
+
+        if (tags is null)
+        {
+            return StepCampCue;
+        }
+
+        for (int i = 0; i < tags.Length; i++)
+        {
+            string tag = tags[i];
+
+            if (string.Equals(tag, "Forest", StringComparison.OrdinalIgnoreCase))
+            {
+                return StepWoodsCue;
+            }
+
+            if (string.Equals(tag, "Mire", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(tag, "Swamp", StringComparison.OrdinalIgnoreCase))
+            {
+                return StepSwampCue;
+            }
+        }
+
+        return StepCampCue;
+    }
+}
+
+/// <summary>
+/// Advances the sprite sheet frames of every entity from its <see cref="ActionStateComponent"/>, resolves the
+/// detached weapon and shield layer of every entity that has a <see cref="VisualTransformComponent"/> (T7.1b) and
+/// computes the procedural kinematics of T7.2 (walk bob, windup pull-back, active lunge, one-frame glint and
+/// footsteps). Runs after the interaction system and before cleanup (AGENTS.md system order). Only writes component
+/// pools, so it allocates nothing per frame.
 /// </summary>
 public sealed class AnimationSystem : ISystem
 {
@@ -329,8 +454,10 @@ public sealed class AnimationSystem : ISystem
     private readonly ComponentPool<VisualTransformComponent> _visuals;
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<DefenseComponent> _defenses;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly EventBus? _events;
 
-    public AnimationSystem(EntityManager entities)
+    public AnimationSystem(EntityManager entities, EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
 
@@ -340,6 +467,8 @@ public sealed class AnimationSystem : ISystem
         _visuals = entities.GetPool<VisualTransformComponent>();
         _transforms = entities.GetPool<TransformComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _events = events;
     }
 
     public void Update(float dt)
@@ -364,11 +493,15 @@ public sealed class AnimationSystem : ISystem
             SpriteAnimationRules.Advance(ref animation, clip, step);
         }
 
-        UpdateVisualLayer();
+        UpdateVisualLayer(step);
     }
 
-    /// <summary>Resolves the pose and the sockets of the detached gear layer from the action and guard state.</summary>
-    private void UpdateVisualLayer()
+    /// <summary>
+    /// Resolves the pose, the sockets and the procedural kinematics of every entity with a detached gear layer.
+    /// Idle entities return strictly to offset <c>(0,0)</c>, scale <c>(1,1)</c> and zero rotation; only the visual
+    /// component changes, so <see cref="TransformComponent.Position"/> is never mutated here (T7.2).
+    /// </summary>
+    private void UpdateVisualLayer(float dt)
     {
         ReadOnlySpan<int> visuals = _visuals.Entities;
 
@@ -382,16 +515,109 @@ public sealed class AnimationSystem : ISystem
                 : new ActionStateComponent(ActionPhase.None);
 
             bool isGuarding = _defenses.TryGet(entity, out DefenseComponent defense) && defense.IsGuarding;
-            visual.Pose = WeaponPoseRules.ResolvePose(in state, isGuarding, visual.WeaponTextureKey);
+            visual.CurrentWeaponPose = WeaponPoseRules.ResolvePose(in state, isGuarding, visual.WeaponTextureKey);
 
             Vector2 facing = _transforms.TryGet(entity, out TransformComponent transform)
                 ? transform.FacingDirection
                 : Vector2.Zero;
 
-            visual.WeaponAngle = WeaponPoseRules.ResolveWeaponAngle(facing, visual.Pose);
-            visual.WeaponSocket = WeaponPoseRules.ResolveWeaponSocket(facing, visual.Pose);
-            visual.ShieldAngle = WeaponPoseRules.ResolveShieldAngle(facing, visual.Pose);
-            visual.ShieldSocket = WeaponPoseRules.ResolveShieldSocket(facing, visual.Pose);
+            visual.WeaponAngle = WeaponPoseRules.ResolveWeaponAngle(facing, visual.CurrentWeaponPose);
+            visual.WeaponSocket = WeaponPoseRules.ResolveWeaponSocket(facing, visual.CurrentWeaponPose);
+            visual.ShieldAngle = WeaponPoseRules.ResolveShieldAngle(facing, visual.CurrentWeaponPose);
+            visual.ShieldSocket = WeaponPoseRules.ResolveShieldSocket(facing, visual.CurrentWeaponPose);
+
+            // Reset the presentation fields every frame so Idle lands exactly on (0,0) / (1,1) (T7.2).
+            visual.VisualOffset = Vector2.Zero;
+            visual.Scale = Vector2.One;
+            visual.RotationRadians = 0f;
+            visual.FlashTint = Color.White;
+            visual.FlashAlpha = 0f;
+
+            if (state.CurrentState is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep)
+            {
+                ApplyActionKinematics(entity, ref visual, in state, facing);
+                continue;
+            }
+
+            if (state.CurrentState == ActionState.Staggered)
+            {
+                visual.WalkCycleTime = 0f;
+                visual.FootstepTimer = 0f;
+                continue;
+            }
+
+            bool isMoving = _velocities.TryGet(entity, out VelocityComponent velocity)
+                && velocity.Velocity.LengthSquared() > 0f;
+
+            if (!isMoving)
+            {
+                visual.WalkCycleTime = 0f;
+                visual.FootstepTimer = 0f;
+                continue;
+            }
+
+            ApplyWalkCycle(entity, ref visual, dt, transform.Position);
         }
+    }
+
+    /// <summary>Windup pull-back and squash, active lunge and stretch, and the one-frame glint 0.15s before Active.</summary>
+    private void ApplyActionKinematics(
+        int entity,
+        ref VisualTransformComponent visual,
+        in ActionStateComponent state,
+        Vector2 facing)
+    {
+        visual.WalkCycleTime = 0f;
+        visual.FootstepTimer = 0f;
+
+        if (state.CurrentPhase == ActionPhase.Windup)
+        {
+            visual.VisualOffset = KinematicsRules.WindupOffset(facing);
+            visual.Scale = new Vector2(KinematicsRules.WindupScaleX, KinematicsRules.WindupScaleY);
+
+            if (!state.TelegraphGlintPlayed && state.PhaseTimer <= KinematicsRules.GlintLeadTime)
+            {
+                if (_actions.Contains(entity))
+                {
+                    _actions.Get(entity).TelegraphGlintPlayed = true;
+                }
+                Color glint = KinematicsRules.GetGlintColor(visual.WeaponTextureKey);
+                visual.FlashTint = glint;
+                visual.FlashAlpha = 1f;
+
+                Vector2 position = _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
+                _events?.Publish(new TelegraphGlintEvent(entity, position, glint));
+            }
+
+            return;
+        }
+
+        if (state.CurrentPhase == ActionPhase.Active)
+        {
+            visual.VisualOffset = KinematicsRules.ActiveOffset(facing);
+            visual.Scale = new Vector2(KinematicsRules.ActiveScaleX, KinematicsRules.ActiveScaleY);
+        }
+    }
+
+    /// <summary>Subtle sinusoidal bobbing and tilt of the walk cycle, plus the surface-aware footstep timer.</summary>
+    private void ApplyWalkCycle(int entity, ref VisualTransformComponent visual, float dt, Vector2 position)
+    {
+        visual.WalkCycleTime += dt;
+        visual.VisualOffset = new Vector2(0f, KinematicsRules.WalkBob(visual.WalkCycleTime));
+        visual.RotationRadians = KinematicsRules.WalkTilt(visual.WalkCycleTime);
+        visual.Scale = Vector2.One;
+
+        visual.FootstepTimer -= dt;
+
+        if (visual.FootstepTimer > 0f)
+        {
+            return;
+        }
+
+        visual.FootstepTimer = KinematicsRules.FootstepInterval;
+        string cue = _zones.TryGet(entity, out ZoneComponent zone)
+            ? KinematicsRules.GetFootstepCue(in zone)
+            : KinematicsRules.StepCampCue;
+        _events?.Publish(new FootstepEvent(entity, position, cue));
     }
 }

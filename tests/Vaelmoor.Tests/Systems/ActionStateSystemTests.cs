@@ -48,11 +48,11 @@ public sealed class ActionStateSystemTests
     }
 
     [Fact]
-    public void DodgeInputStartsDodgeWithItsOwnTimings()
+    public void DodgeInputWhileMovingForwardStartsDodgeWithItsOwnTimings()
     {
         int player = CreatePlayer();
 
-        Step(FrameTime, Keys.Space);
+        Step(FrameTime, Keys.Space, Keys.D);
 
         ActionStateComponent state = StateOf(player);
         Assert.Equal(ActionState.Dodging, state.CurrentState);
@@ -61,6 +61,47 @@ public sealed class ActionStateSystemTests
         Assert.Equal(ActionStateSystem.DodgeActiveDuration, state.ActiveDuration);
         Assert.Equal(ActionStateSystem.DodgeRecoveryDuration, state.RecoveryDuration);
         Assert.Equal(100f - ActionStateSystem.DodgeStaminaCost, StatsOf(player).CurrentStamina);
+    }
+
+    [Fact]
+    public void SpaceWhileStandingStillStartsTheGroundedQuickBackstep()
+    {
+        int player = CreatePlayer();
+
+        Step(FrameTime, Keys.Space);
+
+        ActionStateComponent state = StateOf(player);
+        Assert.Equal(ActionState.Backstep, state.CurrentState);
+        Assert.Equal(ActionPhase.Windup, state.CurrentPhase);
+        Assert.Equal(ActionStateSystem.BackstepWindupDuration, state.WindupDuration);
+        Assert.Equal(ActionStateSystem.BackstepActiveDuration, state.ActiveDuration);
+        Assert.Equal(ActionStateSystem.BackstepRecoveryDuration, state.RecoveryDuration);
+        Assert.Equal(100f - ActionStateSystem.BackstepStaminaCost, StatsOf(player).CurrentStamina);
+    }
+
+    [Fact]
+    public void BackstepHopsAwayFromFacingOnItsActiveFrame()
+    {
+        int player = CreatePlayer();
+
+        Step(FrameTime, Keys.Space);
+        Assert.Equal(Vector2.Zero, _entities.GetPool<TransformComponent>().Get(player).Position);
+
+        Step(ActionStateSystem.BackstepWindupDuration);
+
+        Assert.Equal(-ActionStateSystem.BackstepDistance, _entities.GetPool<TransformComponent>().Get(player).Position.X, 3);
+        Assert.Equal(0f, _entities.GetPool<TransformComponent>().Get(player).Position.Y, 3);
+        Assert.Equal(ActionPhase.Active, StateOf(player).CurrentPhase);
+    }
+
+    [Fact]
+    public void HoldingBackwardWithSpaceAlsoStartsTheBackstep()
+    {
+        int player = CreatePlayer();
+
+        Step(FrameTime, Keys.Space, Keys.A);
+
+        Assert.Equal(ActionState.Backstep, StateOf(player).CurrentState);
     }
 
     [Fact]
@@ -441,7 +482,7 @@ public sealed class ActionStateSystemTests
         _system.Update(ActionStateSystem.AttackActiveDuration);
         _system.Update(ActionStateSystem.AttackRecoveryDuration - 0.1f);
 
-        Step(FrameTime, Keys.Space);
+        Step(FrameTime, Keys.Space, Keys.D);
         Assert.Equal(ActionState.Dodging, StateOf(player).BufferedAction);
 
         for (int i = 0; i < 7; i++)
@@ -525,6 +566,7 @@ public sealed class ActionStateSystemTests
     {
         int entity = _entities.CreateEntity();
         _entities.AddComponent(entity, new PlayerTagComponent());
+        _entities.AddComponent(entity, new TransformComponent(Vector2.Zero, new Vector2(1f, 0f)));
         _entities.AddComponent(entity, new ActionStateComponent(ActionPhase.None));
 
         if (hasStats)

@@ -28,14 +28,17 @@ public enum WeaponPose
 }
 
 /// <summary>
-/// Detached weapon and shield layer of an entity (T7.1b). <see cref="Systems.AnimationSystem"/> writes the pose and the
-/// hand sockets every frame from the action state and the guard state; <see cref="Systems.RenderSystem"/> draws the
-/// <c>wpn_*</c> / <c>shd_*</c> overlays there. Pure data: no gameplay rules live here.
+/// Detached weapon and shield layer plus procedural kinematics of an entity (T7.1b, T7.2).
+/// <see cref="Systems.AnimationSystem"/> writes the pose, the hand sockets and the kinematics every frame from the
+/// action, guard and movement state; <see cref="Systems.RenderSystem"/> draws the sprite and the <c>wpn_*</c> /
+/// <c>shd_*</c> overlays with that visual transform. All values are relative to
+/// <see cref="TransformComponent.Position"/>, so the physics position never changes for presentation (T7.2).
+/// Pure data: no gameplay rules live here.
 /// </summary>
 public struct VisualTransformComponent
 {
     /// <summary>Pose that the animation system resolved for this frame.</summary>
-    public WeaponPose Pose;
+    public WeaponPose CurrentWeaponPose;
 
     /// <summary>Asset key of the equipped weapon overlay, for example <c>wpn_sword</c>; empty hides the layer.</summary>
     public string WeaponTextureKey;
@@ -55,12 +58,40 @@ public struct VisualTransformComponent
     /// <summary>Shoulder socket of the shield as an offset from <see cref="TransformComponent.Position"/>, in world units.</summary>
     public Vector2 ShieldSocket;
 
+    /// <summary>Visual scale of the sprite (squash in windup, stretch in the active lunge); <c>(1,1)</c> at rest.</summary>
+    public Vector2 Scale;
+
+    /// <summary>Visual displacement of the sprite relative to <see cref="TransformComponent.Position"/>; zero at rest.</summary>
+    public Vector2 VisualOffset;
+
+    /// <summary>Visual tilt of the sprite in radians; zero at rest.</summary>
+    public float RotationRadians;
+
+    /// <summary>Tint of the one-frame telegraph glint; white when no glint is active.</summary>
+    public Color FlashTint;
+
+    /// <summary>Strength of the telegraph glint in the <c>0..1</c> range; zero at rest.</summary>
+    public float FlashAlpha;
+
+    /// <summary>Seconds until the next surface-aware footstep cue; zero while standing still.</summary>
+    public float FootstepTimer;
+
+    /// <summary>Seconds of accumulated walk cycle that drives the sinusoidal bobbing and tilt.</summary>
+    public float WalkCycleTime;
+
     /// <summary>Creates the layer of an entity with the given gear; the pose starts at <see cref="WeaponPose.Idle"/>.</summary>
     public VisualTransformComponent(string? weaponTextureKey, string? shieldTextureKey = null)
     {
         this = default;
         WeaponTextureKey = weaponTextureKey ?? string.Empty;
         ShieldTextureKey = shieldTextureKey ?? string.Empty;
-        Pose = WeaponPose.Idle;
+        CurrentWeaponPose = WeaponPose.Idle;
+        Scale = Vector2.One;
+        VisualOffset = Vector2.Zero;
+        RotationRadians = 0f;
+        FlashTint = Color.White;
+        FlashAlpha = 0f;
+        FootstepTimer = 0f;
+        WalkCycleTime = 0f;
     }
 }

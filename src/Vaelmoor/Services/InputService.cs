@@ -31,6 +31,7 @@ public sealed class InputService
     public const Buttons DodgeButton = Buttons.B;
     public const Buttons BlockButton = Buttons.LeftShoulder;
     public const Buttons InteractButton = Buttons.A;
+    public const Buttons BackstepButton = Buttons.A;
     public const Buttons InventoryButton = Buttons.Y;
     public const Buttons CrouchButton = Buttons.RightStick;
     public const Buttons LanternButton = Buttons.RightShoulder;
@@ -61,6 +62,12 @@ public sealed class InputService
     public bool IsAttackPressed { get; private set; }
 
     public bool IsDodgePressed { get; private set; }
+
+    /// <summary>
+    /// Defensive footwork press (T7.2): Space or GamePad A. <see cref="Systems.ActionStateSystem"/> turns it into
+    /// the universal quick backstep while moving backward or standing still, and into the class dodge otherwise.
+    /// </summary>
+    public bool IsBackstepPressed { get; private set; }
 
     public bool IsBlockHeld { get; private set; }
 
@@ -105,6 +112,8 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, AttackButton);
         IsDodgePressed = IsKeyPressed(keyboard, previousKeyboard, DodgeKey)
             || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
+        IsBackstepPressed = IsKeyPressed(keyboard, previousKeyboard, DodgeKey)
+            || IsButtonPressed(gamePad, previousGamePad, BackstepButton);
         IsBlockHeld = keyboard.IsKeyDown(BlockKey)
             || mouse.RightButton == ButtonState.Pressed
             || gamePad.IsButtonDown(BlockButton);

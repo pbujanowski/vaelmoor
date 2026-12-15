@@ -48,6 +48,15 @@ public sealed class AudioService : IDisposable
     /// <summary>Cue of a hit that clanged off a raised directional guard (T7.1b).</summary>
     public const string GuardClankCue = "sfx_guard_clank";
 
+    /// <summary>Cue of a guard that reached the break threshold and staggered its holder (T7.2).</summary>
+    public const string GuardBreakCue = "sfx_guard_break";
+
+    /// <summary>Cue of the grounded quick backstep (T7.2).</summary>
+    public const string BackstepCue = "sfx_backstep";
+
+    /// <summary>Cue of the one-frame windup glint (T7.2).</summary>
+    public const string TelegraphGlintCue = "sfx_telegraph_glint";
+
     /// <summary>Cue of a dying entity.</summary>
     public const string DeathCue = "sfx_entity_die";
 
@@ -78,6 +87,10 @@ public sealed class AudioService : IDisposable
     private readonly Action<ItemCollectedEvent> _pickupHandler;
     private readonly Action<HitDefendedEvent> _defendedHandler;
     private readonly Action<GuardClankEvent> _guardClankHandler;
+    private readonly Action<GuardBreakEvent> _guardBreakHandler;
+    private readonly Action<BackstepEvent> _backstepHandler;
+    private readonly Action<TelegraphGlintEvent> _telegraphGlintHandler;
+    private readonly Action<FootstepEvent> _footstepHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly float _crossfadeSeconds;
@@ -108,6 +121,10 @@ public sealed class AudioService : IDisposable
         _pickupHandler = OnItemCollected;
         _defendedHandler = OnHitDefended;
         _guardClankHandler = OnGuardClank;
+        _guardBreakHandler = OnGuardBreak;
+        _backstepHandler = OnBackstep;
+        _telegraphGlintHandler = OnTelegraphGlint;
+        _footstepHandler = OnFootstep;
         _zoneHandler = OnZoneChanged;
         _dreadThresholdHandler = OnDreadThresholdChanged;
 
@@ -116,6 +133,10 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_pickupHandler);
         events.Subscribe(_defendedHandler);
         events.Subscribe(_guardClankHandler);
+        events.Subscribe(_guardBreakHandler);
+        events.Subscribe(_backstepHandler);
+        events.Subscribe(_telegraphGlintHandler);
+        events.Subscribe(_footstepHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_dreadThresholdHandler);
     }
@@ -262,6 +283,10 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_pickupHandler);
         _events.Unsubscribe(_defendedHandler);
         _events.Unsubscribe(_guardClankHandler);
+        _events.Unsubscribe(_guardBreakHandler);
+        _events.Unsubscribe(_backstepHandler);
+        _events.Unsubscribe(_telegraphGlintHandler);
+        _events.Unsubscribe(_footstepHandler);
         _events.Unsubscribe(_zoneHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
 
@@ -298,6 +323,33 @@ public sealed class AudioService : IDisposable
     {
         Vector2 position = TryGetPosition(evt.DefenderId, out Vector2 defenderPosition) ? defenderPosition : _listener;
         PlayCue(GuardClankCue, position, 0f);
+    }
+
+    /// <summary>Heavier shatter of a guard that broke open (T7.2).</summary>
+    private void OnGuardBreak(GuardBreakEvent evt)
+    {
+        PlayCue(GuardBreakCue, evt.Position, 0f);
+    }
+
+    /// <summary>Crisp boot scrape of the grounded quick backstep (T7.2).</summary>
+    private void OnBackstep(BackstepEvent evt)
+    {
+        PlayCue(BackstepCue, evt.Position, 0f);
+    }
+
+    /// <summary>Bright ping of the one-frame windup glint (T7.2).</summary>
+    private void OnTelegraphGlint(TelegraphGlintEvent evt)
+    {
+        PlayCue(TelegraphGlintCue, evt.Position, 0f);
+    }
+
+    /// <summary>Surface-aware footstep cue named by the animation system (T7.2).</summary>
+    private void OnFootstep(FootstepEvent evt)
+    {
+        if (evt.CueKey.Length > 0)
+        {
+            PlayCue(evt.CueKey, evt.Position, 0f);
+        }
     }
 
     private void OnZoneChanged(ZoneChangedEvent evt)

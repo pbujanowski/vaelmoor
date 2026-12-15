@@ -1,3 +1,4 @@
+using Microsoft.Xna.Framework;
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
@@ -41,14 +42,31 @@ public sealed class ActionStateSystem : ISystem
     /// <summary>Cooldown of a dodge, in seconds.</summary>
     public const float DodgeRecoveryDuration = 0.22f;
 
+    /// <summary>Stamina spent by the universal quick backstep (T7.2).</summary>
+    public const float BackstepStaminaCost = 12f;
+
+    /// <summary>Distance of the quick backstep hop away from the facing direction, in pixels (T7.2).</summary>
+    public const float BackstepDistance = 36f;
+
+    /// <summary>Telegraph length of the quick backstep, in seconds (T7.2).</summary>
+    public const float BackstepWindupDuration = 0.05f;
+
+    /// <summary>Active window of the quick backstep, in seconds (T7.2).</summary>
+    public const float BackstepActiveDuration = 0.12f;
+
+    /// <summary>Recovery of the quick backstep, in seconds (T7.2).</summary>
+    public const float BackstepRecoveryDuration = 0.18f;
+
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly EventBus? _events;
     private readonly InputService _input;
 
-    public ActionStateSystem(EntityManager entities, InputService input)
+    public ActionStateSystem(EntityManager entities, InputService input, EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -58,6 +76,8 @@ public sealed class ActionStateSystem : ISystem
         _velocities = entities.GetPool<VelocityComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _equipments = entities.GetPool<EquipmentComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _events = events;
         _input = input;
     }
 
@@ -75,7 +95,7 @@ public sealed class ActionStateSystem : ISystem
             int entity = entities[i];
             ref ActionStateComponent state = ref _actions.Get(entity);
 
-            AdvanceAction(ref state, step);
+            AdvanceAction(entity, ref state, step);
             RefreshPassiveState(entity, ref state);
             RegenerateStamina(entity, in state, step);
         }
@@ -100,7 +120,7 @@ public sealed class ActionStateSystem : ISystem
 
     private static bool IsPhasedAction(ActionState state)
     {
-        return state is ActionState.Attacking or ActionState.Dodging;
+        return state is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep;
     }
 
     private static bool CanStartAction(in ActionStateComponent state)
@@ -111,7 +131,12 @@ public sealed class ActionStateSystem : ISystem
 
     private static float GetStaminaCost(ActionState action)
     {
-        return action == ActionState.Attacking ? AttackStaminaCost : DodgeStaminaCost;
+        return action switch
+        {
+            ActionState.Attacking => AttackStaminaCost,
+            ActionState.Backstep => BackstepStaminaCost,
+            _ => DodgeStaminaCost,
+        };
     }
 
     private void ReadPlayerInput()
@@ -133,11 +158,39 @@ public sealed class ActionStateSystem : ISystem
             {
                 HandleActionInput(player, ref state, ActionState.Attacking);
             }
+            else if (_input.IsBackstepPressed && IsHoldingBack(player))
+            {
+                // Space / GamePad A while holding backward or standing still is the universal quick backstep (T7.2).
+                HandleActionInput(player, ref state, ActionState.Backstep);
+            }
             else if (_input.IsDodgePressed)
             {
+                // Moving forward keeps the class-specific defensive technique on the primary ability input (T7.2).
                 HandleActionInput(player, ref state, ActionState.Dodging);
             }
         }
+    }
+
+    /// <summary>
+    /// True when the player holds a direction away from its facing or no direction at all, so the defensive press
+    /// becomes the universal grounded backstep instead of the class dodge (T7.2).
+    /// </summary>
+    private bool IsHoldingBack(int player)
+    {
+        Vector2 move = _input.MoveDirection;
+
+        if (move.LengthSquared() <= 0f)
+        {
+            return true;
+        }
+
+        if (!_transforms.TryGet(player, out TransformComponent transform) || transform.FacingDirection.LengthSquared() <= 0f)
+        {
+            return true;
+        }
+
+        Vector2 facing = Vector2.Normalize(transform.FacingDirection);
+        return Vector2.Dot(move, facing) <= 0f;
     }
 
     /// <summary>
@@ -175,6 +228,12 @@ public sealed class ActionStateSystem : ISystem
         {
             ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, GetAttackRecovery(entity));
         }
+        else if (action == ActionState.Backstep)
+        {
+            state.WindupDuration = BackstepWindupDuration;
+            state.ActiveDuration = BackstepActiveDuration;
+            state.RecoveryDuration = BackstepRecoveryDuration;
+        }
         else
         {
             state.WindupDuration = DodgeWindupDuration;
@@ -186,6 +245,7 @@ public sealed class ActionStateSystem : ISystem
         state.CurrentPhase = ActionPhase.Windup;
         state.PhaseTimer = state.WindupDuration;
         state.HasHitThisSwing = false;
+        state.TelegraphGlintPlayed = false;
         state.BufferedAction = null;
         state.BufferTimer = 0f;
         return true;
@@ -307,7 +367,7 @@ public sealed class ActionStateSystem : ISystem
     /// Advances the phase timer and rolls any overshoot into the next phase, so one large frame can pass
     /// several zero-length phases without losing time.
     /// </summary>
-    private static void AdvanceAction(ref ActionStateComponent state, float dt)
+    private void AdvanceAction(int entity, ref ActionStateComponent state, float dt)
     {
         if (!IsPhasedAction(state.CurrentState))
         {
@@ -333,6 +393,12 @@ public sealed class ActionStateSystem : ISystem
                 case ActionPhase.Windup:
                     state.CurrentPhase = ActionPhase.Active;
                     state.PhaseTimer += state.ActiveDuration;
+
+                    if (state.CurrentState == ActionState.Backstep)
+                    {
+                        ApplyBackstepHop(entity);
+                    }
+
                     break;
 
                 case ActionPhase.Active:
@@ -352,6 +418,27 @@ public sealed class ActionStateSystem : ISystem
         state.CurrentState = ActionState.Idle;
         state.CurrentPhase = ActionPhase.None;
         state.PhaseTimer = 0f;
+    }
+
+    /// <summary>
+    /// Moves the entity 36u away from its facing direction on the active frame of the backstep (T7.2). The hop is a
+    /// crisp displacement with no invulnerability frames, so it only changes spacing; the collision system runs
+    /// after this system and resolves any wall overlap for collider entities.
+    /// </summary>
+    private void ApplyBackstepHop(int entity)
+    {
+        if (!_transforms.Contains(entity))
+        {
+            return;
+        }
+
+        ref TransformComponent transform = ref _transforms.Get(entity);
+        Vector2 facing = transform.FacingDirection.LengthSquared() > 0f
+            ? Vector2.Normalize(transform.FacingDirection)
+            : new Vector2(0f, 1f);
+
+        transform.Position -= facing * BackstepDistance;
+        _events?.Publish(new BackstepEvent(entity, transform.Position));
     }
 
     /// <summary>Keeps Idle/Moving/Blocking in sync with movement and the block input while the entity is free.</summary>

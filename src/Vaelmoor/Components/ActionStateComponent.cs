@@ -15,10 +15,16 @@ public enum ActionState
     Attacking,
 
     /// <summary>
-    /// Grounded defensive footwork is running through its phases (Backstep, Shadowstep, SnapShotDodge). The body never
-    /// tumbles or rolls (T7.1b); the action is a short, readable step that grants the class defense mechanic.
+    /// Grounded class defensive footwork is running through its phases (Shadowstep, SnapShotDodge). The body never
+    /// tumbles or rolls (T7.1b/T7.2); the action is a short, readable step that grants the class defense mechanic.
     /// </summary>
     Dodging,
+
+    /// <summary>
+    /// Universal grounded quick backstep (T7.2): a short 36u hop away from the facing direction that costs 12
+    /// stamina and grants no invulnerability frames. Pure spacing footwork with no tumbling.
+    /// </summary>
+    Backstep,
 
     /// <summary>Block is held; facing stays locked and stamina does not regenerate.</summary>
     Blocking,
@@ -72,6 +78,9 @@ public struct ActionStateComponent
 
     /// <summary>Set by the combat system once the swing has dealt damage; reset when the next swing starts.</summary>
     public bool HasHitThisSwing;
+
+    /// <summary>Set by the animation system when the one-frame windup glint was emitted for the running swing (T7.2).</summary>
+    public bool TelegraphGlintPlayed;
 
     /// <summary>Action queued from a player input press; consumed when the current action is over.</summary>
     public ActionState? BufferedAction;

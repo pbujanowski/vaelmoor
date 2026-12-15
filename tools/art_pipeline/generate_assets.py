@@ -1569,6 +1569,116 @@ def _sfx_guard_clank() -> list[float]:
     return samples
 
 
+def _sfx_guard_break() -> list[float]:
+    """Heavier shatter of a guard that broke open (T7.2): a low crack followed by a falling metallic ring."""
+    rng = random.Random(0xB4EA)
+    length = int(0.42 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        value = 0.0
+
+        for partial, decay in ((318.0, 14.0), (587.0, 18.0), (941.0, 24.0), (1693.0, 30.0), (2741.0, 38.0)):
+            value += math.sin(TAU * partial * time) * math.exp(-decay * time) * 0.16
+
+        crack = (rng.random() * 2.0 - 1.0) * math.exp(-130.0 * time) * 0.7
+        thud = math.sin(TAU * 96.0 * time) * math.exp(-22.0 * time) * 0.22
+        samples.append((value + crack + thud) * min(1.0, progress * 1600.0))
+
+    return samples
+
+
+def _sfx_backstep() -> list[float]:
+    """Crisp boot scrape of the grounded quick backstep (T7.2): a short dry shuffle."""
+    rng = random.Random(0xB57E)
+    length = int(0.22 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        noise += 0.32 * ((rng.random() * 2.0 - 1.0) - noise)
+        scrape = noise * math.exp(-32.0 * time) * math.sin(math.pi * progress) ** 0.5
+        thump = math.sin(TAU * (168.0 - 60.0 * progress) * time) * math.exp(-42.0 * time) * 0.35
+        samples.append((scrape * 1.6) + thump)
+
+    return samples
+
+
+def _sfx_telegraph_glint() -> list[float]:
+    """Bright ping of the one-frame windup glint (T7.2): a clean high chime that fades in 0.15 s."""
+    length = int(0.16 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        value = (
+            math.sin(TAU * 2093.0 * time) * math.exp(-26.0 * time) * 0.3
+            + math.sin(TAU * 3136.0 * time) * math.exp(-34.0 * time) * 0.18
+            + math.sin(TAU * 4186.0 * time) * math.exp(-48.0 * time) * 0.1
+        )
+        samples.append(value)
+
+    return samples
+
+
+def _sfx_step_camp() -> list[float]:
+    """Footstep on the camp gravel (T7.2): short gritty crunch."""
+    rng = random.Random(0x57C0)
+    length = int(0.16 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        noise += 0.55 * ((rng.random() * 2.0 - 1.0) - noise)
+        crunch = noise * math.exp(-58.0 * time)
+        thud = math.sin(TAU * 120.0 * time) * math.exp(-46.0 * time) * 0.3
+        grain = math.sin(TAU * 2310.0 * time) * math.exp(-90.0 * time) * 0.08
+        samples.append((crunch * 0.9) + thud + grain)
+
+    return samples
+
+
+def _sfx_step_woods() -> list[float]:
+    """Footstep on the forest floor (T7.2): soft leafy thud with a rustle."""
+    rng = random.Random(0x570D)
+    length = int(0.18 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        noise += 0.22 * ((rng.random() * 2.0 - 1.0) - noise)
+        rustle = noise * math.exp(-34.0 * time) * 0.9
+        thud = math.sin(TAU * 92.0 * time) * math.exp(-36.0 * time) * 0.4
+        samples.append(rustle + thud)
+
+    return samples
+
+
+def _sfx_step_swamp() -> list[float]:
+    """Footstep in the mire (T7.2): wet squelch with a rising bubble."""
+    rng = random.Random(0x57A5)
+    length = int(0.2 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        noise += 0.14 * ((rng.random() * 2.0 - 1.0) - noise)
+        squelch = noise * math.exp(-42.0 * time) * 1.1
+        suction = math.sin(TAU * (260.0 + 340.0 * progress) * time) * math.exp(-24.0 * time) * 0.18
+        thud = math.sin(TAU * 74.0 * time) * math.exp(-30.0 * time) * 0.32
+        samples.append(squelch + suction + thud)
+
+    return samples
+
+
 def _sfx_entity_die() -> list[float]:
     rng = random.Random(0xDEAD)
     length = int(0.85 * AUDIO_RATE)
@@ -1768,6 +1878,12 @@ def build_audio() -> None:
         "sfx_sword_swing": _sfx_sword_swing,
         "sfx_parry": _sfx_parry,
         "sfx_guard_clank": _sfx_guard_clank,
+        "sfx_guard_break": _sfx_guard_break,
+        "sfx_backstep": _sfx_backstep,
+        "sfx_telegraph_glint": _sfx_telegraph_glint,
+        "sfx_step_camp": _sfx_step_camp,
+        "sfx_step_woods": _sfx_step_woods,
+        "sfx_step_swamp": _sfx_step_swamp,
         "sfx_entity_die": _sfx_entity_die,
         "sfx_item_pickup": _sfx_item_pickup,
         "sfx_bow_shoot": _sfx_bow_shoot,
@@ -1843,7 +1959,7 @@ def main() -> int:
 
         build_audio()
 
-    print(f"Generated {len(sprites)} sprites and 13 audio assets.")
+    print(f"Generated {len(sprites)} sprites and 20 audio assets.")
     return 0
 
 

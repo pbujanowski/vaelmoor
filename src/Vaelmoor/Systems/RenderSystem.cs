@@ -380,6 +380,25 @@ public sealed class RenderSystem : IDisposable
         return MultiplyTint(sprite.Tint, GetFlashColor(isWindup, time));
     }
 
+    /// <summary>
+    /// Blends a sprite tint toward the telegraph glint color by <paramref name="flashAlpha"/> (T7.2). A zero or
+    /// negative alpha keeps the tint unchanged, so an idle sprite renders exactly like before.
+    /// </summary>
+    public static Color ApplyFlashTint(Color tint, Color flashTint, float flashAlpha)
+    {
+        if (flashAlpha <= 0f)
+        {
+            return tint;
+        }
+
+        float alpha = Math.Clamp(flashAlpha, 0f, 1f);
+        return new Color(
+            (byte)MathF.Round(tint.R + ((flashTint.R - tint.R) * alpha)),
+            (byte)MathF.Round(tint.G + ((flashTint.G - tint.G) * alpha)),
+            (byte)MathF.Round(tint.B + ((flashTint.B - tint.B) * alpha)),
+            tint.A);
+    }
+
     /// <summary>Component-wise tint multiply; MonoGame's <see cref="Color"/> has no color-by-color operator.</summary>
     public static Color MultiplyTint(Color first, Color second)
     {
@@ -505,13 +524,24 @@ public sealed class RenderSystem : IDisposable
             int entity = sorted[i].EntityId;
             ref readonly SpriteComponent sprite = ref _sprites.Get(entity);
             TransformComponent transform = _transforms.Get(entity);
-            bool isWindup = _actions.TryGet(entity, out ActionStateComponent action) && action.CurrentPhase == ActionPhase.Windup;
+            bool hasAction = _actions.TryGet(entity, out ActionStateComponent action);
+            bool isWindup = hasAction && action.CurrentPhase == ActionPhase.Windup;
+            bool hasVisual = _visuals.TryGet(entity, out VisualTransformComponent visual);
             Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
+
+            if (hasVisual)
+            {
+                tint = ApplyFlashTint(tint, visual.FlashTint, visual.FlashAlpha);
+            }
+
+            Vector2 visualPosition = hasVisual ? transform.Position + visual.VisualOffset : transform.Position;
+            Vector2 visualScale = hasVisual ? visual.Scale : Vector2.One;
+            float rotation = hasVisual ? visual.RotationRadians : 0f;
             Texture2D? texture = ResolveTexture(sprite.TextureKey);
             Point worldFrame = texture is not null
                 ? GetWorldFrameSize(sprite.TextureKey, texture.Width, texture.Height, sprite.FrameSize)
                 : (sprite.FrameSize.X > 0 && sprite.FrameSize.Y > 0 ? sprite.FrameSize : SpriteComponent.DefaultFrameSize);
-            Rectangle destination = GetDestinationRectangle(transform.Position, worldFrame);
+            Rectangle destination = GetDestinationRectangle(visualPosition, worldFrame);
 
             if (texture is not null)
             {
@@ -519,15 +549,34 @@ public sealed class RenderSystem : IDisposable
                 Point textureFrameSize = GetTextureFrameSize(texture.Width, texture.Height);
                 Rectangle source = GetSourceRectangle(texture.Width, texture.Height, textureFrameSize, frameIndex);
                 SpriteEffects effects = sprite.FlipX ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-                _spriteBatch.Draw(texture, destination, source, tint, 0f, Vector2.Zero, effects, 0f);
+                Vector2 origin = new(source.Width * 0.5f, source.Height * 0.5f);
+                Vector2 drawScale = new(
+                    worldFrame.X / (float)Math.Max(source.Width, 1),
+                    worldFrame.Y / (float)Math.Max(source.Height, 1));
+                _spriteBatch.Draw(texture, visualPosition, source, tint, rotation, origin, drawScale * visualScale, effects, 0f);
             }
             else
             {
-                _spriteBatch.Draw(_pixel, destination, MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint));
+                _spriteBatch.Draw(
+                    _pixel,
+                    visualPosition,
+                    null,
+                    MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint),
+                    rotation,
+                    new Vector2(0.5f),
+                    new Vector2(worldFrame.X, worldFrame.Y) * visualScale,
+                    SpriteEffects.None,
+                    0f);
             }
 
-            DrawDetachedGear(entity, in transform, tint);
-            DrawFacingPointer(entity, transform, destination);
+            DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
+
+            if (hasAction && hasVisual && action.CurrentState == ActionState.Attacking && action.CurrentPhase == ActionPhase.Active)
+            {
+                DrawSlashArc(visualPosition, transform.FacingDirection, KinematicsRules.GetGlintColor(visual.WeaponTextureKey));
+            }
+
+            DrawFacingPointer(entity, transform, visualPosition, worldFrame);
         }
 
         DrawSparks();
@@ -786,23 +835,22 @@ public sealed class RenderSystem : IDisposable
     /// Draws the facing pointer, but only for active actors. Static obstacles have no velocity, so their
     /// transforms carry no meaningful facing and they get no pointer line.
     /// </summary>
-    private void DrawFacingPointer(int entity, in TransformComponent transform, Rectangle destination)
+    private void DrawFacingPointer(int entity, in TransformComponent transform, Vector2 position, Point worldFrame)
     {
         if (!_velocities.Contains(entity))
         {
             return;
         }
 
-        float length = MathF.Min(destination.Width, destination.Height) * 0.5f;
+        float length = MathF.Min(worldFrame.X, worldFrame.Y) * 0.5f;
 
         if (length <= 0f)
         {
             return;
         }
 
-        Vector2 anchor = new(destination.Center.X, destination.Center.Y);
-        Vector2 end = GetFacingPointerEnd(anchor, transform.FacingDirection, length);
-        DrawLine(anchor, end, _facingPointerColor, 2f);
+        Vector2 end = GetFacingPointerEnd(position, transform.FacingDirection, length);
+        DrawLine(position, end, _facingPointerColor, 2f);
     }
 
     private void DrawLine(Vector2 start, Vector2 end, Color color, float thickness)
@@ -842,21 +890,50 @@ public sealed class RenderSystem : IDisposable
     /// Draws the detached weapon and shield overlays of an entity at its hand and shoulder sockets (T7.1b). A missing
     /// overlay falls back to a greybox line, so the pose stays readable without an asset.
     /// </summary>
-    private void DrawDetachedGear(int entity, in TransformComponent transform, Color tint)
+    private void DrawDetachedGear(int entity, ref VisualTransformComponent visual, bool hasVisual, Vector2 basePosition, Color tint)
     {
-        if (!_visuals.TryGet(entity, out VisualTransformComponent visual))
+        if (!hasVisual)
         {
             return;
         }
 
+        Vector2 anchor = basePosition + visual.VisualOffset;
+
         if (visual.ShieldTextureKey.Length > 0)
         {
-            DrawGearOverlay(visual.ShieldTextureKey, transform.Position + visual.ShieldSocket, visual.ShieldAngle, ShieldWorldSize, tint);
+            DrawGearOverlay(visual.ShieldTextureKey, anchor + visual.ShieldSocket, visual.ShieldAngle, ShieldWorldSize, tint);
         }
 
         if (visual.WeaponTextureKey.Length > 0)
         {
-            DrawGearOverlay(visual.WeaponTextureKey, transform.Position + visual.WeaponSocket, visual.WeaponAngle, WeaponWorldSize, tint);
+            DrawGearOverlay(visual.WeaponTextureKey, anchor + visual.WeaponSocket, visual.WeaponAngle, WeaponWorldSize, tint);
+        }
+    }
+
+    /// <summary>
+    /// Draws the procedural slash-arc decal in front of an attacking entity while the swing is active (T7.2).
+    /// The arc is a short fan of line segments in the glint color, so no texture or allocation is needed.
+    /// </summary>
+    private void DrawSlashArc(Vector2 center, Vector2 facing, Color color)
+    {
+        Vector2 direction = facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
+        float centerAngle = MathF.Atan2(direction.Y, direction.X);
+        const float HalfSweep = 0.95f;
+        const float Radius = 30f;
+        const int Segments = 6;
+        Vector2 previous = default;
+
+        for (int i = 0; i <= Segments; i++)
+        {
+            float angle = centerAngle - HalfSweep + ((2f * HalfSweep) * (i / (float)Segments));
+            Vector2 point = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * Radius;
+
+            if (i > 0)
+            {
+                DrawLine(previous, point, color, 2f);
+            }
+
+            previous = point;
         }
     }
 
