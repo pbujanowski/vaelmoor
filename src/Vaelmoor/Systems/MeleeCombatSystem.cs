@@ -89,6 +89,7 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<BurnComponent> _burns;
     private readonly ComponentPool<PoisonComponent> _poisons;
     private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<BossComponent> _bosses;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
@@ -121,6 +122,7 @@ public sealed class MeleeCombatSystem : ISystem
         _burns = entities.GetPool<BurnComponent>();
         _poisons = entities.GetPool<PoisonComponent>();
         _skills = entities.GetPool<SkillComponent>();
+        _bosses = entities.GetPool<BossComponent>();
         _entities = entities;
         _items = items;
         _events = events;
@@ -249,6 +251,13 @@ public sealed class MeleeCombatSystem : ISystem
             if (targetStats.IsLanternExposed || targetStats.IsIgnited)
             {
                 damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
+            if (_bosses.TryGet(target, out BossComponent bossData)
+                && bossData.CurrentPhase >= 2
+                && !bossData.IsWeakPointExposed)
+            {
+                damage *= BossSystem.AbyssalCarapaceDamageMultiplier;
             }
 
             if (factions[i].Faction == Faction.HostileMonster

@@ -354,6 +354,11 @@ public static class DataLoader
     /// <summary>Sprite key of an enemy, for example <c>enemy/direwolf</c>; the renderer falls back to a greybox.</summary>
     public static string GetEnemyTextureKey(string enemyId)
     {
+        if (string.Equals((enemyId ?? string.Empty).Trim(), "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
+        {
+            return "boss_mire_sovereign";
+        }
+
         return EnemyTextureKeyPrefix + (enemyId ?? string.Empty).Trim().ToLowerInvariant();
     }
 
@@ -385,7 +390,16 @@ public static class DataLoader
             ActiveDuration = definition.ActiveDuration,
             RecoveryDuration = definition.RecoveryDuration,
         });
-        entities.AddComponent(enemy, new ColliderComponent(EnemyColliderWidth, EnemyColliderHeight, isSolid: false));
+        int colliderWidth = EnemyColliderWidth;
+        int colliderHeight = EnemyColliderHeight;
+
+        if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
+        {
+            colliderWidth = 48;
+            colliderHeight = 40;
+        }
+
+        entities.AddComponent(enemy, new ColliderComponent(colliderWidth, colliderHeight, isSolid: false));
         entities.AddComponent(enemy, new SpriteComponent(GetEnemyTextureKey(definition.Id)));
         entities.AddComponent(enemy, new SpriteAnimationComponent(AnimationClip.Idle));
 
@@ -407,6 +421,11 @@ public static class DataLoader
                 1f,
                 0f,
                 MathF.Max(definition.ProjectileDread, 0f)));
+        }
+
+        if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
+        {
+            entities.AddComponent(enemy, new BossComponent("boss.mire_sovereign.name"));
         }
 
         return enemy;

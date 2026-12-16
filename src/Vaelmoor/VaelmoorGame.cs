@@ -202,6 +202,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input, _world.Events);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
+        _world.AddSystem(new BossSystem(_world.Entities, _world.Events));
         _world.AddSystem(new StealthSystem(_world.Entities, _input, _items, _world.Events));
         _world.AddSystem(new DreadHallucinationSystem(_world.Entities, _world.Events));
         _world.AddSystem(actionStates);

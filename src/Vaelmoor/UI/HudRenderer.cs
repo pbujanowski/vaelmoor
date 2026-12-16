@@ -129,6 +129,7 @@ public sealed class HudRenderer : IDisposable
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<BossComponent> _bosses;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<StealthComponent> _stealth;
     private readonly ComponentPool<InventoryComponent> _inventories;
@@ -156,6 +157,7 @@ public sealed class HudRenderer : IDisposable
     private string _lanternLabel = string.Empty;
     private string _levelLabel = string.Empty;
     private string _questHeaderLabel = string.Empty;
+    private string _bossWeakPointLabel = string.Empty;
     private string _questNoneLabel = string.Empty;
     private string _inventoryTitleLabel = string.Empty;
     private string _inventoryEmptyLabel = string.Empty;
@@ -197,6 +199,7 @@ public sealed class HudRenderer : IDisposable
         _quests = quests;
         _transforms = entities.GetPool<TransformComponent>();
         _npcs = entities.GetPool<NPCComponent>();
+        _bosses = entities.GetPool<BossComponent>();
         _campfires = entities.GetPool<CampfireComponent>();
         _drops = entities.GetPool<WorldDropComponent>();
         _zones = entities.GetPool<ZoneComponent>();
@@ -656,6 +659,7 @@ public sealed class HudRenderer : IDisposable
         }
 
         DrawQuestTracker(viewport.X);
+        DrawBossBar(viewport);
         DrawControlLegend(viewport);
 
         if (IsInventoryOpen)
@@ -693,6 +697,58 @@ public sealed class HudRenderer : IDisposable
         DrawText(_gameOverRespawnLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverRespawnLabel)) / 2), y, _labelColor);
 
         _spriteBatch.End();
+    }
+
+    /// <summary>Draws the wide bottom-center boss health bar when a boss is alive (T8.3).</summary>
+    private void DrawBossBar(Point viewport)
+    {
+        int bossEntity = -1;
+        ReadOnlySpan<int> bosses = _bosses.Entities;
+
+        for (int i = 0; i < bosses.Length; i++)
+        {
+            int candidate = bosses[i];
+
+            if (!_stats.Contains(candidate))
+            {
+                continue;
+            }
+
+            if (_stats.Get(candidate).CurrentHealth > 0f)
+            {
+                bossEntity = candidate;
+                break;
+            }
+        }
+
+        if (bossEntity < 0)
+        {
+            return;
+        }
+
+        BossComponent boss = _bosses.Get(bossEntity);
+        StatsComponent stats = _stats.Get(bossEntity);
+        int barWidth = ScaleUi(400);
+        int barHeight = ScaleUi(18);
+        int x = (viewport.X - barWidth) / 2;
+        int y = viewport.Y - ScaleUi(72);
+        Rectangle track = new(x, y, barWidth, barHeight);
+
+        _spriteBatch.Draw(_pixel, track, _barTrackColor);
+
+        float fraction = GetBarFraction(stats.CurrentHealth, stats.MaxHealth);
+        Rectangle fill = GetBarFill(track, fraction);
+        Color fillColor = boss.IsWeakPointExposed ? _lanternLitColor : _healthColor;
+        _spriteBatch.Draw(_pixel, fill, fillColor);
+
+        int notchX = x + (barWidth / 2);
+        _spriteBatch.Draw(_pixel, new Rectangle(notchX, y, Math.Max(ScaleUi(2), 1), barHeight), _labelColor);
+
+        if (boss.IsWeakPointExposed)
+        {
+            int textWidth = MeasureTextWidth(_bossWeakPointLabel);
+            DrawText(_bossWeakPointLabel, (viewport.X - textWidth) / 2, y - LineHeight, _lanternLitColor);
+        }
     }
 
     private void BeginUiBatch(out Point virtualViewport)
@@ -733,6 +789,7 @@ public sealed class HudRenderer : IDisposable
         _lanternLabel = _localization.Get("hud.lantern");
         _levelLabel = _localization.Get("hud.level");
         _questHeaderLabel = _localization.Get("hud.quest.header");
+        _bossWeakPointLabel = _localization.Get("hud.boss.weakPoint");
         _questNoneLabel = _localization.Get("hud.quest.none");
         _inventoryTitleLabel = _localization.Get("hud.inventory.title");
         _inventoryEmptyLabel = _localization.Get("hud.inventory.empty");

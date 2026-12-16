@@ -12,6 +12,8 @@
   "hud.lantern": "Latarnia",
   "hud.level": "Poziom",
   "hud.quest.header": "Zadania",
+  "hud.boss.weakPoint": "SLABY PUNKT ODKRYTY",
+  "boss.mire_sovereign.name": "Władca Bagna",
   "hud.quest.none": "Brak aktywnego zadania",
   "hud.inventory.title": "Ekwipunek",
   "hud.inventory.empty": "Pusty",

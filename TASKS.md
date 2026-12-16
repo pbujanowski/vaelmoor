@@ -61,7 +61,7 @@
 ## Phase 8: Interactive World, Branching Consequences, Boss & Final Polish
 - [x] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)
 - [x] **T8.2:** Branching Quest Outcomes & Moral Consequences (`BreakTheBandits` & `HeartOfTheMire` World Flags)
-- [ ] **T8.3:** Final Boss Encounter — *"The Mire Sovereign"* (`256x256` Multi-Phase Arena & Lantern Weak-Point Exposure)
+- [x] **T8.3:** Final Boss Encounter — *"The Mire Sovereign"* (`256x256` Multi-Phase Arena & Lantern Weak-Point Exposure)
 - [ ] **T8.4:** Lore Bestiary (Corpse/Altar Inspection & Hunting Tiers) & Cursed Relics
 - [ ] **T8.5:** Victory Summary Screen, *Ashen Pilgrimage (NG+)* & End-to-End Headless Campaign Smoke Tests
 - [ ] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`

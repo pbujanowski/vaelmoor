@@ -41,6 +41,9 @@ public sealed class ZoneDefinition
     public IReadOnlyDictionary<EnemyArchetype, int> EnemyWeights { get; init; } =
         new Dictionary<EnemyArchetype, int>();
 
+    /// <summary>Enemy id of the single boss spawned in the zone, or empty when the zone has no boss (T8.3).</summary>
+    public string BossEnemyId { get; init; } = string.Empty;
+
     /// <summary>Screen-space darkness strength of the zone in the <c>0..1</c> range (T6.5).</summary>
     public float AmbientDarkness { get; init; }
 
@@ -708,6 +711,17 @@ public static class ZoneLoaderService
 
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
         ReadOnlySpan<ZoneSpawnPoint> spawns = layout.Spawns;
+        EnemyDefinition? bossDefinition = null;
+        int bossSpawnIndex = -1;
+
+        if (!zone.IsSafe
+            && !string.IsNullOrWhiteSpace(zone.BossEnemyId)
+            && enemies.TryGetValue(zone.BossEnemyId, out EnemyDefinition? foundBoss)
+            && IsEligibleForZone(zone, foundBoss))
+        {
+            bossDefinition = foundBoss;
+            bossSpawnIndex = PickBossSpawnIndex(spawns);
+        }
 
         for (int i = 0; i < spawns.Length; i++)
         {
@@ -720,6 +734,13 @@ public static class ZoneLoaderService
                     break;
 
                 case ZoneSpawnKind.Enemy:
+                    if (i == bossSpawnIndex && bossDefinition is not null)
+                    {
+                        DataLoader.SpawnEnemy(entities, bossDefinition, spawn.Position);
+                        enemyCount++;
+                        break;
+                    }
+
                     if (zone.IsSafe || candidates is null || candidates.Count == 0)
                     {
                         skippedEnemySpawns++;
@@ -786,7 +807,9 @@ public static class ZoneLoaderService
         {
             EnemyDefinition definition = pair.Value;
 
-            if (definition is not null && IsEligibleForZone(zone, definition))
+            if (definition is not null
+                && IsEligibleForZone(zone, definition)
+                && !string.Equals(definition.Id, zone.BossEnemyId, StringComparison.OrdinalIgnoreCase))
             {
                 candidates.Add(definition);
             }
@@ -794,6 +817,46 @@ public static class ZoneLoaderService
 
         candidates.Sort(_candidateComparison);
         return candidates;
+    }
+
+    /// <summary>Picks the enemy spawn farthest from the player spawn for the zone boss, or the first one.</summary>
+    private static int PickBossSpawnIndex(ReadOnlySpan<ZoneSpawnPoint> spawns)
+    {
+        Vector2 playerSpawn = Vector2.Zero;
+        bool hasPlayerSpawn = false;
+
+        for (int i = 0; i < spawns.Length; i++)
+        {
+            if (spawns[i].Kind == ZoneSpawnKind.Player)
+            {
+                playerSpawn = spawns[i].Position;
+                hasPlayerSpawn = true;
+                break;
+            }
+        }
+
+        int bestIndex = -1;
+        float bestDistanceSquared = -1f;
+
+        for (int i = 0; i < spawns.Length; i++)
+        {
+            if (spawns[i].Kind != ZoneSpawnKind.Enemy)
+            {
+                continue;
+            }
+
+            float distanceSquared = hasPlayerSpawn
+                ? Vector2.DistanceSquared(playerSpawn, spawns[i].Position)
+                : 0f;
+
+            if (distanceSquared > bestDistanceSquared)
+            {
+                bestDistanceSquared = distanceSquared;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex;
     }
 
     /// <summary>True when the zone weight of the enemy archetype is positive and the biome tags overlap.</summary>
@@ -1258,6 +1321,7 @@ public static class ZoneLoaderService
             AmbientAudioKey = dto.AmbientAudioKey.Trim(),
             BiomeTags = CopyTags(dto.BiomeTags),
             EnemyWeights = weights,
+            BossEnemyId = dto.BossEnemyId?.Trim() ?? string.Empty,
             AmbientDarkness = Math.Clamp(dto.AmbientDarkness, 0f, 1f),
             LanternLightRadius = dto.LanternLightRadius > 0f ? dto.LanternLightRadius : DefaultLanternLightRadius,
             UnlitLightRadius = dto.UnlitLightRadius > 0f ? dto.UnlitLightRadius : DefaultUnlitLightRadius,
@@ -1567,6 +1631,8 @@ public static class ZoneLoaderService
         public string[]? BiomeTags { get; set; }
 
         public Dictionary<string, int>? EnemyWeights { get; set; }
+
+        public string? BossEnemyId { get; set; }
 
         public float AmbientDarkness { get; set; }
 

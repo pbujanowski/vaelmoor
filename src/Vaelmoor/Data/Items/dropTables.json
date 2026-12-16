@@ -63,6 +63,14 @@
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 }
       ]
+    },
+    {
+      "id": "TheMireSovereignDrops",
+      "drops": [
+        { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
+        { "itemId": "CorruptedIron", "minQuantity": 2, "maxQuantity": 4, "chance": 1.0 },
+        { "itemId": "Gold", "minQuantity": 50, "maxQuantity": 80, "chance": 1.0 }
+      ]
     }
   ]
 }

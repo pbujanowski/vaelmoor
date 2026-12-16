@@ -77,6 +77,7 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<SlowComponent> _slows;
     private readonly ComponentPool<BurnComponent> _burns;
     private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<BossComponent> _bosses;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
 
@@ -101,6 +102,7 @@ public sealed class ProjectileSystem : ISystem
         _slows = entities.GetPool<SlowComponent>();
         _burns = entities.GetPool<BurnComponent>();
         _skills = entities.GetPool<SkillComponent>();
+        _bosses = entities.GetPool<BossComponent>();
         _items = items;
         _events = events;
 
@@ -402,6 +404,13 @@ public sealed class ProjectileSystem : ISystem
             if (stats.IsLanternExposed || stats.IsIgnited)
             {
                 damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
+            if (_bosses.TryGet(target, out BossComponent bossData)
+                && bossData.CurrentPhase >= 2
+                && !bossData.IsWeakPointExposed)
+            {
+                damage *= BossSystem.AbyssalCarapaceDamageMultiplier;
             }
 
             // SilveredTips: ranged attacks ignore 50%/100% of enemy armor defense.
