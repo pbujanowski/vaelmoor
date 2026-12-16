@@ -51,6 +51,9 @@
       "campfires": [
         { "id": "WoodsWatchfire", "x": 20, "y": 12 }
       ],
+      "props": [
+        { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" }
+      ],
       "npcs": [],
       "portals": [
         { "x": 0, "y": 12, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_woods", "requiresInteract": false },
@@ -78,6 +81,9 @@
         "from_woods": { "x": 2, "y": 15 }
       },
       "campfires": [],
+      "props": [
+        { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" }
+      ],
       "npcs": [],
       "portals": [
         { "x": 0, "y": 15, "targetZoneId": "CursedWoods", "targetEntryTag": "from_swamp", "requiresInteract": false }

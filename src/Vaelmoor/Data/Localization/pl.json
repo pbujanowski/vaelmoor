@@ -32,6 +32,8 @@
   "combat.text.dreadTerrified": "PRZERAZONY",
   "combat.text.lanternNotEquipped": "BRAK LATARNI",
   "combat.text.lanternNoOil": "BRAK OLEJU",
+  "world.prop.gateLocked": "Zaryglowane od drugiej strony",
+  "world.prop.gateUnlocked": "Skrot odblokowany",
   "quest.target.beast": "Bestie",
   "quest.target.human": "Bandyci",
   "quest.target.monster": "Potwory",

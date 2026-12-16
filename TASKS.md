@@ -59,7 +59,7 @@
 - [x] **T7.7:** Display Viewport Scaling, Aspect Ratio Support (`16:9` & `16:10` Steam Deck) & Pixel-Perfect Camera
 
 ## Phase 8: Interactive World, Branching Consequences, Boss & Final Polish
-- [ ] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)
+- [x] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)
 - [ ] **T8.2:** Branching Quest Outcomes & Moral Consequences (`BreakTheBandits` & `HeartOfTheMire` World Flags)
 - [ ] **T8.3:** Final Boss Encounter — *"The Mire Sovereign"* (`256x256` Multi-Phase Arena & Lantern Weak-Point Exposure)
 - [ ] **T8.4:** Lore Bestiary (Corpse/Altar Inspection & Hunting Tiers) & Cursed Relics

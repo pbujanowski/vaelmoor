@@ -45,6 +45,9 @@ public struct ProjectileComponent
     /// <summary>True for bolts fired by the WitchHunter snap shot dodge; these may root the target (T7.6).</summary>
     public bool IsSnapShot;
 
+    /// <summary>True for a fire projectile such as an ignited lantern throw; it detonates oil barrels (T8.1).</summary>
+    public bool IsFire;
+
     public ProjectileComponent(
         int ownerId,
         Faction ownerFaction,
@@ -67,7 +70,8 @@ public struct ProjectileComponent
         float maxRange,
         float slowDuration,
         float dreadOnHit = 0f,
-        bool isSnapShot = false)
+        bool isSnapShot = false,
+        bool isFire = false)
     {
         OwnerId = ownerId;
         OwnerFaction = ownerFaction;
@@ -80,5 +84,6 @@ public struct ProjectileComponent
         SlowDuration = slowDuration;
         DreadOnHit = dreadOnHit;
         IsSnapShot = isSnapShot;
+        IsFire = isFire;
     }
 }

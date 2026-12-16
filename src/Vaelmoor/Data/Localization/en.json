@@ -32,6 +32,8 @@
   "combat.text.dreadTerrified": "TERRIFIED",
   "combat.text.lanternNotEquipped": "NO LANTERN",
   "combat.text.lanternNoOil": "NO OIL",
+  "world.prop.gateLocked": "Locked from the other side",
+  "world.prop.gateUnlocked": "Shortcut unlocked",
   "quest.target.beast": "Beasts",
   "quest.target.human": "Bandits",
   "quest.target.monster": "Monsters",

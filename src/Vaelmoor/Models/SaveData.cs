@@ -93,6 +93,9 @@ public sealed class SaveData
     /// <summary>Ids of every handed-in quest.</summary>
     public List<string> CompletedQuestIds { get; set; } = new();
 
+    /// <summary>Ids of permanently unlocked one-way shortcut gates (T8.1); old saves load it as empty.</summary>
+    public List<string> UnlockedShortcuts { get; set; } = new();
+
     /// <summary>Zone of the campfire the player rested at last; empty when the player never rested.</summary>
     public string LastCampfireZoneId { get; set; } = string.Empty;
 

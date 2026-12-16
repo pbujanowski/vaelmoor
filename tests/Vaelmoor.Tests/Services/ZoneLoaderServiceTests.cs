@@ -287,7 +287,7 @@ public sealed class ZoneLoaderServiceTests : IDisposable
     [Fact]
     public void UnlistedColorsBecomeWalkableFloor()
     {
-        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(new[] { new Color(200, 0, 200) }, 1, 1);
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(new[] { new Color(120, 80, 120) }, 1, 1);
 
         Assert.Equal(ZoneTile.Floor, layout.GetTile(0, 0));
         Assert.Equal(0, layout.Spawns.Length);

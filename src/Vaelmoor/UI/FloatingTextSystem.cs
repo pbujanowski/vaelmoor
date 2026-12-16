@@ -39,6 +39,12 @@ public enum FloatingTextKind
 
     /// <summary>Lantern key pressed or lit lantern burned out with an empty oil flask.</summary>
     LanternNoOil,
+
+    /// <summary>One-way gate refused to open from its blocked side (T8.1).</summary>
+    GateLocked,
+
+    /// <summary>One-way gate unlocked permanently from its reverse side (T8.1).</summary>
+    GateUnlocked,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -135,6 +141,12 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the empty-oil warning.</summary>
     public const string LanternNoOilLocalizationKey = "combat.text.lanternNoOil";
 
+    /// <summary>Localization key of the locked one-way gate message (T8.1).</summary>
+    public const string GateLockedLocalizationKey = "world.prop.gateLocked";
+
+    /// <summary>Localization key of the unlocked shortcut message (T8.1).</summary>
+    public const string GateUnlockedLocalizationKey = "world.prop.gateUnlocked";
+
     // Fallback labels for a headless system without a localization service. Player-facing text comes from JSON.
     private static readonly string _critLabel = "CRIT!";
     private static readonly string _backstabLabel = "BACKSTAB!";
@@ -145,6 +157,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly string _dreadTerrifiedLabel = "TERRIFIED";
     private static readonly string _lanternNotEquippedLabel = "NO LANTERN";
     private static readonly string _lanternNoOilLabel = "NO OIL";
+    private static readonly string _gateLockedLabel = "LOCKED FROM THE OTHER SIDE";
+    private static readonly string _gateUnlockedLabel = "SHORTCUT UNLOCKED";
 
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
@@ -156,6 +170,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _dreadTerrifiedColor = new(238, 70, 66);
     private static readonly Color _lanternNotEquippedColor = new(226, 170, 92);
     private static readonly Color _lanternNoOilColor = new(240, 150, 64);
+    private static readonly Color _gateLockedColor = new(226, 170, 92);
+    private static readonly Color _gateUnlockedColor = new(150, 230, 170);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -174,6 +190,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private readonly Action<DreadMaxReachedEvent> _dreadMaxHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly Action<LanternUnavailableEvent> _lanternUnavailableHandler;
+    private readonly Action<WorldPropMessageEvent> _worldPropMessageHandler;
 
     private int _nextSlot;
     private int _spawnCount;
@@ -218,6 +235,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _dreadMaxHandler = OnDreadMaxReached;
         _dreadThresholdHandler = OnDreadThresholdChanged;
         _lanternUnavailableHandler = OnLanternUnavailable;
+        _worldPropMessageHandler = OnWorldPropMessage;
 
         _events.Subscribe(_damageHandler);
         _events.Subscribe(_backstabHandler);
@@ -225,6 +243,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Subscribe(_dreadMaxHandler);
         _events.Subscribe(_dreadThresholdHandler);
         _events.Subscribe(_lanternUnavailableHandler);
+        _events.Subscribe(_worldPropMessageHandler);
 
         if (_localization is not null)
         {
@@ -292,6 +311,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadTerrified => _dreadTerrifiedLabel,
             FloatingTextKind.LanternNotEquipped => _lanternNotEquippedLabel,
             FloatingTextKind.LanternNoOil => _lanternNoOilLabel,
+            FloatingTextKind.GateLocked => _gateLockedLabel,
+            FloatingTextKind.GateUnlocked => _gateUnlockedLabel,
             _ => string.Empty,
         };
     }
@@ -310,6 +331,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadTerrified => DreadTerrifiedLocalizationKey,
             FloatingTextKind.LanternNotEquipped => LanternNotEquippedLocalizationKey,
             FloatingTextKind.LanternNoOil => LanternNoOilLocalizationKey,
+            FloatingTextKind.GateLocked => GateLockedLocalizationKey,
+            FloatingTextKind.GateUnlocked => GateUnlockedLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -351,6 +374,8 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.DreadTerrified => _dreadTerrifiedColor,
             FloatingTextKind.LanternNotEquipped => _lanternNotEquippedColor,
             FloatingTextKind.LanternNoOil => _lanternNoOilColor,
+            FloatingTextKind.GateLocked => _gateLockedColor,
+            FloatingTextKind.GateUnlocked => _gateUnlockedColor,
             _ => _damageColor,
         };
     }
@@ -447,6 +472,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         _events.Unsubscribe(_dreadMaxHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
         _events.Unsubscribe(_lanternUnavailableHandler);
+        _events.Unsubscribe(_worldPropMessageHandler);
 
         if (_localization is not null)
         {
@@ -530,6 +556,16 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         FloatingTextKind kind = evt.Reason == LanternUnavailableReason.NoOil
             ? FloatingTextKind.LanternNoOil
             : FloatingTextKind.LanternNotEquipped;
+
+        Spawn(evt.Position, kind, 0);
+    }
+
+    /// <summary>Shows the localized one-way gate feedback published by the world prop system (T8.1).</summary>
+    private void OnWorldPropMessage(WorldPropMessageEvent evt)
+    {
+        FloatingTextKind kind = evt.Kind == WorldPropMessageKind.GateUnlocked
+            ? FloatingTextKind.GateUnlocked
+            : FloatingTextKind.GateLocked;
 
         Spawn(evt.Position, kind, 0);
     }

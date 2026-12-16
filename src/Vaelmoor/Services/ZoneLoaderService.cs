@@ -66,6 +66,9 @@ public sealed class ZoneDefinition
     /// <summary>Campfires of the zone, placed at their tile coordinates.</summary>
     public IReadOnlyList<ZoneCampfireDefinition> Campfires { get; init; } = Array.Empty<ZoneCampfireDefinition>();
 
+    /// <summary>Interactive world props defined per tile (T8.1).</summary>
+    public IReadOnlyList<ZonePropDefinition> Props { get; init; } = Array.Empty<ZonePropDefinition>();
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
 }
@@ -138,6 +141,46 @@ public sealed class ZoneCampfireDefinition
     public int TileY { get; }
 }
 
+/// <summary>One interactive world prop of a zone, placed at its map tile (T8.1).</summary>
+public sealed class ZonePropDefinition
+{
+    public ZonePropDefinition(
+        WorldPropKind kind,
+        int tileX,
+        int tileY,
+        string shortcutId = "",
+        Vector2 lockedSide = default,
+        string loreKey = "",
+        float effectRadius = 0f)
+    {
+        Kind = kind;
+        TileX = tileX;
+        TileY = tileY;
+        ShortcutId = shortcutId ?? string.Empty;
+        LockedSide = lockedSide;
+        LoreKey = loreKey ?? string.Empty;
+        EffectRadius = effectRadius;
+    }
+
+    public WorldPropKind Kind { get; }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
+
+    /// <summary>Stable save id of a one-way shortcut gate; empty for other props.</summary>
+    public string ShortcutId { get; }
+
+    /// <summary>Direction from a one-way gate toward the permanently blocked side.</summary>
+    public Vector2 LockedSide { get; }
+
+    /// <summary>Localization key of the readable text of a lore tablet.</summary>
+    public string LoreKey { get; }
+
+    /// <summary>Per-prop radius override in pixels; zero uses the kind default.</summary>
+    public float EffectRadius { get; }
+}
+
 /// <summary>Meaning of one map pixel after the color key was resolved.</summary>
 public enum ZoneTile
 {
@@ -165,6 +208,15 @@ public enum ZoneSpawnKind
 
     /// <summary>Cyan: portal border or gate.</summary>
     Portal,
+
+    /// <summary>Orange: oil barrel prop (T8.1).</summary>
+    OilBarrel,
+
+    /// <summary>Purple: bear trap prop (T8.1).</summary>
+    BearTrap,
+
+    /// <summary>White: one-way gate or lore tablet, defined per coordinate in <c>zones.json</c> (T8.1).</summary>
+    WorldProp,
 }
 
 /// <summary>One decoded spawn marker: its map pixel and its center in world pixels.</summary>
@@ -301,7 +353,8 @@ public sealed class ZoneSpawnResult
         int skippedEnemySpawns,
         Vector2? playerSpawn,
         int portalCount = 0,
-        int campfireCount = 0)
+        int campfireCount = 0,
+        int propCount = 0)
     {
         WallCount = wallCount;
         EnemyCount = enemyCount;
@@ -310,6 +363,7 @@ public sealed class ZoneSpawnResult
         PlayerSpawn = playerSpawn;
         PortalCount = portalCount;
         CampfireCount = campfireCount;
+        PropCount = propCount;
     }
 
     public static ZoneSpawnResult Empty { get; } = new(0, 0, 0, 0, null);
@@ -334,6 +388,9 @@ public sealed class ZoneSpawnResult
 
     /// <summary>Campfire entities created from the zone campfire definitions.</summary>
     public int CampfireCount { get; }
+
+    /// <summary>Interactive world prop entities created from markers and zone definitions (T8.1).</summary>
+    public int PropCount { get; }
 }
 
 /// <summary>
@@ -381,6 +438,30 @@ public static class ZoneLoaderService
 
     /// <summary>Default radius in pixels of the unlit visibility halo when the data omits it (T6.5).</summary>
     public const float DefaultUnlitLightRadius = 90f;
+
+    /// <summary>Sprite key of a bear trap prop (T8.1); the renderer falls back to a greybox.</summary>
+    public const string BearTrapTextureKey = "prop_bear_trap";
+
+    /// <summary>Sprite key of an oil barrel prop (T8.1).</summary>
+    public const string OilBarrelTextureKey = "prop_oil_barrel";
+
+    /// <summary>Sprite key of a one-way gate prop (T8.1).</summary>
+    public const string OneWayGateTextureKey = "prop_one_way_gate";
+
+    /// <summary>Sprite key of a lore tablet prop (T8.1).</summary>
+    public const string LoreTabletTextureKey = "prop_lore_tablet";
+
+    /// <summary>Default trigger radius of a bear trap in pixels (T8.1).</summary>
+    public const float DefaultBearTrapRadius = 24f;
+
+    /// <summary>Default explosion radius of an oil barrel in pixels (T8.1).</summary>
+    public const float DefaultOilBarrelRadius = 110f;
+
+    /// <summary>Default interaction range of a one-way gate in pixels (T8.1).</summary>
+    public const float DefaultOneWayGateRadius = 72f;
+
+    /// <summary>Default interaction range of a lore tablet in pixels (T8.1).</summary>
+    public const float DefaultLoreTabletRadius = 48f;
 
     private const string ZonesFolderName = "Zones";
 
@@ -622,6 +703,7 @@ public static class ZoneLoaderService
 
         int portalCount = SpawnPortals(entities, zone, layout, warn);
         int campfireCount = SpawnCampfires(entities, zone, layout, warn);
+        int propCount = SpawnWorldProps(entities, zone, layout, warn);
         npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
 
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
@@ -663,6 +745,15 @@ public static class ZoneLoaderService
                 case ZoneSpawnKind.Portal:
                     // Cyan pixels only report a portal border; the target comes from `zones.json`.
                     break;
+
+                case ZoneSpawnKind.OilBarrel:
+                case ZoneSpawnKind.BearTrap:
+                    // Decoded by SpawnWorldProps together with the prop definitions.
+                    break;
+
+                case ZoneSpawnKind.WorldProp:
+                    // White pixels are resolved per coordinate by the zone prop definitions.
+                    break;
             }
         }
 
@@ -673,7 +764,8 @@ public static class ZoneLoaderService
             skippedEnemySpawns,
             playerSpawn,
             portalCount,
-            campfireCount);
+            campfireCount,
+            propCount);
     }
 
     /// <summary>
@@ -846,6 +938,152 @@ public static class ZoneLoaderService
         return count;
     }
 
+    /// <summary>Creates the interactive props of the zone from layout markers and per-coordinate definitions (T8.1).</summary>
+    private static int SpawnWorldProps(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+        ReadOnlySpan<ZoneSpawnPoint> spawns = layout.Spawns;
+
+        for (int i = 0; i < spawns.Length; i++)
+        {
+            ZoneSpawnPoint spawn = spawns[i];
+
+            if (spawn.Kind == ZoneSpawnKind.OilBarrel)
+            {
+                if (HasDefinedProp(zone, spawn.PixelX, spawn.PixelY))
+                {
+                    continue;
+                }
+
+                CreateWorldProp(entities, WorldPropKind.OilBarrel, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, zone.Id, spawn.PixelX, spawn.PixelY);
+                count++;
+            }
+            else if (spawn.Kind == ZoneSpawnKind.BearTrap)
+            {
+                if (HasDefinedProp(zone, spawn.PixelX, spawn.PixelY))
+                {
+                    continue;
+                }
+
+                CreateWorldProp(entities, WorldPropKind.BearTrap, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, zone.Id, spawn.PixelX, spawn.PixelY);
+                count++;
+            }
+            else if (spawn.Kind == ZoneSpawnKind.WorldProp && !HasDefinedProp(zone, spawn.PixelX, spawn.PixelY))
+            {
+                warn($"Zone '{zone.Id}' has a white prop marker at ({spawn.PixelX}, {spawn.PixelY}) with no matching prop definition; it is skipped.");
+            }
+        }
+
+        for (int i = 0; i < zone.Props.Count; i++)
+        {
+            ZonePropDefinition prop = zone.Props[i];
+            Vector2 center = GetSpawnCenter(layout, prop.TileX, prop.TileY);
+            CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, zone.Id, prop.TileX, prop.TileY);
+            count++;
+        }
+
+        return count;
+    }
+
+    private static bool HasDefinedProp(ZoneDefinition zone, int tileX, int tileY)
+    {
+        for (int i = 0; i < zone.Props.Count; i++)
+        {
+            if (zone.Props[i].TileX == tileX && zone.Props[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int CreateWorldProp(
+        EntityManager entities,
+        WorldPropKind kind,
+        Vector2 center,
+        string shortcutId,
+        Vector2 lockedSide,
+        string loreKey,
+        float effectRadius,
+        string zoneId,
+        int tileX,
+        int tileY)
+    {
+        int entity = entities.CreateEntity();
+        int width;
+        int height;
+        bool solid;
+        string textureKey;
+        float radius;
+        Color tint;
+
+        switch (kind)
+        {
+            case WorldPropKind.OilBarrel:
+                width = 32;
+                height = 32;
+                solid = true;
+                textureKey = OilBarrelTextureKey;
+                radius = DefaultOilBarrelRadius;
+                tint = new Color(230, 128, 48);
+                break;
+
+            case WorldPropKind.OneWayGate:
+                width = 48;
+                height = 48;
+                solid = true;
+                textureKey = OneWayGateTextureKey;
+                radius = DefaultOneWayGateRadius;
+                tint = new Color(150, 140, 160);
+                break;
+
+            case WorldPropKind.LoreTablet:
+                width = 28;
+                height = 32;
+                solid = true;
+                textureKey = LoreTabletTextureKey;
+                radius = DefaultLoreTabletRadius;
+                tint = new Color(150, 120, 180);
+                break;
+
+            default:
+                width = 28;
+                height = 28;
+                solid = false;
+                textureKey = BearTrapTextureKey;
+                radius = DefaultBearTrapRadius;
+                tint = new Color(255, 255, 255, (int)MathF.Round(WorldPropSystem.HiddenAlpha * 255f));
+                break;
+        }
+
+        if (effectRadius > 0f)
+        {
+            radius = effectRadius;
+        }
+
+        string propId = string.IsNullOrWhiteSpace(shortcutId)
+            ? $"{zoneId}:{kind}:{tileX},{tileY}"
+            : shortcutId.Trim();
+
+        entities.AddComponent(entity, new TransformComponent(center));
+        entities.AddComponent(entity, new ColliderComponent(width, height, isSolid: solid));
+        entities.AddComponent(entity, new SpriteComponent(textureKey, new Point(64, 64), tint));
+        entities.AddComponent(entity, new WorldPropComponent
+        {
+            Kind = kind,
+            IsTriggered = false,
+            IsOpen = false,
+            RequiresLightToSpot = kind == WorldPropKind.BearTrap,
+            EffectRadius = radius,
+            LoreKey = loreKey ?? string.Empty,
+            PropId = propId,
+            LockedSide = lockedSide,
+        });
+
+        return entity;
+    }
+
     /// <summary>Creates the named quest giver entities of the zone, with their data-driven sprites and quest ids.</summary>
     private static int SpawnNamedNpcs(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
     {
@@ -934,7 +1172,19 @@ public static class ZoneLoaderService
 
         tile = ZoneTile.Floor;
 
-        if (blue > YellowChannelThreshold && green > YellowChannelThreshold && red < StrongChannelValue)
+        if (red > 200 && green >= 100 && green <= 160 && blue < 60)
+        {
+            spawnKind = ZoneSpawnKind.OilBarrel;
+        }
+        else if (red > 140 && blue > 140 && green < 60)
+        {
+            spawnKind = ZoneSpawnKind.BearTrap;
+        }
+        else if (red > 220 && green > 220 && blue > 220)
+        {
+            spawnKind = ZoneSpawnKind.WorldProp;
+        }
+        else if (blue > YellowChannelThreshold && green > YellowChannelThreshold && red < StrongChannelValue)
         {
             spawnKind = ZoneSpawnKind.Portal;
         }
@@ -1015,6 +1265,7 @@ public static class ZoneLoaderService
             Portals = CopyPortals(dto.Portals, id, path, warn),
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
             Campfires = CopyCampfires(dto.Campfires, id, path, warn),
+            Props = CopyProps(dto.Props, id, path, warn),
         };
 
         return true;
@@ -1149,6 +1400,61 @@ public static class ZoneLoaderService
         return campfires.ToArray();
     }
 
+    private static ZonePropDefinition[] CopyProps(
+        PropDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZonePropDefinition>();
+        }
+
+        List<ZonePropDefinition> props = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            PropDto? dto = source[i];
+
+            if (dto is null
+                || string.IsNullOrWhiteSpace(dto.Kind)
+                || !Enum.TryParse(dto.Kind, ignoreCase: true, out WorldPropKind kind)
+                || !Enum.IsDefined(kind))
+            {
+                warn($"Zone '{zoneId}' in {path}: prop {i} has an unknown kind; it is skipped.");
+                continue;
+            }
+
+            props.Add(new ZonePropDefinition(
+                kind,
+                dto.X,
+                dto.Y,
+                dto.ShortcutId ?? string.Empty,
+                ParseSide(dto.Side),
+                dto.LoreKey ?? string.Empty,
+                dto.EffectRadius));
+        }
+
+        return props.ToArray();
+    }
+
+    private static Vector2 ParseSide(string? side)
+    {
+        if (string.IsNullOrWhiteSpace(side))
+        {
+            return -Vector2.UnitX;
+        }
+
+        return side.Trim().ToLowerInvariant() switch
+        {
+            "right" or "east" => Vector2.UnitX,
+            "up" or "north" => -Vector2.UnitY,
+            "down" or "south" => Vector2.UnitY,
+            _ => -Vector2.UnitX,
+        };
+    }
+
     private static bool TryCopyEnemyWeights(
         Dictionary<string, int>? source,
         string zoneId,
@@ -1275,6 +1581,8 @@ public static class ZoneLoaderService
         public NpcDto?[]? Npcs { get; set; }
 
         public CampfireDto?[]? Campfires { get; set; }
+
+        public PropDto?[]? Props { get; set; }
     }
 
     private sealed class TileDto
@@ -1317,5 +1625,22 @@ public static class ZoneLoaderService
         public int X { get; set; }
 
         public int Y { get; set; }
+    }
+
+    private sealed class PropDto
+    {
+        public string? Kind { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        public string? ShortcutId { get; set; }
+
+        public string? Side { get; set; }
+
+        public string? LoreKey { get; set; }
+
+        public float EffectRadius { get; set; }
     }
 }
