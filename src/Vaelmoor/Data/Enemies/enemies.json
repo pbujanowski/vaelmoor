@@ -151,6 +151,27 @@
       "biomeTags": [
         "Mire"
       ]
+    },
+    {
+      "id": "TheMireSovereign",
+      "archetype": "Monster",
+      "level": 8,
+      "maxHealth": 450,
+      "strength": 24,
+      "dexterity": 8,
+      "vitality": 30,
+      "endurance": 20,
+      "moveSpeed": 70,
+      "aggroRange": 400,
+      "attackRange": 64,
+      "windupDuration": 0.75,
+      "activeDuration": 0.3,
+      "recoveryDuration": 1.0,
+      "xpReward": 500,
+      "dropTableId": "TheMireSovereignDrops",
+      "biomeTags": [
+        "Mire"
+      ]
     }
   ]
 }

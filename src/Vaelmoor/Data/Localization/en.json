@@ -12,6 +12,8 @@
   "hud.lantern": "Lantern",
   "hud.level": "Lv",
   "hud.quest.header": "Quests",
+  "hud.boss.weakPoint": "WEAK POINT EXPOSED",
+  "boss.mire_sovereign.name": "The Mire Sovereign",
   "hud.quest.none": "No active quest",
   "hud.inventory.title": "Inventory",
   "hud.inventory.empty": "Empty",
