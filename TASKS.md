@@ -56,7 +56,7 @@
 - [x] **T7.4:** Dread Hallucinations & Psychological Horror System (Phantom Sounds & Light-Dissolving Shadow Stalkers)
 - [x] **T7.5:** Quartermaster Shop, Gold Economy & Weapon Forging/Upgrading
 - [x] **T7.6:** Mechanical Class Skill Trees (Active & Tactical Combat/Lantern Modifiers)
-- [ ] **T7.7:** Display Viewport Scaling, Aspect Ratio Support (`16:9` & `16:10` Steam Deck) & Pixel-Perfect Camera
+- [x] **T7.7:** Display Viewport Scaling, Aspect Ratio Support (`16:9` & `16:10` Steam Deck) & Pixel-Perfect Camera
 
 ## Phase 8: Interactive World, Branching Consequences, Boss & Final Polish
 - [ ] **T8.1:** Interactive World Props (Light-Revealed `BearTrap`, Detonating `OilBarrel`, `OneWayGate` Shortcuts)

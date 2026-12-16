@@ -40,8 +40,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private static readonly Color _classPickerSelectionColor = new(250, 238, 200);
     private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
 
-    private readonly GraphicsDeviceManager _graphics;
+    /// <summary>File name of the persisted display settings (T7.7).</summary>
+    private const string SettingsFileName = "settings.json";
 
+    private readonly GraphicsDeviceManager _graphics;
+    private readonly GameSettings _settings;
+    private readonly bool _hasSavedSettings;
+
+    private ViewportManager _viewportManager = null!;
     private World _world = null!;
     private InputService _input = null!;
     private Camera2D _camera = null!;
@@ -93,11 +99,17 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     public VaelmoorGame()
     {
-        Point window = GetInitialWindowSize(Camera2D.VirtualWidth, Camera2D.VirtualHeight);
+        _hasSavedSettings = File.Exists(SettingsFilePath);
+        _settings = GameSettings.Load(SettingsFilePath);
+        Point resolution = _settings.Resolution;
+        Point window = _settings.DisplayMode == Models.DisplayMode.Windowed
+            ? GetInitialWindowSize(resolution.X, resolution.Y)
+            : resolution;
         _graphics = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = window.X,
             PreferredBackBufferHeight = window.Y,
+            SynchronizeWithVerticalRetrace = _settings.VSyncEnabled,
         };
 
         // Keep the camera viewport in step with the back buffer so a resized window recentres the world
@@ -114,7 +126,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// </summary>
     public static Point GetInitialWindowSize(int desiredWidth, int desiredHeight)
     {
-        DisplayMode? mode = GraphicsAdapter.DefaultAdapter?.CurrentDisplayMode;
+        Microsoft.Xna.Framework.Graphics.DisplayMode? mode = GraphicsAdapter.DefaultAdapter?.CurrentDisplayMode;
         return FitToDisplay(desiredWidth, desiredHeight, mode?.Width ?? 0, mode?.Height ?? 0);
     }
 
@@ -134,11 +146,22 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         return new Point(width, height);
     }
 
+    /// <summary>Path of the persisted display settings file next to the game executable.</summary>
+    public static string SettingsFilePath => Path.Combine(AppContext.BaseDirectory, SettingsFileName);
+
     protected override void LoadContent()
     {
+        ApplyDisplaySettings();
+        Point clientSize = GetWindowClientSize();
+        _viewportManager = new ViewportManager(GraphicsDevice, clientSize.X, clientSize.Y)
+        {
+            UiScaleMultiplier = _hasSavedSettings
+                ? _settings.UiScaleMultiplier
+                : ViewportManager.DefaultUiScaleMultiplier(clientSize.X, clientSize.Y),
+        };
         _world = new World();
         _input = new InputService(_world.Events);
-        _camera = new Camera2D(GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
+        _camera = new Camera2D(_viewportManager.VirtualWidth, _viewportManager.VirtualHeight);
 
         _classes = DataLoader.LoadClasses(Warn);
         _enemies = DataLoader.LoadEnemies(Warn);
@@ -213,7 +236,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
         _world.AddSystem(_cleanup);
 
-        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events);
+        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
@@ -238,7 +261,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _items,
             _inventory,
             _world.Events,
-            _input);
+            _input,
+            _viewportManager);
 
         base.LoadContent();
     }
@@ -282,24 +306,107 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Dispose();
         _ui.Dispose();
         _pixel.Dispose();
+        _viewportManager.Dispose();
+        _settings.Save(SettingsFilePath);
         base.UnloadContent();
     }
 
-    /// <summary>Syncs the camera viewport to the new back-buffer size after a window resize (T7.1).</summary>
+    /// <summary>
+    /// Applies the persisted display mode, window resolution and VSync to the graphics device (T7.7).
+    /// </summary>
+    private void ApplyDisplaySettings()
+    {
+        Point resolution = _settings.Resolution;
+        Microsoft.Xna.Framework.Graphics.DisplayMode? display = GraphicsAdapter.DefaultAdapter?.CurrentDisplayMode;
+        int displayWidth = display?.Width ?? 0;
+        int displayHeight = display?.Height ?? 0;
+        _graphics.SynchronizeWithVerticalRetrace = _settings.VSyncEnabled;
+
+        switch (_settings.DisplayMode)
+        {
+            case Models.DisplayMode.BorderlessFullscreen:
+                Window.IsBorderless = true;
+                _graphics.IsFullScreen = false;
+                _graphics.PreferredBackBufferWidth = displayWidth > 0 ? displayWidth : resolution.X;
+                _graphics.PreferredBackBufferHeight = displayHeight > 0 ? displayHeight : resolution.Y;
+                break;
+
+            case Models.DisplayMode.ExclusiveFullscreen:
+                Window.IsBorderless = false;
+                _graphics.HardwareModeSwitch = false;
+                _graphics.IsFullScreen = true;
+                _graphics.PreferredBackBufferWidth = resolution.X;
+                _graphics.PreferredBackBufferHeight = resolution.Y;
+                break;
+
+            default:
+                // Fit the window to the display with room for the title bar and taskbar, so the window
+                // manager never clamps it and the backbuffer always matches the real client area (T7.7).
+                Point window = FitToDisplay(resolution.X, resolution.Y, displayWidth, displayHeight);
+                Window.IsBorderless = false;
+                _graphics.IsFullScreen = false;
+                _graphics.PreferredBackBufferWidth = window.X;
+                _graphics.PreferredBackBufferHeight = window.Y;
+                break;
+        }
+
+        _graphics.ApplyChanges();
+    }
+
+    /// <summary>Real client-area size of the game window; the device viewport can lag or be clamped to the display.</summary>
+    private Point GetWindowClientSize()
+    {
+        Rectangle bounds = Window.ClientBounds;
+
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            return new Point(bounds.Width, bounds.Height);
+        }
+
+        Viewport viewport = GraphicsDevice.Viewport;
+        return new Point(viewport.Width, viewport.Height);
+    }
+
+    /// <summary>Rebuilds the virtual backbuffer and camera viewport after a window resize (T7.7).</summary>
     private void OnClientSizeChanged(object? sender, EventArgs e)
     {
-        Viewport viewport = GraphicsDevice.Viewport;
-
-        if (viewport.Width > 0 && viewport.Height > 0)
+        if (_viewportManager is null)
         {
-            _camera?.SetViewport(viewport.Width, viewport.Height);
+            return;
+        }
+
+        Point clientSize = GetWindowClientSize();
+
+        if (clientSize.X > 0 && clientSize.Y > 0)
+        {
+            _viewportManager.Resize(clientSize.X, clientSize.Y);
+            _camera?.SetViewport(_viewportManager.VirtualWidth, _viewportManager.VirtualHeight);
         }
     }
 
     protected override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(_backgroundColor);
-        _states.Draw();
+        ViewportManager? viewportManager = _viewportManager;
+        Microsoft.Xna.Framework.Graphics.RenderTarget2D? backBuffer = viewportManager?.BackBuffer;
+
+        if (viewportManager is null || backBuffer is null)
+        {
+            GraphicsDevice.Clear(_backgroundColor);
+            _states.Draw();
+        }
+        else
+        {
+            // The world and UI render into the fixed-height virtual canvas, then the canvas is presented
+            // aspect-correct with PointClamp so pixel art stays crisp on every display (T7.7).
+            GraphicsDevice.SetRenderTarget(backBuffer);
+            GraphicsDevice.Clear(_backgroundColor);
+            _states.Draw();
+            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.Clear(Color.Black);
+            _ui.Begin(samplerState: ViewportManager.BackBufferSampler);
+            _ui.Draw(backBuffer, viewportManager.PresentDestination, Color.White);
+            _ui.End();
+        }
 
         base.Draw(gameTime);
     }
@@ -448,9 +555,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Three class boxes with a highlight on the current pick; keys 1, 2 and 3 choose.</summary>
     private void DrawClassPicker()
     {
-        Viewport viewport = GraphicsDevice.Viewport;
-        float uiScale = HudRenderer.GetViewportScale(viewport.Width, viewport.Height);
-        Point virtualViewport = HudRenderer.GetVirtualViewportSize(viewport.Width, viewport.Height);
+        float uiScale = _viewportManager.UiScaleMultiplier;
+        Point virtualViewport = _viewportManager.UiLayoutSize;
         int count = GameStateManager.ClassCount;
         int totalWidth = (_classPickerSize * count) + (_classPickerGap * (count - 1));
         int left = (virtualViewport.X - totalWidth) / 2;
@@ -481,9 +587,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Draws one full-screen veil over the virtual UI canvas (T7.1). The rectangle is built by<br/>HudRenderer.GetFullScreenRect so the pause and game-over veils always cover the active window.</summary>
     private void DrawPauseOverlay()
     {
-        Viewport viewport = GraphicsDevice.Viewport;
-        float uiScale = HudRenderer.GetViewportScale(viewport.Width, viewport.Height);
-        Point virtualViewport = HudRenderer.GetVirtualViewportSize(viewport.Width, viewport.Height);
+        float uiScale = _viewportManager.UiScaleMultiplier;
+        Point virtualViewport = _viewportManager.UiLayoutSize;
         Matrix transform = uiScale == 1f ? Matrix.Identity : Matrix.CreateScale(uiScale, uiScale, 1f);
 
         _ui.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);

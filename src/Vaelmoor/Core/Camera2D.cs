@@ -8,11 +8,11 @@ namespace Vaelmoor;
 /// </summary>
 public sealed class Camera2D
 {
-    /// <summary>Virtual viewport width at the 1080p HD rendering target (T7.1).</summary>
+    /// <summary>Virtual viewport width of the 16:9 reference canvas (T7.1).</summary>
     public const int VirtualWidth = 1920;
 
     /// <summary>Virtual viewport height at the 1080p HD rendering target (T7.1).</summary>
-    public const int VirtualHeight = 1080;
+    public const int VirtualHeight = ViewportManager.BaseVirtualHeight;
 
     /// <summary>Base camera zoom at 1080p so 128px textures map near-1:1 while preserving the 64u tactical view.</summary>
     public const float DefaultZoom = 1.5f;
@@ -28,7 +28,7 @@ public sealed class Camera2D
     private uint _randomState = 0x9E3779B9u;
 
     public Camera2D()
-        : this(VirtualWidth, VirtualHeight)
+        : this(ViewportManager.GetVirtualSize(VirtualWidth, VirtualHeight).X, ViewportManager.GetVirtualSize(VirtualWidth, VirtualHeight).Y)
     {
     }
 
@@ -136,9 +136,12 @@ public sealed class Camera2D
         Vector2 shake = _shakeOffset;
         Vector2 offset = Position + shake;
 
-        return Matrix.CreateTranslation(-offset.X, -offset.Y, 0f)
-            * Matrix.CreateScale(Zoom, Zoom, 1f)
-            * Matrix.CreateTranslation(ViewportWidth * 0.5f, ViewportHeight * 0.5f, 0f);
+        // Snap the final screen-space translation to whole pixels so 128x128 tiles never shimmer.
+        float translationX = MathF.Round((-offset.X * Zoom) + (ViewportWidth * 0.5f));
+        float translationY = MathF.Round((-offset.Y * Zoom) + (ViewportHeight * 0.5f));
+
+        return Matrix.CreateScale(Zoom, Zoom, 1f)
+            * Matrix.CreateTranslation(translationX, translationY, 0f);
     }
 
     /// <summary>Deterministic pseudo-random value in <c>[-1, 1]</c>; a linear congruential generator allocates nothing.</summary>

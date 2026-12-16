@@ -146,6 +146,7 @@ public sealed class HudRenderer : IDisposable
     private readonly Action<InputDeviceChangedEvent> _inputDeviceHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly GraphicsDevice _graphicsDevice;
+    private readonly ViewportManager? _viewportManager;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
 
@@ -174,7 +175,8 @@ public sealed class HudRenderer : IDisposable
         IReadOnlyDictionary<string, ItemDefinition> items,
         InventoryService inventoryService,
         QuestService quests,
-        EventBus events)
+        EventBus events,
+        ViewportManager? viewportManager = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -207,6 +209,7 @@ public sealed class HudRenderer : IDisposable
         events.Subscribe(_zoneHandler);
 
         _graphicsDevice = graphicsDevice;
+        _viewportManager = viewportManager;
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _pixel = new Texture2D(graphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
@@ -270,13 +273,10 @@ public sealed class HudRenderer : IDisposable
             2f);
     }
 
-    /// <summary>Computes the virtual UI canvas size in 1080p-scaled units for the active viewport.</summary>
+    /// <summary>Computes the virtual UI canvas size in 1080p-scaled units for the active viewport (T7.7 aspect-aware).</summary>
     public static Point GetVirtualViewportSize(int viewportWidth, int viewportHeight)
     {
-        float scale = GetViewportScale(viewportWidth, viewportHeight);
-        return new Point(
-            Math.Max(1, (int)MathF.Round(viewportWidth / scale)),
-            Math.Max(1, (int)MathF.Round(viewportHeight / scale)));
+        return ViewportManager.GetVirtualSize(viewportWidth, viewportHeight);
     }
 
     /// <summary>Anchors a panel rectangle to the top-right corner of the virtual viewport.</summary>
@@ -697,6 +697,16 @@ public sealed class HudRenderer : IDisposable
 
     private void BeginUiBatch(out Point virtualViewport)
     {
+        if (_viewportManager is not null)
+        {
+            // The HUD draws into the virtual backbuffer; the UI scale multiplier enlarges panels and fonts (T7.7).
+            float multiplier = _viewportManager.UiScaleMultiplier;
+            virtualViewport = _viewportManager.UiLayoutSize;
+            Matrix uiTransform = multiplier == 1f ? Matrix.Identity : Matrix.CreateScale(multiplier, multiplier, 1f);
+            _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: uiTransform);
+            return;
+        }
+
         Viewport current = _graphicsDevice.Viewport;
         float scale = GetViewportScale(current.Width, current.Height);
         virtualViewport = GetVirtualViewportSize(current.Width, current.Height);

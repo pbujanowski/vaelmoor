@@ -35,6 +35,7 @@ public sealed class ShopOverlay : IDisposable
 
     private readonly EntityManager? _entities;
     private readonly GraphicsDevice? _graphicsDevice;
+    private readonly ViewportManager? _viewportManager;
     private readonly LocalizationService? _localization;
     private readonly ShopService? _shopService;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
@@ -72,10 +73,12 @@ public sealed class ShopOverlay : IDisposable
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         InventoryService? inventoryService = null,
         EventBus? events = null,
-        InputService? input = null)
+        InputService? input = null,
+        ViewportManager? viewportManager = null)
     {
         _entities = entities;
         _graphicsDevice = graphicsDevice;
+        _viewportManager = viewportManager;
         _localization = localization;
         _shopService = shopService;
         _items = items;
@@ -308,9 +311,21 @@ public sealed class ShopOverlay : IDisposable
             return;
         }
 
-        Viewport current = _graphicsDevice.Viewport;
-        float scale = HudRenderer.GetViewportScale(current.Width, current.Height);
-        Point viewport = HudRenderer.GetVirtualViewportSize(current.Width, current.Height);
+        float scale;
+        Point viewport;
+
+        if (_viewportManager is not null)
+        {
+            scale = _viewportManager.UiScaleMultiplier;
+            viewport = _viewportManager.UiLayoutSize;
+        }
+        else
+        {
+            Viewport current = _graphicsDevice.Viewport;
+            scale = HudRenderer.GetViewportScale(current.Width, current.Height);
+            viewport = HudRenderer.GetVirtualViewportSize(current.Width, current.Height);
+        }
+
         Matrix transform = scale == 1f ? Matrix.Identity : Matrix.CreateScale(scale, scale, 1f);
 
         int stockCount = shop.Stock.Count;
