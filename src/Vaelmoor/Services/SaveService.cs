@@ -142,6 +142,8 @@ public sealed class SaveService
 
         if (_inventories.TryGet(playerId, out InventoryComponent inventory))
         {
+            data.Gold = Math.Max(inventory.Gold, 0);
+
             for (int i = 0; i < inventory.Items.Count; i++)
             {
                 InventorySlot slot = inventory.Items[i];
@@ -152,6 +154,7 @@ public sealed class SaveService
                     {
                         ItemId = slot.ItemId,
                         Quantity = slot.Quantity,
+                        UpgradeLevel = slot.UpgradeLevel,
                     });
                 }
             }
@@ -384,6 +387,7 @@ public sealed class SaveService
         }
 
         inventory.Items.Clear();
+        inventory.Gold = Math.Max(data.Gold, 0);
 
         if (data.InventoryItems is null)
         {
@@ -399,7 +403,7 @@ public sealed class SaveService
                 continue;
             }
 
-            inventory.Items.Add(new InventorySlot(slot.ItemId, slot.Quantity));
+            inventory.Items.Add(new InventorySlot(slot.ItemId, slot.Quantity, slot.UpgradeLevel));
         }
     }
 

@@ -62,6 +62,7 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<SlowComponent> _slows;
+    private readonly ComponentPool<BurnComponent> _burns;
     private readonly EventBus _events;
 
     // Reused every frame; the buffers only grow when a frame destroys more entities than ever before.
@@ -83,6 +84,7 @@ public sealed class ProjectileSystem : ISystem
         _actions = entities.GetPool<ActionStateComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
         _slows = entities.GetPool<SlowComponent>();
+        _burns = entities.GetPool<BurnComponent>();
         _events = events;
 
         _events.Subscribe<SnapShotFiredEvent>(OnSnapShotFired);
@@ -380,14 +382,22 @@ public sealed class ProjectileSystem : ISystem
             ref StatsComponent stats = ref _stats.Get(target);
             float damage = MathF.Max(data.Damage, 0f);
 
-            if (stats.IsLanternExposed)
+            if (stats.IsLanternExposed || stats.IsIgnited)
             {
                 damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
+            if (_factions.TryGet(target, out FactionComponent targetFaction)
+                && targetFaction.Faction == Faction.HostileMonster
+                && _stats.TryGet(data.OwnerId, out StatsComponent ownerStats))
+            {
+                damage *= MathF.Max(ownerStats.MonsterDamageMultiplier, 0f);
             }
 
             // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
             damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
+            ApplyWeaponIgnite(data.OwnerId, target, ref stats);
 
             if (data.DreadOnHit > 0f)
             {
@@ -403,6 +413,35 @@ public sealed class ProjectileSystem : ISystem
         }
 
         ApplySlow(target, data.SlowEffect, data.SlowDuration);
+    }
+
+    /// <summary>
+    /// Applies or refreshes the Fire Oil burn on a target hit by an ignited projectile owner (T7.5). The longer
+    /// remaining duration and the stronger burn win; <see cref="MeleeCombatSystem"/> ticks the burn each frame.
+    /// </summary>
+    private void ApplyWeaponIgnite(int ownerId, int target, ref StatsComponent targetStats)
+    {
+        if (!_stats.TryGet(ownerId, out StatsComponent ownerStats)
+            || ownerStats.WeaponIgniteRemaining <= 0f
+            || ownerStats.WeaponIgniteBurnDuration <= 0f
+            || ownerStats.WeaponIgniteDamagePerSecond <= 0f)
+        {
+            return;
+        }
+
+        float remaining = ownerStats.WeaponIgniteBurnDuration;
+        float damagePerSecond = ownerStats.WeaponIgniteDamagePerSecond;
+        float pending = 0f;
+
+        if (_burns.TryGet(target, out BurnComponent existing))
+        {
+            remaining = MathF.Max(existing.Remaining, remaining);
+            damagePerSecond = MathF.Max(existing.DamagePerSecond, damagePerSecond);
+            pending = existing.PendingDamage;
+        }
+
+        _burns.Add(target, new BurnComponent(ownerId, remaining, damagePerSecond) { PendingDamage = pending });
+        targetStats.IsIgnited = true;
     }
 
     /// <summary>Slows the target's base speed and remembers the original value so the slow can be undone.</summary>

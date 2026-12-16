@@ -57,6 +57,9 @@ public sealed class ActionStateSystem : ISystem
     /// <summary>Recovery of the quick backstep, in seconds (T7.2).</summary>
     public const float BackstepRecoveryDuration = 0.18f;
 
+    /// <summary>Shortest attack windup the forge windup reduction can reach, in seconds (T7.5).</summary>
+    public const float MinimumAttackWindupDuration = 0.01f;
+
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<VelocityComponent> _velocities;
@@ -226,6 +229,11 @@ public sealed class ActionStateSystem : ISystem
 
         if (action == ActionState.Attacking)
         {
+            if (_players.Contains(entity))
+            {
+                state.WindupDuration = MathF.Max(GetAttackWindup(entity), MinimumAttackWindupDuration);
+            }
+
             ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, GetAttackRecovery(entity));
         }
         else if (action == ActionState.Backstep)
@@ -264,6 +272,20 @@ public sealed class ActionStateSystem : ISystem
 
         float multiplier = Math.Clamp(equipment.RecoveryMultiplier, 0.1f, 1f);
         return AttackRecoveryDuration * multiplier;
+    }
+
+    /// <summary>
+    /// Attack windup of an entity: <see cref="AttackWindupDuration"/> reduced by the forge upgrade of the equipped
+    /// main-hand weapon (T7.5). An entity without equipment keeps the baseline windup.
+    /// </summary>
+    private float GetAttackWindup(int entity)
+    {
+        if (_equipments.TryGet(entity, out EquipmentComponent equipment) && equipment.MainHandWindupReduction > 0f)
+        {
+            return AttackWindupDuration - equipment.MainHandWindupReduction;
+        }
+
+        return AttackWindupDuration;
     }
 
     /// <summary>

@@ -55,6 +55,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ProgressionSystem _progression = null!;
     private QuestService _quests = null!;
     private InventoryService _inventory = null!;
+    private ShopService _shopService = null!;
+    private ShopOverlay _shopOverlay = null!;
     private SaveService _save = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private LocalizationService _localization = null!;
@@ -71,6 +73,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, DropTableDefinition> _dropTables = new Dictionary<string, DropTableDefinition>();
     private IReadOnlyDictionary<string, QuestDefinition> _questDefinitions = new Dictionary<string, QuestDefinition>();
     private IReadOnlyDictionary<string, ItemDefinition> _items = new Dictionary<string, ItemDefinition>();
+    private IReadOnlyDictionary<string, ShopDefinition> _shops = new Dictionary<string, ShopDefinition>();
+    private UpgradeCatalog _upgrades = UpgradeCatalog.Empty;
     private SkillCatalog _skills = SkillCatalog.Empty;
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
@@ -143,6 +147,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _questDefinitions = QuestLoader.LoadQuests(Warn);
         _skills = SkillLoader.LoadSkills(Warn);
         _items = ItemLoader.LoadItems(Warn);
+        _shops = ShopService.LoadShops(Warn);
+        _upgrades = UpgradeCatalog.Load(Warn);
         _localization = LocalizationService.Load(
             Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
             warningSink: Warn);
@@ -185,7 +191,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
-        _inventory = new InventoryService(_world.Entities, _items);
+        _inventory = new InventoryService(_world.Entities, _items, _upgrades);
+        _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
         _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
@@ -199,6 +206,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
+        _world.Events.Subscribe<NpcInteractedEvent>(OnNpcInteracted);
         _world.AddSystem(new AnimationSystem(_world.Entities, _world.Events));
         _floatingText = new FloatingTextSystem(_world.Entities, _world.Events, _camera, GraphicsDevice, _localization);
         _world.AddSystem(_floatingText);
@@ -222,6 +230,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _ui = new SpriteBatch(GraphicsDevice);
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
+        _shopOverlay = new ShopOverlay(
+            _world.Entities,
+            GraphicsDevice,
+            _localization,
+            _shopService,
+            _items,
+            _inventory,
+            _world.Events,
+            _input);
 
         base.LoadContent();
     }
@@ -250,6 +267,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
+        _world.Events.Unsubscribe<NpcInteractedEvent>(OnNpcInteracted);
+        _shopOverlay.Dispose();
         _death.Dispose();
         _audio.Dispose();
         _assets.Dispose();
@@ -304,6 +323,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         SpawnPlayerIfNeeded();
         _audio.Update(dt);
+
+        // The open shop overlay owns the input and freezes the world, like the inventory overlay.
+        if (_shopOverlay.IsOpen)
+        {
+            _shopOverlay.Update(dt);
+            return;
+        }
 
         // The open inventory overlay owns the input: the world stays frozen, so W/S cannot walk and E cannot talk.
         if (_hud.IsInventoryOpen)
@@ -406,6 +432,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _floatingText.Draw();
         _debugRenderer.Draw();
         _hud.Draw();
+        _shopOverlay.Draw();
 
         if (_death.IsPlayerDead)
         {
@@ -497,7 +524,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new VisualTransformComponent(GetClassWeaponTextureKey(playerClass), GetClassShieldTextureKey(playerClass)));
         entities.AddComponent(player, new StealthComponent());
         entities.AddComponent(player, new HallucinationComponent((uint)player ^ HallucinationComponent.DefaultSeed));
-        entities.AddComponent(player, new InventoryComponent());
+        int startingGold = _classes.TryGetValue(classId, out ClassDefinition? classDefinition)
+            ? Math.Max(classDefinition.StartingGold, 0)
+            : 0;
+        entities.AddComponent(player, new InventoryComponent { Gold = startingGold });
         entities.AddComponent(player, new EquipmentComponent());
         entities.AddComponent(player, new SkillComponent());
         AddPlayerZone(entities, player);
@@ -727,6 +757,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         {
             Warn($"Auto-save after quest '{evt.QuestId}' failed.");
         }
+    }
+
+    /// <summary>Opens the shop overlay when the player talks to an NPC that hosts a shop (T7.5).</summary>
+    private void OnNpcInteracted(NpcInteractedEvent evt)
+    {
+        _shopOverlay?.OpenForNpc(evt.NpcId);
     }
 
     /// <summary>Refreshes the cached Continue label after a language switch (T7.3).</summary>

@@ -3,16 +3,31 @@ namespace Vaelmoor.Components;
 /// <summary>One stack of items in an inventory.</summary>
 public struct InventorySlot
 {
+    /// <summary>Highest forge upgrade a weapon stack can reach (T7.5).</summary>
+    public const int MaxUpgradeLevel = 3;
+
     /// <summary>Identifier of the item, for example <c>BeastHide</c>.</summary>
     public string ItemId;
 
     /// <summary>Number of items in the stack; always positive for an occupied slot.</summary>
     public int Quantity;
 
+    /// <summary>
+    /// Forge upgrade of the stack in the <c>0..<see cref="MaxUpgradeLevel"/></c> range (T7.5). Weapons start at
+    /// zero and the Quartermaster raises it one step at a time; every other item keeps zero.
+    /// </summary>
+    public int UpgradeLevel;
+
     public InventorySlot(string itemId, int quantity)
+        : this(itemId, quantity, upgradeLevel: 0)
+    {
+    }
+
+    public InventorySlot(string itemId, int quantity, int upgradeLevel)
     {
         ItemId = itemId ?? string.Empty;
         Quantity = quantity;
+        UpgradeLevel = Math.Clamp(upgradeLevel, 0, MaxUpgradeLevel);
     }
 }
 
@@ -32,6 +47,9 @@ public sealed class InventoryComponent
 
     /// <summary>Maximum number of stacks; no item is collected once the inventory is full.</summary>
     public int MaxSlots;
+
+    /// <summary>Coins carried by the entity (T7.5); never negative.</summary>
+    public int Gold;
 
     public InventoryComponent()
         : this(DefaultMaxSlots)

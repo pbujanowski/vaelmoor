@@ -36,6 +36,9 @@ public sealed class ClassDefinition
     public float StaminaRegenRate { get; init; }
 
     public int NextLevelXP { get; init; }
+
+    /// <summary>Coins the class starts with, so the Quartermaster can be used from the first hour (T7.5).</summary>
+    public int StartingGold { get; init; }
 }
 
 /// <summary>
@@ -484,6 +487,12 @@ public static class DataLoader
             return false;
         }
 
+        if (dto.StartingGold < 0)
+        {
+            warn($"Skipping class '{dto.Id}' in {path}: 'startingGold' cannot be negative.");
+            return false;
+        }
+
         string[] weaponAffinities = CopyWeaponAffinities(dto.WeaponAffinities);
 
         definition = new ClassDefinition
@@ -499,6 +508,7 @@ public static class DataLoader
             MaxStamina = dto.MaxStamina,
             StaminaRegenRate = dto.StaminaRegenRate,
             NextLevelXP = dto.NextLevelXP,
+            StartingGold = dto.StartingGold,
         };
 
         return true;
@@ -730,5 +740,7 @@ public static class DataLoader
         public float StaminaRegenRate { get; set; }
 
         public int NextLevelXP { get; set; }
+
+        public int StartingGold { get; set; }
     }
 }

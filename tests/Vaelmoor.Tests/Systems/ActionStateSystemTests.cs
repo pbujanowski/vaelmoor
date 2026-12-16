@@ -48,6 +48,19 @@ public sealed class ActionStateSystemTests
     }
 
     [Fact]
+    public void ForgeWindupReductionShortensThePlayerAttackWindup()
+    {
+        int player = CreatePlayer();
+        _entities.AddComponent(player, new EquipmentComponent { MainHandWindupReduction = 0.02f });
+
+        Step(FrameTime, Keys.J);
+
+        ActionStateComponent state = StateOf(player);
+        Assert.Equal(ActionState.Attacking, state.CurrentState);
+        Assert.Equal(ActionStateSystem.AttackWindupDuration - 0.02f, state.WindupDuration, 5);
+    }
+
+    [Fact]
     public void DodgeInputWhileMovingForwardStartsDodgeWithItsOwnTimings()
     {
         int player = CreatePlayer();

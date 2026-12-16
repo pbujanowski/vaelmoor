@@ -77,6 +77,8 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly ComponentPool<BurnComponent> _burns;
+    private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
@@ -105,6 +107,8 @@ public sealed class MeleeCombatSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
         _equipments = entities.GetPool<EquipmentComponent>();
+        _burns = entities.GetPool<BurnComponent>();
+        _entities = entities;
         _items = items;
         _events = events;
         _camera = camera;
@@ -135,6 +139,7 @@ public sealed class MeleeCombatSystem : ISystem
     {
         AdvanceHitstop(dt);
         TickMeleeBuffs(dt);
+        TickBurns(dt);
 
         ReadOnlySpan<int> attackers = _actions.Entities;
 
@@ -227,9 +232,15 @@ public sealed class MeleeCombatSystem : ISystem
                 damage *= BackstabMultiplier * (1f + GetWeaponBackstabBonus(attacker));
             }
 
-            if (targetStats.IsLanternExposed)
+            if (targetStats.IsLanternExposed || targetStats.IsIgnited)
             {
                 damage *= StealthSystem.LanternDamageMultiplier;
+            }
+
+            if (factions[i].Faction == Faction.HostileMonster
+                && _stats.TryGet(attacker, out StatsComponent monsterBonusStats))
+            {
+                damage *= MathF.Max(monsterBonusStats.MonsterDamageMultiplier, 0f);
             }
 
             damage = MathF.Max(damage, 0f);
@@ -253,6 +264,7 @@ public sealed class MeleeCombatSystem : ISystem
                 damage *= StealthSystem.GetIncomingDamageMultiplier(targetStats.CurrentDread);
                 targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
                 died = targetStats.CurrentHealth <= 0f;
+                ApplyWeaponIgnite(attacker, target, ref targetStats);
 
                 if (_velocities.Contains(target))
                 {
@@ -332,6 +344,7 @@ public sealed class MeleeCombatSystem : ISystem
         if (_equipments.TryGet(attacker, out EquipmentComponent equipment))
         {
             damage += GetEquippedItemDamage(equipment.MainHandItemId);
+            damage += MathF.Max(equipment.MainHandDamageBonus, 0f);
         }
 
         if (!_stats.Contains(attacker))
@@ -384,19 +397,69 @@ public sealed class MeleeCombatSystem : ISystem
         {
             ref StatsComponent stats = ref _stats.Get(entities[i]);
 
-            if (stats.MeleeDamageBuffRemaining <= 0f)
+            if (stats.MeleeDamageBuffRemaining > 0f)
             {
-                continue;
+                stats.MeleeDamageBuffRemaining -= step;
+
+                if (stats.MeleeDamageBuffRemaining <= 0f)
+                {
+                    stats.MeleeDamageBuffRemaining = 0f;
+                    stats.MeleeDamageMultiplier = 1f;
+                }
             }
 
-            stats.MeleeDamageBuffRemaining -= step;
-
-            if (stats.MeleeDamageBuffRemaining <= 0f)
+            if (stats.MonsterDamageBuffRemaining > 0f)
             {
-                stats.MeleeDamageBuffRemaining = 0f;
-                stats.MeleeDamageMultiplier = 1f;
+                stats.MonsterDamageBuffRemaining -= step;
+
+                if (stats.MonsterDamageBuffRemaining <= 0f)
+                {
+                    stats.MonsterDamageBuffRemaining = 0f;
+                    stats.MonsterDamageMultiplier = 1f;
+                }
+            }
+
+            if (stats.WeaponIgniteRemaining > 0f)
+            {
+                stats.WeaponIgniteRemaining -= step;
+
+                if (stats.WeaponIgniteRemaining <= 0f)
+                {
+                    stats.WeaponIgniteRemaining = 0f;
+                    stats.WeaponIgniteDamagePerSecond = 0f;
+                    stats.WeaponIgniteBurnDuration = 0f;
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// Applies or refreshes the Fire Oil burn on a target hit by an ignited attacker (T7.5). The longer remaining
+    /// duration and the stronger burn win, so repeated hits keep the target burning without stacking forever.
+    /// </summary>
+    private void ApplyWeaponIgnite(int attacker, int target, ref StatsComponent targetStats)
+    {
+        if (!_stats.TryGet(attacker, out StatsComponent attackerStats)
+            || attackerStats.WeaponIgniteRemaining <= 0f
+            || attackerStats.WeaponIgniteBurnDuration <= 0f
+            || attackerStats.WeaponIgniteDamagePerSecond <= 0f)
+        {
+            return;
+        }
+
+        float remaining = attackerStats.WeaponIgniteBurnDuration;
+        float damagePerSecond = attackerStats.WeaponIgniteDamagePerSecond;
+        float pending = 0f;
+
+        if (_burns.TryGet(target, out BurnComponent existing))
+        {
+            remaining = MathF.Max(existing.Remaining, remaining);
+            damagePerSecond = MathF.Max(existing.DamagePerSecond, damagePerSecond);
+            pending = existing.PendingDamage;
+        }
+
+        _burns.Add(target, new BurnComponent(attacker, remaining, damagePerSecond) { PendingDamage = pending });
+        targetStats.IsIgnited = true;
     }
 
     /// <summary>Bonus damage of the equipped main-hand item, or <c>0</c> without item data.</summary>
@@ -494,6 +557,68 @@ public sealed class MeleeCombatSystem : ISystem
     private bool IsDead(int entity)
     {
         return _stats.Contains(entity) && _stats.Get(entity).CurrentHealth <= 0f;
+    }
+
+
+    /// <summary>
+    /// Ticks Fire Oil burn damage (T7.5). For every entity carrying a <see cref="BurnComponent"/> it deals
+    /// damage over time, drains the remaining duration, and removes the component when it expires.
+    /// A <see cref="DamageDealtEvent"/> is published per whole point of burn damage so floating text updates
+    /// incrementally. <see cref="EntityDiedEvent"/> is published when burn kills the target.
+    /// </summary>
+    private void TickBurns(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+        if (step <= 0f)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> targets = _burns.Entities;
+
+        for (int i = targets.Length - 1; i >= 0; i--)
+        {
+            int targetId = targets[i];
+            ref BurnComponent burn = ref _burns.Get(targetId);
+
+            burn.Remaining = MathF.Max(burn.Remaining - step, 0f);
+            burn.PendingDamage += burn.DamagePerSecond * step;
+
+            int wholeDamage = (int)burn.PendingDamage;
+
+            if (wholeDamage > 0)
+            {
+                burn.PendingDamage -= wholeDamage;
+
+                if (_stats.Contains(targetId))
+                {
+                    ref StatsComponent targetStats = ref _stats.Get(targetId);
+                    bool wasAlive = targetStats.CurrentHealth > 0f;
+                    float actual = MathF.Min((float)wholeDamage, targetStats.CurrentHealth);
+                    targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - (float)wholeDamage, 0f);
+
+                    if (actual > 0f)
+                    {
+                        _events.Publish(new DamageDealtEvent(burn.SourceId, targetId, actual, false, Vector2.Zero));
+
+                        if (wasAlive && targetStats.CurrentHealth <= 0f)
+                        {
+                            _events.Publish(new EntityDiedEvent(targetId, burn.SourceId));
+                        }
+                    }
+                }
+            }
+
+            if (burn.Remaining <= 0f)
+            {
+                if (_stats.TryGet(targetId, out StatsComponent expiredStats))
+                {
+                    expiredStats.IsIgnited = false;
+                }
+
+                _burns.Remove(targetId);
+            }
+        }
     }
 
     private void AdvanceHitstop(float dt)

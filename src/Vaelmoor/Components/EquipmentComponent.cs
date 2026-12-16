@@ -23,6 +23,15 @@ public struct EquipmentComponent
     /// </summary>
     public float RecoveryMultiplier;
 
+    /// <summary>Forge upgrade of the main-hand weapon in the <c>0..InventorySlot.MaxUpgradeLevel</c> range (T7.5).</summary>
+    public int MainHandUpgradeLevel;
+
+    /// <summary>Flat damage the forge added to the main-hand weapon, already summed over every level (T7.5).</summary>
+    public float MainHandDamageBonus;
+
+    /// <summary>Seconds the forge shaved off the main-hand attack windup, already summed over every level (T7.5).</summary>
+    public float MainHandWindupReduction;
+
     /// <summary>Creates an equipment set with every slot free and the baseline recovery.</summary>
     public EquipmentComponent()
     {
@@ -30,5 +39,8 @@ public struct EquipmentComponent
         OffHandItemId = string.Empty;
         ArmorItemId = string.Empty;
         RecoveryMultiplier = 1f;
+        MainHandUpgradeLevel = 0;
+        MainHandDamageBonus = 0f;
+        MainHandWindupReduction = 0f;
     }
 }
