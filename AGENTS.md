@@ -30,7 +30,7 @@
    - Components MUST be pure data structs/classes without gameplay logic.
 2. **Deterministic System Execution:**
    - All gameplay logic lives in `ISystem` implementations registered in `World` in a strict, deterministic order:
-     `Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Animation -> Cleanup`.
+     `Input -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Animation -> Cleanup`.
 3. **Combat Phase Discipline:**
    - All melee and ranged attacks (player and enemy) MUST progress through `ActionPhase.Windup` -> `ActionPhase.Active` -> `ActionPhase.Recovery`.
    - Damage is evaluated strictly once per swing during `ActionPhase.Active` (guarded by `HasHitThisSwing`).

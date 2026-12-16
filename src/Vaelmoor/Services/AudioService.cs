@@ -69,6 +69,15 @@ public sealed class AudioService : IDisposable
     /// <summary>Cue played when Dread enters the Terrified band; a whisper-like warning (T6.4).</summary>
     public const string DreadTerrifiedCue = "sfx_dread_terrified";
 
+    /// <summary>Phantom whisper of a high-Dread hallucination; nothing is actually there (T7.4).</summary>
+    public const string PhantomWhisperCue = "sfx_phantom_whisper";
+
+    /// <summary>Phantom footsteps of a high-Dread hallucination; no enemy is walking (T7.4).</summary>
+    public const string PhantomFootstepCue = "sfx_phantom_footstep";
+
+    /// <summary>Phantom breath of a high-Dread hallucination; a stalker dissolving at the player (T7.4).</summary>
+    public const string PhantomBreathCue = "sfx_phantom_breath";
+
     /// <summary>Length of the ambient crossfade, in seconds.</summary>
     public const float DefaultCrossfadeSeconds = 1.5f;
 
@@ -93,6 +102,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<FootstepEvent> _footstepHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
+    private readonly Action<PhantomSoundEvent> _phantomSoundHandler;
     private readonly float _crossfadeSeconds;
 
     private string _ambientKey = string.Empty;
@@ -127,6 +137,7 @@ public sealed class AudioService : IDisposable
         _footstepHandler = OnFootstep;
         _zoneHandler = OnZoneChanged;
         _dreadThresholdHandler = OnDreadThresholdChanged;
+        _phantomSoundHandler = OnPhantomSound;
 
         events.Subscribe(_damageHandler);
         events.Subscribe(_deathHandler);
@@ -139,6 +150,7 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_footstepHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_dreadThresholdHandler);
+        events.Subscribe(_phantomSoundHandler);
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
@@ -289,6 +301,7 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_footstepHandler);
         _events.Unsubscribe(_zoneHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
+        _events.Unsubscribe(_phantomSoundHandler);
 
         _output.StopAll();
         _output.Dispose();
@@ -377,6 +390,20 @@ public sealed class AudioService : IDisposable
         }
 
         _output.Play(cue, volume, 0f);
+    }
+
+    /// <summary>
+    /// Plays a high-Dread phantom cue (T7.4). The event comes from <see cref="Systems.DreadHallucinationSystem"/> and
+    /// carries the position behind the player and a small pitch offset, so the sound has no visible source.
+    /// </summary>
+    private void OnPhantomSound(PhantomSoundEvent evt)
+    {
+        if (evt.CueKey.Length == 0)
+        {
+            return;
+        }
+
+        PlayCue(evt.CueKey, evt.Position, evt.Pitch);
     }
 
     /// <summary>Plays a positional cue: volume falls off with distance, pitch drops with distance and cue pitch.</summary>

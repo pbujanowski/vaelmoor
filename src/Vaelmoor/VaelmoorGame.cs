@@ -11,7 +11,7 @@ namespace Vaelmoor;
 
 /// <summary>
 /// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), loads
+/// (Input -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), loads
 /// the data-driven zones and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
 /// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables. <see cref="ZoneTransitionService"/>
@@ -169,10 +169,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         _camera.SnapTo(_zoneTransitions.SpawnPoint);
 
-        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
+        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         ActionStateSystem actionStates = new(_world.Entities, _input, _world.Events);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new StealthSystem(_world.Entities, _input, _items, _world.Events));
+        _world.AddSystem(new DreadHallucinationSystem(_world.Entities, _world.Events));
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
@@ -495,6 +496,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new DefenseComponent(stats.DefensiveStyle) { GuardCapable = true });
         entities.AddComponent(player, new VisualTransformComponent(GetClassWeaponTextureKey(playerClass), GetClassShieldTextureKey(playerClass)));
         entities.AddComponent(player, new StealthComponent());
+        entities.AddComponent(player, new HallucinationComponent((uint)player ^ HallucinationComponent.DefaultSeed));
         entities.AddComponent(player, new InventoryComponent());
         entities.AddComponent(player, new EquipmentComponent());
         entities.AddComponent(player, new SkillComponent());
