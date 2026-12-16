@@ -3,6 +3,7 @@ using System.Text.Json;
 
 using Vaelmoor.Components;
 using Vaelmoor.Models;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.Services;
 
@@ -45,6 +46,7 @@ public sealed class SaveService
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly WorldPropSystem? _worldProps;
     private readonly Action<string> _warn;
 
     /// <summary>
@@ -56,7 +58,8 @@ public sealed class SaveService
         QuestService quests,
         InventoryService inventoryService,
         string? saveDirectory = null,
-        Action<string>? warningSink = null)
+        Action<string>? warningSink = null,
+        WorldPropSystem? worldProps = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(quests);
@@ -69,6 +72,7 @@ public sealed class SaveService
         _skills = entities.GetPool<SkillComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
+        _worldProps = worldProps;
         _warn = warningSink ?? DefaultWarningSink;
 
         SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
@@ -189,6 +193,7 @@ public sealed class SaveService
             data.CompletedQuestIds.Add(questId);
         }
 
+        _worldProps?.CopyUnlockedShortcuts(data.UnlockedShortcuts);
         return data;
     }
 
@@ -313,6 +318,7 @@ public sealed class SaveService
         ApplyInventory(playerId, data);
         ApplyEquipment(playerId, data);
         ApplyQuests(data);
+        _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         return true;
     }
 

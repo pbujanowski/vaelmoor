@@ -65,6 +65,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ShopOverlay _shopOverlay = null!;
     private SaveService _save = null!;
     private ZoneTransitionService _zoneTransitions = null!;
+    private WorldPropSystem _worldProps = null!;
     private LocalizationService _localization = null!;
     private AssetManager _assets = null!;
     private AudioService _audio = null!;
@@ -206,6 +207,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
+        _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input);
+        _world.AddSystem(_worldProps);
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
         _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events, _items));
@@ -216,7 +219,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items, _upgrades);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
-        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn);
+        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn, worldProps: _worldProps);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
         _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression, items: _items));
