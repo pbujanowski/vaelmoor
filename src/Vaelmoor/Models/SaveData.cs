@@ -96,6 +96,12 @@ public sealed class SaveData
     /// <summary>Ids of permanently unlocked one-way shortcut gates (T8.1); old saves load it as empty.</summary>
     public List<string> UnlockedShortcuts { get; set; } = new();
 
+    /// <summary>Equipped cursed relic id (T8.4); empty when none.</summary>
+    public string EquippedRelicId { get; set; } = string.Empty;
+
+    /// <summary>Bestiary knowledge points keyed by archetype id (T8.4); old saves load it as empty.</summary>
+    public Dictionary<string, int> BestiaryKnowledge { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Permanent world flags set by branching quest resolutions (T8.2); old saves load it as empty.</summary>
     public HashSet<string> WorldFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

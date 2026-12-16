@@ -1,0 +1,46 @@
+{
+  "relics": [
+    {
+      "id": "ShatteredNavigatorsCompass",
+      "nameKey": "relic.shatteredNavigatorsCompass.name",
+      "descriptionKey": "relic.shatteredNavigatorsCompass.description",
+      "blessingKey": "relic.shatteredNavigatorsCompass.blessing",
+      "curseKey": "relic.shatteredNavigatorsCompass.curse",
+      "movementSpeedMultiplier": 1.25,
+      "backstepStaminaCostMultiplier": 0.7,
+      "trapsVisibleInDarkness": true,
+      "canBlock": false,
+      "canParry": false
+    },
+    {
+      "id": "BlackwoodWolfFang",
+      "nameKey": "relic.blackwoodWolfFang.name",
+      "descriptionKey": "relic.blackwoodWolfFang.description",
+      "blessingKey": "relic.blackwoodWolfFang.blessing",
+      "curseKey": "relic.blackwoodWolfFang.curse",
+      "parryStaminaRestore": 15,
+      "parryHeal": 4,
+      "incomingDamageMultiplier": 1.3
+    },
+    {
+      "id": "JarOfMireWilloTheWisp",
+      "nameKey": "relic.jarOfMireWilloTheWisp.name",
+      "descriptionKey": "relic.jarOfMireWilloTheWisp.description",
+      "blessingKey": "relic.jarOfMireWilloTheWisp.blessing",
+      "curseKey": "relic.jarOfMireWilloTheWisp.curse",
+      "lanternFuelConsumptionMultiplier": 0.5,
+      "lanternBurnsNearby": true,
+      "dreadGainMultiplierWhenExtinguished": 1.35
+    },
+    {
+      "id": "ExecutionersIronBrand",
+      "nameKey": "relic.executionersIronBrand.name",
+      "descriptionKey": "relic.executionersIronBrand.description",
+      "blessingKey": "relic.executionersIronBrand.blessing",
+      "curseKey": "relic.executionersIronBrand.curse",
+      "meleeDamageMultiplier": 1.35,
+      "instantGuardBreakOnStaggered": true,
+      "windupDurationMultiplier": 1.25
+    }
+  ]
+}

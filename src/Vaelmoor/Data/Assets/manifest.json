@@ -53,6 +53,7 @@
     { "key": "sfx_phantom_whisper", "path": "Audio/sfx_phantom_whisper.wav" },
     { "key": "sfx_phantom_footstep", "path": "Audio/sfx_phantom_footstep.wav" },
     { "key": "sfx_phantom_breath", "path": "Audio/sfx_phantom_breath.wav" },
+    { "key": "sfx_lore_discover", "path": "Audio/sfx_lore_discover.wav" },
     { "key": "bgm_ash_swamp", "path": "Audio/bgm_ash_swamp.ogg" },
     { "key": "ambient_camp", "path": "Audio/ambient_camp.ogg" },
     { "key": "ambient_woods", "path": "Audio/ambient_woods.ogg" },

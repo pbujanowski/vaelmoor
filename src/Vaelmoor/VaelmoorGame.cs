@@ -60,9 +60,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private LootSystem _loot = null!;
     private ProgressionSystem _progression = null!;
     private QuestService _quests = null!;
+    private BestiaryService _bestiary = null!;
     private InventoryService _inventory = null!;
     private ShopService _shopService = null!;
     private ShopOverlay _shopOverlay = null!;
+    private BestiaryOverlay _bestiaryOverlay = null!;
     private SaveService _save = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private WorldPropSystem _worldProps = null!;
@@ -200,6 +202,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _camera.SnapTo(_zoneTransitions.SpawnPoint);
 
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
+        _bestiary = new BestiaryService(_world.Entities, _world.Events);
         ActionStateSystem actionStates = new(_world.Entities, _input, _world.Events);
         _world.AddSystem(new AISystem(_world.Entities, actionStates));
         _world.AddSystem(new BossSystem(_world.Entities, _world.Events));
@@ -208,7 +211,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(actionStates);
         _world.AddSystem(new MovementSystem(_world.Entities, _input));
         _world.AddSystem(new CollisionSystem(_world.Entities));
-        _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input);
+        _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
         _world.AddSystem(_worldProps);
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
@@ -218,9 +221,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
-        _inventory = new InventoryService(_world.Entities, _items, _upgrades);
+        _inventory = new InventoryService(_world.Entities, _items, _upgrades, RelicCatalog.Default);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
-        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn, worldProps: _worldProps);
+        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn, worldProps: _worldProps, bestiary: _bestiary);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
         _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression, items: _items));
@@ -267,6 +270,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _world.Events,
             _input,
             _viewportManager);
+        _bestiaryOverlay = new BestiaryOverlay(_bestiary, GraphicsDevice, _localization, _viewportManager);
 
         base.LoadContent();
     }
@@ -297,12 +301,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.Events.Unsubscribe<NpcInteractedEvent>(OnNpcInteracted);
         _shopOverlay.Dispose();
+        _bestiaryOverlay.Dispose();
         _death.Dispose();
         _audio.Dispose();
         _assets.Dispose();
         _loot.Dispose();
         _progression.Dispose();
         _quests.Dispose();
+        _bestiary.Dispose();
         _cleanup.Dispose();
         _floatingText.Dispose();
         _hud.Dispose();
@@ -449,6 +455,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        // The bestiary overlay owns the input and freezes the world while it is shown.
+        if (_bestiaryOverlay.IsOpen || _input.IsBestiaryPressed)
+        {
+            _bestiaryOverlay.Update(dt, _input);
+            return;
+        }
+
         _world.Update(dt);
         _renderer.Update(dt);
         _hud.Update(dt, _input);
@@ -543,6 +556,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _floatingText.Draw();
         _debugRenderer.Draw();
         _hud.Draw();
+        _bestiaryOverlay.Draw();
         _shopOverlay.Draw();
 
         if (_death.IsPlayerDead)

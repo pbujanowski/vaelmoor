@@ -77,6 +77,7 @@ public sealed class WorldPropSystem : ISystem
     private readonly EntityManager _entities;
     private readonly EventBus _events;
     private readonly InputService? _input;
+    private readonly BestiaryService? _bestiary;
     private readonly ComponentPool<WorldPropComponent> _props;
     private readonly ComponentPool<BurningOilComponent> _oils;
     private readonly ComponentPool<TransformComponent> _transforms;
@@ -89,11 +90,18 @@ public sealed class WorldPropSystem : ISystem
     private readonly ComponentPool<PoisonComponent> _poisons;
     private readonly ComponentPool<ProjectileComponent> _projectiles;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly HashSet<string> _unlockedShortcuts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<int> _scratch = new();
     private readonly List<int> _pendingBarrels = new();
 
-    public WorldPropSystem(EntityManager entities, EventBus events, InputService? input = null)
+    public WorldPropSystem(
+        EntityManager entities,
+        EventBus events,
+        InputService? input = null,
+        BestiaryService? bestiary = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -101,6 +109,7 @@ public sealed class WorldPropSystem : ISystem
         _entities = entities;
         _events = events;
         _input = input;
+        _bestiary = bestiary;
         _props = entities.GetPool<WorldPropComponent>();
         _oils = entities.GetPool<BurningOilComponent>();
         _transforms = entities.GetPool<TransformComponent>();
@@ -113,6 +122,18 @@ public sealed class WorldPropSystem : ISystem
         _poisons = entities.GetPool<PoisonComponent>();
         _projectiles = entities.GetPool<ProjectileComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
+        _relics = relics ?? RelicCatalog.Default;
+    }
+
+    public WorldPropSystem(EntityManager entities, EventBus events, BestiaryService? bestiary, InputService? input = null)
+        : this(entities, events, input, bestiary)
+    {
+    }
+
+    public WorldPropSystem(EntityManager entities, EventBus events, BestiaryService bestiary)
+        : this(entities, events, null, bestiary)
+    {
     }
 
     /// <summary>Number of burning oil patches currently alive.</summary>
@@ -120,6 +141,12 @@ public sealed class WorldPropSystem : ISystem
 
     /// <summary>Gate the player interacted with on the last interact press; invalid when none.</summary>
     public int LastInteractedGate { get; private set; } = EntityManager.InvalidEntity;
+
+    /// <summary>Corpse/altar prop inspected on the last interact press; invalid when none.</summary>
+    public int LastInspectedProp { get; private set; } = EntityManager.InvalidEntity;
+
+    /// <summary>Archetype unlocked by the last corpse/altar inspection.</summary>
+    public string LastInspectedArchetype { get; private set; } = string.Empty;
 
     /// <summary>Message published on the last interact press; <see langword="null"/> when nothing was published.</summary>
     public WorldPropMessageKind? LastMessageKind { get; private set; }
@@ -132,6 +159,7 @@ public sealed class WorldPropSystem : ISystem
         float step = MathF.Max(dt, 0f);
 
         UpdateGates();
+        UpdateInspections();
         UpdateBearTraps();
         UpdateOilBarrels();
         UpdateBurningOil(step);
@@ -348,6 +376,133 @@ public sealed class WorldPropSystem : ISystem
     }
 
     /// <summary>Reveals traps inside a lit lantern radius and snaps armed traps on the first body that overlaps them.</summary>
+    private void UpdateInspections()
+    {
+        if (_input?.IsInteractPressed != true)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int player = players[i];
+
+            if (!_transforms.Contains(player) || IsDead(player))
+            {
+                continue;
+            }
+
+            TransformComponent transform = _transforms.Get(player);
+
+            if (!TryFindInspectionProp(transform.Position, transform.FacingDirection, out int prop))
+            {
+                continue;
+            }
+
+            InspectProp(player, prop, transform.Position);
+            return;
+        }
+    }
+
+    private bool TryFindInspectionProp(Vector2 playerPosition, Vector2 facingDirection, out int nearestProp)
+    {
+        nearestProp = EntityManager.InvalidEntity;
+        float nearestDistanceSquared = float.MaxValue;
+        Vector2 facing = NormalizeOrZero(facingDirection);
+        ReadOnlySpan<int> props = _props.Entities;
+
+        for (int i = 0; i < props.Length; i++)
+        {
+            int entity = props[i];
+
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            ref readonly WorldPropComponent prop = ref _props.Get(entity);
+
+            if (prop.Kind != WorldPropKind.CorpseClue && prop.Kind != WorldPropKind.LoreAltar)
+            {
+                continue;
+            }
+
+            if (prop.IsTriggered)
+            {
+                continue;
+            }
+
+            Vector2 delta = _transforms.Get(entity).Position - playerPosition;
+            float distanceSquared = delta.LengthSquared();
+            float range = MathF.Max(prop.EffectRadius > 0f ? prop.EffectRadius : 72f, 0f);
+
+            if (distanceSquared > range * range || distanceSquared >= nearestDistanceSquared)
+            {
+                continue;
+            }
+
+            if (distanceSquared > 0f
+                && (facing.LengthSquared() <= 0f || Vector2.Dot(Vector2.Normalize(delta), facing) < 0.5f))
+            {
+                continue;
+            }
+
+            nearestDistanceSquared = distanceSquared;
+            nearestProp = entity;
+        }
+
+        return nearestProp != EntityManager.InvalidEntity;
+    }
+
+    private void InspectProp(int player, int propEntity, Vector2 playerPosition)
+    {
+        ref WorldPropComponent prop = ref _props.Get(propEntity);
+        LastInspectedProp = propEntity;
+        string archetype = GetLinkedArchetype(prop);
+        LastInspectedArchetype = archetype;
+        prop.IsTriggered = true;
+
+        if (!string.IsNullOrWhiteSpace(archetype))
+        {
+            _bestiary?.Inspect(archetype);
+        }
+
+        LastMessageKind = WorldPropMessageKind.LoreDiscovered;
+        _events.Publish(new WorldPropMessageEvent(player, _transforms.Get(propEntity).Position, WorldPropMessageKind.LoreDiscovered));
+    }
+
+    private static string GetLinkedArchetype(in WorldPropComponent prop)
+    {
+        if (!string.IsNullOrWhiteSpace(prop.ArchetypeId))
+        {
+            return prop.ArchetypeId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(prop.LinkedArchetype))
+        {
+            return prop.LinkedArchetype;
+        }
+
+        if (!string.IsNullOrWhiteSpace(prop.LinkedArchetypeId))
+        {
+            return prop.LinkedArchetypeId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(prop.BestiaryArchetypeId))
+        {
+            return prop.BestiaryArchetypeId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(prop.TargetArchetypeId))
+        {
+            return prop.TargetArchetypeId;
+        }
+
+        return prop.LoreKey;
+    }
+
     private void UpdateBearTraps()
     {
         _scratch.Clear();
@@ -371,7 +526,9 @@ public sealed class WorldPropSystem : ISystem
 
             if (_sprites.Contains(entity))
             {
-                bool visible = prop.IsTriggered || IsInsideLitLantern(_transforms.Get(entity).Position);
+                bool visible = prop.IsTriggered
+                    || IsInsideLitLantern(_transforms.Get(entity).Position)
+                    || AreTrapsVisibleInDarkness();
 
                 if (!prop.IsTriggered)
                 {
@@ -455,6 +612,30 @@ public sealed class WorldPropSystem : ISystem
         }
 
         _poisons.Add(victim, new PoisonComponent(trapEntity, remaining, BearTrapBleedDamagePerSecond) { PendingDamage = pending });
+    }
+
+    /// <summary>True when any living player wears a relic that reveals traps in unlit darkness (T8.4).</summary>
+    private bool AreTrapsVisibleInDarkness()
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int player = players[i];
+
+            if (IsDead(player))
+            {
+                continue;
+            }
+
+            if (RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition relic)
+                && relic.TrapsVisibleInDarkness)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool IsInsideLitLantern(Vector2 point)

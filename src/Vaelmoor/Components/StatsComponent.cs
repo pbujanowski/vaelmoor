@@ -68,6 +68,9 @@ public struct StatsComponent
 
     public float MaxHealth;
 
+    /// <summary>True for an elite enemy: +50% health, rim tint and a guaranteed cursed relic drop (T8.4).</summary>
+    public bool IsElite;
+
     public float CurrentStamina;
 
     public float MaxStamina;

@@ -78,6 +78,9 @@ public sealed class AudioService : IDisposable
     /// <summary>Phantom breath of a high-Dread hallucination; a stalker dissolving at the player (T7.4).</summary>
     public const string PhantomBreathCue = "sfx_phantom_breath";
 
+    /// <summary>Cue of a discovered bestiary clue or lore altar (T8.4).</summary>
+    public const string LoreDiscoverCue = "sfx_lore_discover";
+
     /// <summary>Length of the ambient crossfade, in seconds.</summary>
     public const float DefaultCrossfadeSeconds = 1.5f;
 
@@ -103,6 +106,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly Action<PhantomSoundEvent> _phantomSoundHandler;
+    private readonly Action<WorldPropMessageEvent> _worldPropMessageHandler;
     private readonly float _crossfadeSeconds;
 
     private string _ambientKey = string.Empty;
@@ -138,6 +142,7 @@ public sealed class AudioService : IDisposable
         _zoneHandler = OnZoneChanged;
         _dreadThresholdHandler = OnDreadThresholdChanged;
         _phantomSoundHandler = OnPhantomSound;
+        _worldPropMessageHandler = OnWorldPropMessage;
 
         events.Subscribe(_damageHandler);
         events.Subscribe(_deathHandler);
@@ -151,6 +156,7 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_zoneHandler);
         events.Subscribe(_dreadThresholdHandler);
         events.Subscribe(_phantomSoundHandler);
+        events.Subscribe(_worldPropMessageHandler);
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
@@ -302,6 +308,7 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_zoneHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
         _events.Unsubscribe(_phantomSoundHandler);
+        _events.Unsubscribe(_worldPropMessageHandler);
 
         _output.StopAll();
         _output.Dispose();
@@ -404,6 +411,15 @@ public sealed class AudioService : IDisposable
         }
 
         PlayCue(evt.CueKey, evt.Position, evt.Pitch);
+    }
+
+    /// <summary>Plays the lore discovery cue for a corpse clue or lore altar inspection (T8.4).</summary>
+    private void OnWorldPropMessage(WorldPropMessageEvent evt)
+    {
+        if (evt.Kind == WorldPropMessageKind.LoreDiscovered)
+        {
+            PlayCue(LoreDiscoverCue, evt.Position, 0f);
+        }
     }
 
     /// <summary>Plays a positional cue: volume falls off with distance, pitch drops with distance and cue pitch.</summary>

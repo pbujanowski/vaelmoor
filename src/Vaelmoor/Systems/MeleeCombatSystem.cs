@@ -90,8 +90,10 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<PoisonComponent> _poisons;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<BossComponent> _bosses;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
 
@@ -106,7 +108,8 @@ public sealed class MeleeCombatSystem : ISystem
         EntityManager entities,
         EventBus events,
         Camera2D? camera = null,
-        IReadOnlyDictionary<string, ItemDefinition>? items = null)
+        IReadOnlyDictionary<string, ItemDefinition>? items = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -123,8 +126,10 @@ public sealed class MeleeCombatSystem : ISystem
         _poisons = entities.GetPool<PoisonComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _bosses = entities.GetPool<BossComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
         _entities = entities;
         _items = items;
+        _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _camera = camera;
     }
@@ -401,6 +406,12 @@ public sealed class MeleeCombatSystem : ISystem
         damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
         damage *= MathF.Max(stats.MeleeDamageMultiplier, 0f);
         damage *= MathF.Max(stats.AllDamageMultiplier, 0f);
+
+        if (RelicCatalog.TryGetEquipped(_relics, _inventories, attacker, out RelicDefinition relic))
+        {
+            damage *= MathF.Max(relic.MeleeDamageMultiplier, 0f);
+        }
+
         return MathF.Max(damage, 0f);
     }
 
@@ -556,6 +567,7 @@ public sealed class MeleeCombatSystem : ISystem
 
         if (!_defenses.TryGet(target, out DefenseComponent defense))
         {
+            ApplyIncomingRelicMultiplier(target, ref damage);
             return DefenseOutcome.None;
         }
 
@@ -580,12 +592,22 @@ public sealed class MeleeCombatSystem : ISystem
         // A guard only covers the 110 degree arc around the facing direction; a flanking strike goes through.
         if (!defense.IsGuarding || !IsInsideGuardArc(targetTransform.FacingDirection, hitDirection))
         {
+            ApplyIncomingRelicMultiplier(target, ref damage);
             return DefenseOutcome.None;
         }
 
         guardDamage = MathF.Max(damage, 0f);
         damage *= MathF.Max(GuardDamageMultiplier, 0f);
         return DefenseOutcome.Guarded;
+    }
+
+    /// <summary>Scales an unblocked hit against a target that wears a relic with a damage curse (T8.4).</summary>
+    private void ApplyIncomingRelicMultiplier(int target, ref float damage)
+    {
+        if (RelicCatalog.TryGetEquipped(_relics, _inventories, target, out RelicDefinition relic))
+        {
+            damage *= MathF.Max(relic.IncomingDamageMultiplier, 0f);
+        }
     }
 
     private static bool IsFrontal(Vector2 defenderFacing, Vector2 hitDirection)

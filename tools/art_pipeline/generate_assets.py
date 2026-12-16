@@ -1610,6 +1610,28 @@ def _sfx_parry() -> list[float]:
     return samples
 
 
+def _sfx_lore_discover() -> list[float]:
+    """Warm rising chime of a discovered bestiary clue or lore altar (T8.4)."""
+    length = int(0.55 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        value = 0.0
+
+        for partial, decay, offset in ((392.0, 4.5, 0.0), (587.0, 5.5, 0.06), (784.0, 6.5, 0.12), (1175.0, 8.0, 0.18)):
+            local = time - offset
+
+            if local > 0.0:
+                value += math.sin(TAU * partial * local) * math.exp(-decay * local) * 0.14
+
+        air = math.sin(TAU * 196.0 * time) * math.exp(-3.0 * time) * 0.05
+        samples.append((value + air) * min(1.0, progress * 120.0))
+
+    return samples
+
+
 def _sfx_guard_clank() -> list[float]:
     """Metallic clank of a strike that hit a raised guard (T7.1b): short, bright and dry."""
     rng = random.Random(0xC1A4)
@@ -2009,6 +2031,7 @@ def build_audio() -> None:
         "sfx_phantom_whisper": _sfx_phantom_whisper,
         "sfx_phantom_footstep": _sfx_phantom_footstep,
         "sfx_phantom_breath": _sfx_phantom_breath,
+        "sfx_lore_discover": _sfx_lore_discover,
     }
 
     for name, factory in effects.items():

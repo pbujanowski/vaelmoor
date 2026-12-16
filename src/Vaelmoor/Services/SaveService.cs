@@ -47,6 +47,7 @@ public sealed class SaveService
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly WorldPropSystem? _worldProps;
+    private readonly BestiaryService? _bestiary;
     private readonly Action<string> _warn;
 
     /// <summary>
@@ -59,7 +60,8 @@ public sealed class SaveService
         InventoryService inventoryService,
         string? saveDirectory = null,
         Action<string>? warningSink = null,
-        WorldPropSystem? worldProps = null)
+        WorldPropSystem? worldProps = null,
+        BestiaryService? bestiary = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(quests);
@@ -73,6 +75,7 @@ public sealed class SaveService
         _inventories = entities.GetPool<InventoryComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
         _worldProps = worldProps;
+        _bestiary = bestiary;
         _warn = warningSink ?? DefaultWarningSink;
 
         SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
@@ -147,6 +150,7 @@ public sealed class SaveService
         if (_inventories.TryGet(playerId, out InventoryComponent inventory))
         {
             data.Gold = Math.Max(inventory.Gold, 0);
+            data.EquippedRelicId = inventory.EquippedRelicId ?? string.Empty;
 
             for (int i = 0; i < inventory.Items.Count; i++)
             {
@@ -194,6 +198,7 @@ public sealed class SaveService
         }
 
         _worldProps?.CopyUnlockedShortcuts(data.UnlockedShortcuts);
+        _bestiary?.CaptureKnowledge(data.BestiaryKnowledge);
 
         foreach (string flag in _quests.WorldFlags)
         {
@@ -338,6 +343,7 @@ public sealed class SaveService
         _quests.RestoreResolvedBranches(data.ResolvedBranches);
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
+        _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
         return true;
     }
 
@@ -429,6 +435,7 @@ public sealed class SaveService
 
         inventory.Items.Clear();
         inventory.Gold = Math.Max(data.Gold, 0);
+        inventory.EquippedRelicId = data.EquippedRelicId ?? string.Empty;
 
         if (data.InventoryItems is null)
         {

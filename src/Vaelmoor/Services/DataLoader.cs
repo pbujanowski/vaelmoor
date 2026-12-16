@@ -431,6 +431,37 @@ public static class DataLoader
         return enemy;
     }
 
+    /// <summary>Maximum health multiplier of an elite enemy (T8.4).</summary>
+    public const float EliteHealthMultiplier = 1.5f;
+
+    /// <summary>Sprite tint of an elite enemy with a golden rim (T8.4).</summary>
+    public static readonly Color EliteTint = new(255, 214, 120);
+
+    /// <summary>Marks a spawned enemy as an elite: +50% health, elite flag and golden rim tint (T8.4).</summary>
+    public static void MakeElite(EntityManager entities, int enemyId)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        ComponentPool<StatsComponent> stats = entities.GetPool<StatsComponent>();
+
+        if (!stats.Contains(enemyId))
+        {
+            return;
+        }
+
+        ref StatsComponent enemyStats = ref stats.Get(enemyId);
+        enemyStats.IsElite = true;
+        enemyStats.MaxHealth *= EliteHealthMultiplier;
+        enemyStats.CurrentHealth = enemyStats.MaxHealth;
+
+        ComponentPool<SpriteComponent> sprites = entities.GetPool<SpriteComponent>();
+
+        if (sprites.Contains(enemyId))
+        {
+            sprites.Get(enemyId).Tint = EliteTint;
+        }
+    }
+
     /// <summary>Maps an enemy archetype to its combat faction.</summary>
     public static Faction GetFaction(EnemyArchetype archetype)
     {

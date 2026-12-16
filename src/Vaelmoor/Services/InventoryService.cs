@@ -1,3 +1,5 @@
+using Microsoft.Xna.Framework;
+
 using Vaelmoor.Components;
 
 namespace Vaelmoor.Services;
@@ -21,12 +23,17 @@ public sealed class InventoryService
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<RangedWeaponComponent> _weapons;
+    private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<CampfireComponent> _campfires;
     private readonly UpgradeCatalog _upgrades;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
 
     public InventoryService(
         EntityManager entities,
         IReadOnlyDictionary<string, ItemDefinition> items,
-        UpgradeCatalog? upgrades = null)
+        UpgradeCatalog? upgrades = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(items);
@@ -37,7 +44,11 @@ public sealed class InventoryService
         _equipment = entities.GetPool<EquipmentComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _weapons = entities.GetPool<RangedWeaponComponent>();
+        _transforms = entities.GetPool<TransformComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _campfires = entities.GetPool<CampfireComponent>();
         _upgrades = upgrades ?? UpgradeCatalog.Empty;
+        _relics = relics ?? new Dictionary<string, RelicDefinition>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -75,6 +86,95 @@ public sealed class InventoryService
         }
 
         return equipped;
+    }
+
+    /// <summary>Equips a cursed relic into the dedicated slot. Restricted to safe zones or campfire proximity.</summary>
+    public bool EquipRelic(int entityId, string relicId)
+    {
+        return TryEquipRelic(entityId, relicId);
+    }
+
+    /// <summary>Equips a cursed relic into the dedicated slot. Restricted to safe zones or campfire proximity.</summary>
+    public bool TryEquipRelic(int entityId, string relicId)
+    {
+        if (!_entities.IsAlive(entityId)
+            || string.IsNullOrWhiteSpace(relicId)
+            || !_inventories.Contains(entityId))
+        {
+            return false;
+        }
+
+        if (!CanEquipRelic(entityId))
+        {
+            return false;
+        }
+
+        ref InventoryComponent inventory = ref _inventories.Get(entityId);
+        inventory.EquippedRelicId = relicId.Trim();
+        return true;
+    }
+
+    /// <summary>Clears the equipped cursed relic slot. Restricted to safe zones or campfire proximity.</summary>
+    public bool UnequipRelic(int entityId)
+    {
+        if (!_entities.IsAlive(entityId) || !_inventories.Contains(entityId))
+        {
+            return false;
+        }
+
+        if (!CanEquipRelic(entityId))
+        {
+            return false;
+        }
+
+        ref InventoryComponent inventory = ref _inventories.Get(entityId);
+        inventory.EquippedRelicId = string.Empty;
+        return true;
+    }
+
+    /// <summary>True when the entity may swap relics now (safe zone or campfire proximity).</summary>
+    public bool CanEquipRelic(int entityId)
+    {
+        if (!_entities.IsAlive(entityId))
+        {
+            return false;
+        }
+
+        if (_zones.TryGet(entityId, out ZoneComponent zone) && zone.Kind == ZoneKind.Safe)
+        {
+            return true;
+        }
+
+        if (_transforms.TryGet(entityId, out TransformComponent transform))
+        {
+            ReadOnlySpan<int> campfires = _campfires.Entities;
+
+            for (int i = 0; i < campfires.Length; i++)
+            {
+                int campfire = campfires[i];
+
+                if (!_transforms.Contains(campfire))
+                {
+                    continue;
+                }
+
+                Vector2 campfirePosition = _transforms.Get(campfire).Position;
+                float range = _campfires.Contains(campfire) ? _campfires.Get(campfire).InteractRange : 72f;
+                range = range > 0f ? range : 72f;
+
+                if (Vector2.DistanceSquared(transform.Position, campfirePosition) <= range * range)
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (!_zones.Contains(entityId))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>

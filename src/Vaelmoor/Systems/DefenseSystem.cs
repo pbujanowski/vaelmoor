@@ -147,10 +147,16 @@ public sealed class DefenseSystem : ISystem
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<SlowComponent> _slows;
     private readonly ComponentPool<DetectionComponent> _detections;
+    private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
     private readonly InputService _input;
 
-    public DefenseSystem(EntityManager entities, EventBus events, InputService input)
+    public DefenseSystem(
+        EntityManager entities,
+        EventBus events,
+        InputService input,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -167,6 +173,8 @@ public sealed class DefenseSystem : ISystem
         _velocities = entities.GetPool<VelocityComponent>();
         _slows = entities.GetPool<SlowComponent>();
         _detections = entities.GetPool<DetectionComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
+        _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _input = input;
 
@@ -238,6 +246,7 @@ public sealed class DefenseSystem : ISystem
 
                 Stagger(evt.AttackerId, ParryStaggerDuration);
                 ApplyShieldBash(evt.DefenderId, evt.AttackerId);
+                ApplyParryRelicReward(evt.DefenderId);
                 break;
 
             default:
@@ -407,6 +416,18 @@ public sealed class DefenseSystem : ISystem
             && !IsStaggered(entity)
             && !IsDodging(entity)
             && !IsBackstepping(entity);
+
+        if (RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic)
+            && (!relic.CanBlock || !relic.CanParry))
+        {
+            // Cursed relics such as the Shattered Navigator's Compass disable guard and parry entirely;
+            // the owner keeps Backstep because footwork is handled by ActionStateSystem.
+            defense.IsGuarding = false;
+            defense.IsBlocking = false;
+            defense.BlockHeld = false;
+            defense.ParryWindowRemaining = 0f;
+            return;
+        }
 
         // A full meter breaks the guard even if the guard just came down (attack, dodge or stagger
         // started on the same frame as the clank); otherwise the meter would decay away unspent.
@@ -815,6 +836,30 @@ public sealed class DefenseSystem : ISystem
     private bool IsDead(int entity)
     {
         return _stats.Contains(entity) && _stats.Get(entity).CurrentHealth <= 0f;
+    }
+
+    /// <summary>Applies the parry blessing of an equipped cursed relic: stamina and health restored on a parry.</summary>
+    private void ApplyParryRelicReward(int defender)
+    {
+        if (!_stats.Contains(defender)
+            || !RelicCatalog.TryGetEquipped(_relics, _inventories, defender, out RelicDefinition relic))
+        {
+            return;
+        }
+
+        ref StatsComponent stats = ref _stats.Get(defender);
+
+        if (relic.ParryStaminaRestore > 0f)
+        {
+            float maxStamina = MathF.Max(stats.MaxStamina, 0f);
+            stats.CurrentStamina = MathF.Min(stats.CurrentStamina + relic.ParryStaminaRestore, maxStamina);
+        }
+
+        if (relic.ParryHeal > 0f && stats.CurrentHealth > 0f)
+        {
+            float maxHealth = MathF.Max(stats.MaxHealth, 0f);
+            stats.CurrentHealth = MathF.Min(stats.CurrentHealth + relic.ParryHeal, maxHealth);
+        }
     }
 
     private static Vector2 NormalizeOrDown(Vector2 facing)
