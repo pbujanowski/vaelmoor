@@ -391,6 +391,7 @@ public sealed class MeleeCombatSystem : ISystem
         damage += MathF.Max(stats.Strength, 0) * StrengthDamageScale;
         damage += MathF.Max(stats.Dexterity, 0) * DexterityDamageScale;
         damage *= MathF.Max(stats.MeleeDamageMultiplier, 0f);
+        damage *= MathF.Max(stats.AllDamageMultiplier, 0f);
         return MathF.Max(damage, 0f);
     }
 

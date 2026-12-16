@@ -87,7 +87,7 @@ public sealed class CampfireSystem : ISystem
         }
     }
 
-    /// <summary>Restores the vitals of the player, clears Dread and announces the rest.</summary>
+    /// <summary>Restores the vitals of the player, lowers Dread to its floor (zero unless a branch set a minimum) and announces the rest.</summary>
     private void Rest(int player, int campfireEntity)
     {
         CampfireComponent campfire = _campfires.Get(campfireEntity);
@@ -98,7 +98,7 @@ public sealed class CampfireSystem : ISystem
             ref StatsComponent stats = ref _stats.Get(player);
             stats.CurrentHealth = MathF.Max(stats.MaxHealth, 0f);
             stats.CurrentStamina = MathF.Max(stats.MaxStamina, 0f);
-            stats.CurrentDread = 0f;
+            stats.CurrentDread = MathF.Max(stats.MinDreadFloor, 0f);
             stats.LanternFuel = StatsComponent.MaxLanternFuel;
         }
 

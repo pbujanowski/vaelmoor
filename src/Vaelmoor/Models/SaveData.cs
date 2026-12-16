@@ -96,6 +96,27 @@ public sealed class SaveData
     /// <summary>Ids of permanently unlocked one-way shortcut gates (T8.1); old saves load it as empty.</summary>
     public List<string> UnlockedShortcuts { get; set; } = new();
 
+    /// <summary>Permanent world flags set by branching quest resolutions (T8.2); old saves load it as empty.</summary>
+    public HashSet<string> WorldFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Resolved branch ids keyed by quest id (T8.2); old saves load it as empty.</summary>
+    public Dictionary<string, string> ResolvedBranches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Camp upgrade cost multiplier (T8.2); 1.0 by default.</summary>
+    public float CampUpgradeCostMultiplier { get; set; } = 1f;
+
+    /// <summary>Permanent Dread accumulation multiplier (T8.2); 1.0 by default.</summary>
+    public float DreadAccumulationMultiplier { get; set; } = 1f;
+
+    /// <summary>Permanent lantern fuel efficiency multiplier (T8.2); 1.0 by default.</summary>
+    public float LanternFuelEfficiencyMultiplier { get; set; } = 1f;
+
+    /// <summary>Permanent all-damage multiplier (T8.2); 1.0 by default.</summary>
+    public float AllDamageMultiplier { get; set; } = 1f;
+
+    /// <summary>Permanent minimum Dread floor (T8.2); 0 by default.</summary>
+    public float MinDreadFloor { get; set; }
+
     /// <summary>Zone of the campfire the player rested at last; empty when the player never rested.</summary>
     public string LastCampfireZoneId { get; set; } = string.Empty;
 

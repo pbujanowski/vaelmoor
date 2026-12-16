@@ -194,6 +194,22 @@ public sealed class SaveService
         }
 
         _worldProps?.CopyUnlockedShortcuts(data.UnlockedShortcuts);
+
+        foreach (string flag in _quests.WorldFlags)
+        {
+            data.WorldFlags.Add(flag);
+        }
+
+        foreach (KeyValuePair<string, string> branch in _quests.ResolvedBranches)
+        {
+            data.ResolvedBranches[branch.Key] = branch.Value;
+        }
+
+        data.CampUpgradeCostMultiplier = _quests.CampUpgradeCostMultiplier;
+        data.DreadAccumulationMultiplier = stats.DreadAccumulationMultiplier;
+        data.LanternFuelEfficiencyMultiplier = stats.LanternFuelEfficiencyMultiplier;
+        data.AllDamageMultiplier = stats.AllDamageMultiplier;
+        data.MinDreadFloor = stats.MinDreadFloor;
         return data;
     }
 
@@ -318,6 +334,9 @@ public sealed class SaveService
         ApplyInventory(playerId, data);
         ApplyEquipment(playerId, data);
         ApplyQuests(data);
+        _quests.RestoreWorldFlags(data.WorldFlags);
+        _quests.RestoreResolvedBranches(data.ResolvedBranches);
+        _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         return true;
     }
@@ -351,9 +370,25 @@ public sealed class SaveService
             stats.StaminaRegenRate = data.StaminaRegenRate;
         }
 
+        if (data.DreadAccumulationMultiplier > 0f)
+        {
+            stats.DreadAccumulationMultiplier = data.DreadAccumulationMultiplier;
+        }
+
+        if (data.LanternFuelEfficiencyMultiplier > 0f)
+        {
+            stats.LanternFuelEfficiencyMultiplier = data.LanternFuelEfficiencyMultiplier;
+        }
+
+        if (data.AllDamageMultiplier > 0f)
+        {
+            stats.AllDamageMultiplier = data.AllDamageMultiplier;
+        }
+
+        stats.MinDreadFloor = Math.Max(data.MinDreadFloor, 0f);
         stats.CurrentHealth = ClampStat(data.CurrentHealth, stats.MaxHealth);
         stats.CurrentStamina = ClampStat(data.CurrentStamina, stats.MaxStamina);
-        stats.CurrentDread = Math.Clamp(IsUsableStat(data.CurrentDread) ? data.CurrentDread : 0f, 0f, StatsComponent.MaxDread);
+        stats.CurrentDread = Math.Clamp(IsUsableStat(data.CurrentDread) ? data.CurrentDread : stats.MinDreadFloor, stats.MinDreadFloor, StatsComponent.MaxDread);
         stats.LanternFuel = Math.Clamp(
             float.IsFinite(data.LanternFuel) ? data.LanternFuel : StatsComponent.MaxLanternFuel,
             0f,

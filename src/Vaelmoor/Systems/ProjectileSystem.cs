@@ -429,6 +429,11 @@ public sealed class ProjectileSystem : ISystem
                 damage *= MathF.Max(ownerStats.MonsterDamageMultiplier, 0f);
             }
 
+            if (_stats.TryGet(data.OwnerId, out StatsComponent ownerDamageStats))
+            {
+                damage *= MathF.Max(ownerDamageStats.AllDamageMultiplier, 0f);
+            }
+
             // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
             damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
