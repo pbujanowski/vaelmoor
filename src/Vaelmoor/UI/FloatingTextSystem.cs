@@ -45,6 +45,9 @@ public enum FloatingTextKind
 
     /// <summary>One-way gate unlocked permanently from its reverse side (T8.1).</summary>
     GateUnlocked,
+
+    /// <summary>Bestiary lore discovered from a corpse clue or lore altar (T8.4).</summary>
+    LoreDiscovered,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -147,6 +150,9 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the unlocked shortcut message (T8.1).</summary>
     public const string GateUnlockedLocalizationKey = "world.prop.gateUnlocked";
 
+    /// <summary>Localization key of the lore discovery banner (T8.4).</summary>
+    public const string LoreDiscoveredLocalizationKey = "world.prop.loreDiscovered";
+
     // Fallback labels for a headless system without a localization service. Player-facing text comes from JSON.
     private static readonly string _critLabel = "CRIT!";
     private static readonly string _backstabLabel = "BACKSTAB!";
@@ -159,6 +165,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly string _lanternNoOilLabel = "NO OIL";
     private static readonly string _gateLockedLabel = "LOCKED FROM THE OTHER SIDE";
     private static readonly string _gateUnlockedLabel = "SHORTCUT UNLOCKED";
+    private static readonly string _loreDiscoveredLabel = "LORE DISCOVERED";
 
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
@@ -172,6 +179,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _lanternNoOilColor = new(240, 150, 64);
     private static readonly Color _gateLockedColor = new(226, 170, 92);
     private static readonly Color _gateUnlockedColor = new(150, 230, 170);
+    private static readonly Color _loreDiscoveredColor = new(210, 180, 255);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -313,6 +321,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.LanternNoOil => _lanternNoOilLabel,
             FloatingTextKind.GateLocked => _gateLockedLabel,
             FloatingTextKind.GateUnlocked => _gateUnlockedLabel,
+            FloatingTextKind.LoreDiscovered => _loreDiscoveredLabel,
             _ => string.Empty,
         };
     }
@@ -333,6 +342,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.LanternNoOil => LanternNoOilLocalizationKey,
             FloatingTextKind.GateLocked => GateLockedLocalizationKey,
             FloatingTextKind.GateUnlocked => GateUnlockedLocalizationKey,
+            FloatingTextKind.LoreDiscovered => LoreDiscoveredLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -376,6 +386,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.LanternNoOil => _lanternNoOilColor,
             FloatingTextKind.GateLocked => _gateLockedColor,
             FloatingTextKind.GateUnlocked => _gateUnlockedColor,
+            FloatingTextKind.LoreDiscovered => _loreDiscoveredColor,
             _ => _damageColor,
         };
     }
@@ -563,9 +574,12 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Shows the localized one-way gate feedback published by the world prop system (T8.1).</summary>
     private void OnWorldPropMessage(WorldPropMessageEvent evt)
     {
-        FloatingTextKind kind = evt.Kind == WorldPropMessageKind.GateUnlocked
-            ? FloatingTextKind.GateUnlocked
-            : FloatingTextKind.GateLocked;
+        FloatingTextKind kind = evt.Kind switch
+        {
+            WorldPropMessageKind.GateUnlocked => FloatingTextKind.GateUnlocked,
+            WorldPropMessageKind.LoreDiscovered => FloatingTextKind.LoreDiscovered,
+            _ => FloatingTextKind.GateLocked,
+        };
 
         Spawn(evt.Position, kind, 0);
     }

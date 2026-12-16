@@ -1,0 +1,11 @@
+{
+  "bestiary": [
+    { "id": "DireWolf", "loreTextKey": "bestiary.direWolf.lore", "lightReactionKey": "bestiary.direWolf.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
+    { "id": "CursedStag", "loreTextKey": "bestiary.cursedStag.lore", "lightReactionKey": "bestiary.cursedStag.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
+    { "id": "Cultist", "loreTextKey": "bestiary.cultist.lore", "lightReactionKey": "bestiary.cultist.light", "backstabDamageBonus": 0.1, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
+    { "id": "DeserterBandit", "loreTextKey": "bestiary.deserterBandit.lore", "lightReactionKey": "bestiary.deserterBandit.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 },
+    { "id": "MireGhoul", "loreTextKey": "bestiary.mireGhoul.lore", "lightReactionKey": "bestiary.mireGhoul.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 0.8, "guardBreakBonus": 0.0 },
+    { "id": "SwampLurker", "loreTextKey": "bestiary.swampLurker.lore", "lightReactionKey": "bestiary.swampLurker.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
+    { "id": "TheMireSovereign", "loreTextKey": "bestiary.mireSovereign.lore", "lightReactionKey": "bestiary.mireSovereign.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 }
+  ]
+}

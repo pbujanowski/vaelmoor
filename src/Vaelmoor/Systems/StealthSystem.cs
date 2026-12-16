@@ -43,6 +43,9 @@ public sealed class StealthSystem : ISystem
     /// <summary>Lantern oil burnt per second while the lantern is lit (T6.4).</summary>
     public const float LanternFuelDrainPerSecond = 1.2f;
 
+    /// <summary>Burn damage per second dealt to nearby monsters by a lantern relic (T8.4).</summary>
+    public const float LanternBurnDamagePerSecond = 4f;
+
     /// <summary>Dread at which the player becomes <see cref="DreadThreshold.Rattled"/>.</summary>
     public const float RattledDreadThreshold = 50f;
 
@@ -100,9 +103,12 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<ThrownLanternComponent> _thrownLanterns;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly InputService _input;
     private readonly EventBus? _events;
+    private float _lanternBurnAccumulator;
 
     /// <summary>
     /// Creates the system. With the optional <paramref name="items"/> catalogue the lantern can only be lit while a
@@ -112,7 +118,8 @@ public sealed class StealthSystem : ISystem
         EntityManager entities,
         InputService input,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
-        EventBus? events = null)
+        EventBus? events = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -129,7 +136,9 @@ public sealed class StealthSystem : ISystem
         _equipments = entities.GetPool<EquipmentComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _thrownLanterns = entities.GetPool<ThrownLanternComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
+        _relics = relics ?? RelicCatalog.Default;
         _input = input;
         _events = events;
     }
@@ -251,7 +260,7 @@ public sealed class StealthSystem : ISystem
         stealth.NoiseLevel = noise;
 
         UpdateDread(player, ref stealth, dt);
-        ExposeNearbyMonsters(player, in stealth);
+        ExposeNearbyMonsters(player, in stealth, dt);
     }
 
     /// <summary>
@@ -292,6 +301,12 @@ public sealed class StealthSystem : ISystem
         if (stats.LanternFuelEfficiencyMultiplier > 0f)
         {
             drain /= stats.LanternFuelEfficiencyMultiplier;
+        }
+
+        if (RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition relic)
+            && relic.LanternFuelConsumptionMultiplier > 0f)
+        {
+            drain *= relic.LanternFuelConsumptionMultiplier;
         }
 
         stats.LanternFuel = MathF.Max(stats.LanternFuel - drain, 0f);
@@ -528,6 +543,12 @@ public sealed class StealthSystem : ISystem
                 rise *= MathF.Max(_stats.Get(player).DreadAccumulationMultiplier, 0f);
             }
 
+            if (RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition dreadRelic)
+                && dreadRelic.DreadGainMultiplierWhenExtinguished > 0f)
+            {
+                rise *= dreadRelic.DreadGainMultiplierWhenExtinguished;
+            }
+
             dread += rise;
         }
 
@@ -565,12 +586,30 @@ public sealed class StealthSystem : ISystem
         return _zones.TryGet(player, out ZoneComponent zone) && zone.Kind == ZoneKind.Dark;
     }
 
-    /// <summary>Marks every <see cref="Faction.HostileMonster"/> inside the lantern radius as exposed to bonus damage.</summary>
-    private void ExposeNearbyMonsters(int player, in StealthComponent stealth)
+    /// <summary>
+    /// Marks every <see cref="Faction.HostileMonster"/> inside the lantern radius as exposed to bonus damage. A relic
+    /// with <see cref="RelicDefinition.LanternBurnsNearby"/> also burns those monsters for whole points of damage.
+    /// </summary>
+    private void ExposeNearbyMonsters(int player, in StealthComponent stealth, float dt)
     {
         if (!stealth.IsLanternLit || !_transforms.Contains(player))
         {
             return;
+        }
+
+        bool burnsNearby = RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition relic)
+            && relic.LanternBurnsNearby;
+        int burnDamage = 0;
+
+        if (burnsNearby && dt > 0f)
+        {
+            _lanternBurnAccumulator += LanternBurnDamagePerSecond * dt;
+            burnDamage = (int)_lanternBurnAccumulator;
+
+            if (burnDamage > 0)
+            {
+                _lanternBurnAccumulator -= burnDamage;
+            }
         }
 
         Vector2 playerPosition = _transforms.Get(player).Position;
@@ -598,7 +637,21 @@ public sealed class StealthSystem : ISystem
                 continue;
             }
 
-            _stats.Get(monster).IsLanternExposed = true;
+            ref StatsComponent monsterStats = ref _stats.Get(monster);
+            monsterStats.IsLanternExposed = true;
+
+            if (burnDamage > 0 && monsterStats.CurrentHealth > 0f)
+            {
+                bool wasAlive = monsterStats.CurrentHealth > 0f;
+                float actual = MathF.Min(burnDamage, monsterStats.CurrentHealth);
+                monsterStats.CurrentHealth = MathF.Max(monsterStats.CurrentHealth - burnDamage, 0f);
+                _events?.Publish(new DamageDealtEvent(player, monster, actual, isCrit: false, Vector2.Zero));
+
+                if (wasAlive && monsterStats.CurrentHealth <= 0f)
+                {
+                    _events?.Publish(new EntityDiedEvent(monster, player));
+                }
+            }
         }
     }
 

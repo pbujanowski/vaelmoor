@@ -65,11 +65,17 @@ public sealed class ActionStateSystem : ISystem
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<TransformComponent> _transforms;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus? _events;
     private readonly InputService _input;
 
-    public ActionStateSystem(EntityManager entities, InputService input, EventBus? events = null)
+    public ActionStateSystem(
+        EntityManager entities,
+        InputService input,
+        EventBus? events = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -79,7 +85,9 @@ public sealed class ActionStateSystem : ISystem
         _velocities = entities.GetPool<VelocityComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _equipments = entities.GetPool<EquipmentComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
         _transforms = entities.GetPool<TransformComponent>();
+        _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _input = input;
     }
@@ -132,14 +140,22 @@ public sealed class ActionStateSystem : ISystem
             && state.CurrentState is ActionState.Idle or ActionState.Moving or ActionState.Blocking;
     }
 
-    private static float GetStaminaCost(ActionState action)
+    private float GetStaminaCost(int entity, ActionState action)
     {
-        return action switch
+        float cost = action switch
         {
             ActionState.Attacking => AttackStaminaCost,
             ActionState.Backstep => BackstepStaminaCost,
             _ => DodgeStaminaCost,
         };
+
+        if (action == ActionState.Backstep
+            && RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
+        {
+            cost *= MathF.Max(relic.BackstepStaminaCostMultiplier, 0f);
+        }
+
+        return cost;
     }
 
     private void ReadPlayerInput()
@@ -222,7 +238,7 @@ public sealed class ActionStateSystem : ISystem
             return false;
         }
 
-        if (!TrySpendStamina(entity, GetStaminaCost(action)))
+        if (!TrySpendStamina(entity, GetStaminaCost(entity, action)))
         {
             return false;
         }
@@ -235,6 +251,12 @@ public sealed class ActionStateSystem : ISystem
             }
 
             ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, GetAttackRecovery(entity));
+
+            if (state.WindupDuration > 0f
+                && RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
+            {
+                state.WindupDuration *= MathF.Max(relic.WindupDurationMultiplier, 0f);
+            }
         }
         else if (action == ActionState.Backstep)
         {

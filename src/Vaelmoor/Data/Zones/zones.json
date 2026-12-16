@@ -52,7 +52,9 @@
         { "id": "WoodsWatchfire", "x": 20, "y": 12 }
       ],
       "props": [
-        { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" }
+        { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" },
+        { "kind": "CorpseClue", "x": 12, "y": 8, "archetypeId": "DireWolf" },
+        { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "Cultist" }
       ],
       "npcs": [],
       "portals": [
@@ -83,7 +85,9 @@
       },
       "campfires": [],
       "props": [
-        { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" }
+        { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" },
+        { "kind": "CorpseClue", "x": 14, "y": 9, "archetypeId": "MireGhoul" },
+        { "kind": "LoreAltar", "x": 30, "y": 11, "archetypeId": "SwampLurker" }
       ],
       "npcs": [],
       "portals": [

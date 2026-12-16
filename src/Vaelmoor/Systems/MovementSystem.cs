@@ -19,9 +19,14 @@ public sealed class MovementSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ColliderComponent> _colliders;
     private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly InputService _input;
 
-    public MovementSystem(EntityManager entities, InputService input)
+    public MovementSystem(
+        EntityManager entities,
+        InputService input,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -31,6 +36,8 @@ public sealed class MovementSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _colliders = entities.GetPool<ColliderComponent>();
         _stealths = entities.GetPool<StealthComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
+        _relics = relics ?? RelicCatalog.Default;
         _input = input;
     }
 
@@ -68,6 +75,12 @@ public sealed class MovementSystem : ISystem
             float speedScale = _stealths.TryGet(entity, out StealthComponent stealth) && stealth.IsCrouching
                 ? StealthComponent.CrouchSpeedMultiplier
                 : 1f;
+
+            if (RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
+            {
+                speedScale *= MathF.Max(relic.MovementSpeedMultiplier, 0f);
+            }
+
             velocity.Velocity = direction * velocity.BaseSpeed * speedScale;
 
             if (isMoving && !_input.IsBlockHeld)

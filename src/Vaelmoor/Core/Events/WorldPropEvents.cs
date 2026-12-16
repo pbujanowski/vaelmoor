@@ -10,6 +10,9 @@ public enum WorldPropMessageKind
 
     /// <summary>One-way gate unlocked permanently from its reverse side.</summary>
     GateUnlocked,
+
+    /// <summary>Lore discovered from a corpse clue or altar.</summary>
+    LoreDiscovered,
 }
 
 /// <summary>

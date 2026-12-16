@@ -51,6 +51,9 @@ public sealed class InventoryComponent
     /// <summary>Coins carried by the entity (T7.5); never negative.</summary>
     public int Gold;
 
+    /// <summary>Equipped cursed relic id (T8.4); empty when none.</summary>
+    public string EquippedRelicId;
+
     public InventoryComponent()
         : this(DefaultMaxSlots)
     {
@@ -60,5 +63,6 @@ public sealed class InventoryComponent
     {
         MaxSlots = Math.Max(maxSlots, 0);
         Items = new List<InventorySlot>(MaxSlots);
+        EquippedRelicId = string.Empty;
     }
 }

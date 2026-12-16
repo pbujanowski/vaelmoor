@@ -39,6 +39,7 @@ public sealed class LootSystem : ISystem, IDisposable
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly string[] _relicIds;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
     private readonly IReadOnlyDictionary<string, DropTableDefinition> _dropTables;
@@ -76,6 +77,7 @@ public sealed class LootSystem : ISystem, IDisposable
         _items = items;
         _input = input;
         _random = random ?? new Random();
+        _relicIds = BuildRelicIds();
 
         _drops = entities.GetPool<WorldDropComponent>();
         _transforms = entities.GetPool<TransformComponent>();
@@ -137,6 +139,21 @@ public sealed class LootSystem : ISystem, IDisposable
         _toDestroy.Clear();
     }
 
+    private static string[] BuildRelicIds()
+    {
+        IReadOnlyDictionary<string, RelicDefinition> relics = RelicCatalog.Default;
+        string[] ids = new string[relics.Count];
+        int index = 0;
+
+        foreach (KeyValuePair<string, RelicDefinition> pair in relics)
+        {
+            ids[index++] = pair.Key;
+        }
+
+        Array.Sort(ids, StringComparer.OrdinalIgnoreCase);
+        return ids;
+    }
+
     /// <summary>Removes the death subscription. The event bus keeps no reference to the system afterwards.</summary>
     public void Dispose()
     {
@@ -181,6 +198,23 @@ public sealed class LootSystem : ISystem, IDisposable
 
             DropTableLoader.SpawnDrop(_entities, entry.ItemId, RollQuantity(entry), position);
         }
+
+        if (stats.IsElite)
+        {
+            SpawnGuaranteedRelic(position);
+        }
+    }
+
+    /// <summary>Drops one random cursed relic from <c>relics.json</c> for an elite enemy kill (T8.4).</summary>
+    private void SpawnGuaranteedRelic(Vector2 position)
+    {
+        if (_relicIds.Length == 0)
+        {
+            return;
+        }
+
+        string relicId = _relicIds[_random.Next(_relicIds.Length)];
+        DropTableLoader.SpawnDrop(_entities, relicId, 1, position);
     }
 
     /// <summary>Uniform quantity inside the inclusive <c>minQuantity..maxQuantity</c> range of the entry.</summary>

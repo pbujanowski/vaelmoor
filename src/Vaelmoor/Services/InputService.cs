@@ -24,6 +24,7 @@ public sealed class InputService
     public const Keys InteractKey = Keys.E;
     public const Keys InventoryKey = Keys.Tab;
     public const Keys InventoryAltKey = Keys.I;
+    public const Keys BestiaryKey = Keys.B;
     public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
     public const Keys AbilityKey = Keys.Q;
@@ -102,6 +103,9 @@ public sealed class InputService
 
     public bool IsInventoryPressed { get; private set; }
 
+    /// <summary>True for one frame when the bestiary overlay key was pressed (B, T8.4).</summary>
+    public bool IsBestiaryPressed { get; private set; }
+
     public bool IsCrouchPressed { get; private set; }
 
     public bool IsLanternPressed { get; private set; }
@@ -151,6 +155,7 @@ public sealed class InputService
         IsInventoryPressed = IsKeyPressed(keyboard, previousKeyboard, InventoryKey)
             || IsKeyPressed(keyboard, previousKeyboard, InventoryAltKey)
             || IsButtonPressed(gamePad, previousGamePad, InventoryButton);
+        IsBestiaryPressed = IsKeyPressed(keyboard, previousKeyboard, BestiaryKey);
         IsCrouchPressed = IsKeyPressed(keyboard, previousKeyboard, CrouchKey)
             || IsButtonPressed(gamePad, previousGamePad, CrouchButton);
         IsLanternPressed = IsKeyPressed(keyboard, previousKeyboard, LanternKey)

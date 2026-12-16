@@ -154,7 +154,8 @@ public sealed class ZonePropDefinition
         string shortcutId = "",
         Vector2 lockedSide = default,
         string loreKey = "",
-        float effectRadius = 0f)
+        float effectRadius = 0f,
+        string archetypeId = "")
     {
         Kind = kind;
         TileX = tileX;
@@ -163,6 +164,7 @@ public sealed class ZonePropDefinition
         LockedSide = lockedSide;
         LoreKey = loreKey ?? string.Empty;
         EffectRadius = effectRadius;
+        ArchetypeId = archetypeId ?? string.Empty;
     }
 
     public WorldPropKind Kind { get; }
@@ -182,6 +184,9 @@ public sealed class ZonePropDefinition
 
     /// <summary>Per-prop radius override in pixels; zero uses the kind default.</summary>
     public float EffectRadius { get; }
+
+    /// <summary>Bestiary archetype taught by a <see cref="WorldPropKind.CorpseClue"/> or <see cref="WorldPropKind.LoreAltar"/> (T8.4).</summary>
+    public string ArchetypeId { get; }
 }
 
 /// <summary>Meaning of one map pixel after the color key was resolved.</summary>
@@ -454,6 +459,15 @@ public static class ZoneLoaderService
     /// <summary>Sprite key of a lore tablet prop (T8.1).</summary>
     public const string LoreTabletTextureKey = "prop_lore_tablet";
 
+    /// <summary>Sprite key of a corpse clue prop (T8.4); the renderer falls back to a greybox.</summary>
+    public const string CorpseClueTextureKey = "prop_corpse_clue";
+
+    /// <summary>Sprite key of a lore altar prop (T8.4); the renderer falls back to a greybox.</summary>
+    public const string LoreAltarTextureKey = "prop_lore_altar";
+
+    /// <summary>Default interaction range of a corpse clue or lore altar in pixels (T8.4).</summary>
+    public const float DefaultInspectionRadius = 72f;
+
     /// <summary>Default trigger radius of a bear trap in pixels (T8.1).</summary>
     public const float DefaultBearTrapRadius = 24f;
 
@@ -710,6 +724,7 @@ public static class ZoneLoaderService
         npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
 
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
+        List<int> spawnedEnemies = new();
         ReadOnlySpan<ZoneSpawnPoint> spawns = layout.Spawns;
         EnemyDefinition? bossDefinition = null;
         int bossSpawnIndex = -1;
@@ -748,7 +763,7 @@ public static class ZoneLoaderService
                     }
 
                     EnemyDefinition definition = PickWeighted(candidates, zone, rng);
-                    DataLoader.SpawnEnemy(entities, definition, spawn.Position);
+                    spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position));
                     enemyCount++;
                     break;
 
@@ -777,6 +792,8 @@ public static class ZoneLoaderService
                     break;
             }
         }
+
+        MarkElites(entities, spawnedEnemies, rng);
 
         return new ZoneSpawnResult(
             wallCount,
@@ -817,6 +834,26 @@ public static class ZoneLoaderService
 
         candidates.Sort(_candidateComparison);
         return candidates;
+    }
+
+    /// <summary>Flags one or two spawned enemies of a hostile zone as elites (T8.4).</summary>
+    private static void MarkElites(EntityManager entities, List<int> spawnedEnemies, Random rng)
+    {
+        if (spawnedEnemies.Count == 0)
+        {
+            return;
+        }
+
+        int eliteCount = spawnedEnemies.Count == 1 ? 1 : 1 + rng.Next(2);
+        eliteCount = Math.Min(eliteCount, spawnedEnemies.Count);
+
+        for (int i = 0; i < eliteCount; i++)
+        {
+            int pick = rng.Next(spawnedEnemies.Count);
+            DataLoader.MakeElite(entities, spawnedEnemies[pick]);
+            spawnedEnemies[pick] = spawnedEnemies[^1];
+            spawnedEnemies.RemoveAt(spawnedEnemies.Count - 1);
+        }
     }
 
     /// <summary>Picks the enemy spawn farthest from the player spawn for the zone boss, or the first one.</summary>
@@ -1018,7 +1055,7 @@ public static class ZoneLoaderService
                     continue;
                 }
 
-                CreateWorldProp(entities, WorldPropKind.OilBarrel, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, zone.Id, spawn.PixelX, spawn.PixelY);
+                CreateWorldProp(entities, WorldPropKind.OilBarrel, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, string.Empty, zone.Id, spawn.PixelX, spawn.PixelY);
                 count++;
             }
             else if (spawn.Kind == ZoneSpawnKind.BearTrap)
@@ -1028,7 +1065,7 @@ public static class ZoneLoaderService
                     continue;
                 }
 
-                CreateWorldProp(entities, WorldPropKind.BearTrap, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, zone.Id, spawn.PixelX, spawn.PixelY);
+                CreateWorldProp(entities, WorldPropKind.BearTrap, spawn.Position, string.Empty, Vector2.Zero, string.Empty, 0f, string.Empty, zone.Id, spawn.PixelX, spawn.PixelY);
                 count++;
             }
             else if (spawn.Kind == ZoneSpawnKind.WorldProp && !HasDefinedProp(zone, spawn.PixelX, spawn.PixelY))
@@ -1041,7 +1078,7 @@ public static class ZoneLoaderService
         {
             ZonePropDefinition prop = zone.Props[i];
             Vector2 center = GetSpawnCenter(layout, prop.TileX, prop.TileY);
-            CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, zone.Id, prop.TileX, prop.TileY);
+            CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, prop.ArchetypeId, zone.Id, prop.TileX, prop.TileY);
             count++;
         }
 
@@ -1069,6 +1106,7 @@ public static class ZoneLoaderService
         Vector2 lockedSide,
         string loreKey,
         float effectRadius,
+        string archetypeId,
         string zoneId,
         int tileX,
         int tileY)
@@ -1110,6 +1148,24 @@ public static class ZoneLoaderService
                 tint = new Color(150, 120, 180);
                 break;
 
+            case WorldPropKind.CorpseClue:
+                width = 32;
+                height = 24;
+                solid = false;
+                textureKey = CorpseClueTextureKey;
+                radius = DefaultInspectionRadius;
+                tint = new Color(170, 150, 130);
+                break;
+
+            case WorldPropKind.LoreAltar:
+                width = 36;
+                height = 36;
+                solid = true;
+                textureKey = LoreAltarTextureKey;
+                radius = DefaultInspectionRadius;
+                tint = new Color(180, 140, 220);
+                break;
+
             default:
                 width = 28;
                 height = 28;
@@ -1140,6 +1196,7 @@ public static class ZoneLoaderService
             RequiresLightToSpot = kind == WorldPropKind.BearTrap,
             EffectRadius = radius,
             LoreKey = loreKey ?? string.Empty,
+            ArchetypeId = archetypeId ?? string.Empty,
             PropId = propId,
             LockedSide = lockedSide,
         });
@@ -1497,7 +1554,8 @@ public static class ZoneLoaderService
                 dto.ShortcutId ?? string.Empty,
                 ParseSide(dto.Side),
                 dto.LoreKey ?? string.Empty,
-                dto.EffectRadius));
+                dto.EffectRadius,
+                dto.ArchetypeId ?? string.Empty));
         }
 
         return props.ToArray();
@@ -1708,5 +1766,7 @@ public static class ZoneLoaderService
         public string? LoreKey { get; set; }
 
         public float EffectRadius { get; set; }
+
+        public string? ArchetypeId { get; set; }
     }
 }

@@ -163,6 +163,10 @@ public sealed class HudRenderer : IDisposable
     private string _inventoryEmptyLabel = string.Empty;
     private string _inventoryHintLabel = string.Empty;
     private string _inventoryCloseLabel = string.Empty;
+    private string _relicTitleLabel = string.Empty;
+    private string _relicNoneLabel = string.Empty;
+    private string _relicBlessingLabel = string.Empty;
+    private string _relicCurseLabel = string.Empty;
     private string _gameOverTitleLabel = string.Empty;
     private string _gameOverXpLostLabel = string.Empty;
     private string _gameOverRespawnLabel = string.Empty;
@@ -795,6 +799,10 @@ public sealed class HudRenderer : IDisposable
         _inventoryEmptyLabel = _localization.Get("hud.inventory.empty");
         _inventoryHintLabel = _localization.Get("hud.inventory.hint");
         _inventoryCloseLabel = _localization.Get("hud.inventory.close");
+        _relicTitleLabel = _localization.Get("hud.relic.title");
+        _relicNoneLabel = _localization.Get("hud.relic.none");
+        _relicBlessingLabel = _localization.Get("hud.relic.blessing");
+        _relicCurseLabel = _localization.Get("hud.relic.curse");
         _gameOverTitleLabel = _localization.Get("hud.gameOver.title");
         _gameOverXpLostLabel = _localization.Get("hud.gameOver.xpLost");
         _gameOverRespawnLabel = _localization.Get("hud.gameOver.respawn");
@@ -1056,7 +1064,7 @@ public sealed class HudRenderer : IDisposable
         int visibleRows = Math.Min(itemCount, MaxVisibleInventoryRows);
         int bodyRows = Math.Max(visibleRows, 1);
 
-        int panelHeight = (PanelPadding * 3) + (LineHeight * (bodyRows + 4));
+        int panelHeight = (PanelPadding * 3) + (LineHeight * (bodyRows + 7));
         Rectangle panel = AnchorCenter(virtualViewport.X, virtualViewport.Y, InventoryPanelWidth, panelHeight);
 
         DrawPanel(panel);
@@ -1096,9 +1104,32 @@ public sealed class HudRenderer : IDisposable
             }
         }
 
+        y = panel.Bottom - PanelPadding - (LineHeight * 5);
+        DrawRelicSlot(inventory, panel.X + PanelPadding, ref y);
         y = panel.Bottom - PanelPadding - (LineHeight * 2);
         DrawText(_inventoryHintLabel, panel.X + PanelPadding, y, _hintColor);
         DrawText(_inventoryCloseLabel, panel.X + PanelPadding, y + LineHeight, _hintColor);
+    }
+
+    /// <summary>Draws the dedicated cursed relic slot with its blessing and curse trade-off (T8.4).</summary>
+    private void DrawRelicSlot(InventoryComponent? inventory, int x, ref int y)
+    {
+        string? relicId = inventory?.EquippedRelicId;
+
+        if (RelicCatalog.TryGet(null, relicId, out RelicDefinition relic))
+        {
+            DrawText(_relicTitleLabel + " " + _localization.Get(relic.NameKey), x, y, _labelColor);
+            y += LineHeight;
+            DrawText(_relicBlessingLabel + " " + _localization.Get(relic.BlessingKey), x, y, _labelColor);
+            y += LineHeight;
+            DrawText(_relicCurseLabel + " " + _localization.Get(relic.CurseKey), x, y, _hintColor);
+            y += LineHeight;
+        }
+        else
+        {
+            DrawText(_relicTitleLabel + " " + _relicNoneLabel, x, y, _hintColor);
+            y += LineHeight * 3;
+        }
     }
 
     /// <summary>

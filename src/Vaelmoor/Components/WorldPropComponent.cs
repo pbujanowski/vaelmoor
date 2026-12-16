@@ -16,6 +16,12 @@ public enum WorldPropKind
 
     /// <summary>Readable lore tablet.</summary>
     LoreTablet,
+
+    /// <summary>Corpse clue that awards bestiary knowledge when inspected.</summary>
+    CorpseClue,
+
+    /// <summary>Lore altar that awards bestiary knowledge when inspected.</summary>
+    LoreAltar,
 }
 
 /// <summary>
@@ -41,6 +47,21 @@ public struct WorldPropComponent
 
     /// <summary>Localization key of the readable text of a <see cref="WorldPropKind.LoreTablet"/>.</summary>
     public string LoreKey;
+
+    /// <summary>Bestiary archetype this prop teaches when inspected.</summary>
+    public string ArchetypeId;
+
+    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
+    public string LinkedArchetype;
+
+    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
+    public string LinkedArchetypeId;
+
+    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
+    public string BestiaryArchetypeId;
+
+    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
+    public string TargetArchetypeId;
 
     /// <summary>Stable id of a one-way shortcut, used as the save key in <c>SaveData.UnlockedShortcuts</c>.</summary>
     public string PropId;
