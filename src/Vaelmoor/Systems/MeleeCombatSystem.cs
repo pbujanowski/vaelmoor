@@ -67,6 +67,15 @@ public sealed class MeleeCombatSystem : ISystem
     /// <summary>Recoil impulse in pixels per second that a clanging attacker gets pushed back with (T7.1b).</summary>
     public const float GuardRecoilForce = 90f;
 
+    /// <summary>Duration in seconds of the VenomEdge backstab poison (T7.6).</summary>
+    public const float VenomEdgeDuration = 4f;
+
+    /// <summary>Poison damage per second of VenomEdge rank 1 (T7.6).</summary>
+    public const float VenomEdgeDamageRank1 = 4f;
+
+    /// <summary>Poison damage per second of VenomEdge rank 2 (T7.6).</summary>
+    public const float VenomEdgeDamageRank2 = 7f;
+
     private const int InitialHitCapacity = 8;
 
     private readonly ComponentPool<ActionStateComponent> _actions;
@@ -78,6 +87,8 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly ComponentPool<BurnComponent> _burns;
+    private readonly ComponentPool<PoisonComponent> _poisons;
+    private readonly ComponentPool<SkillComponent> _skills;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
@@ -108,6 +119,8 @@ public sealed class MeleeCombatSystem : ISystem
         _defenses = entities.GetPool<DefenseComponent>();
         _equipments = entities.GetPool<EquipmentComponent>();
         _burns = entities.GetPool<BurnComponent>();
+        _poisons = entities.GetPool<PoisonComponent>();
+        _skills = entities.GetPool<SkillComponent>();
         _entities = entities;
         _items = items;
         _events = events;
@@ -140,6 +153,7 @@ public sealed class MeleeCombatSystem : ISystem
         AdvanceHitstop(dt);
         TickMeleeBuffs(dt);
         TickBurns(dt);
+        TickPoisons(dt);
 
         ReadOnlySpan<int> attackers = _actions.Entities;
 
@@ -265,6 +279,27 @@ public sealed class MeleeCombatSystem : ISystem
                 targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
                 died = targetStats.CurrentHealth <= 0f;
                 ApplyWeaponIgnite(attacker, target, ref targetStats);
+
+                if (isBackstab && _skills.TryGet(attacker, out SkillComponent attackerSkills))
+                {
+                    int venomRank = attackerSkills.GetRank("VenomEdge");
+
+                    if (venomRank > 0)
+                    {
+                        float dps = venomRank >= 2 ? VenomEdgeDamageRank2 : VenomEdgeDamageRank1;
+                        float remaining = VenomEdgeDuration;
+                        float pending = 0f;
+
+                        if (_poisons.TryGet(target, out PoisonComponent existing))
+                        {
+                            remaining = MathF.Max(existing.Remaining, remaining);
+                            dps = MathF.Max(existing.DamagePerSecond, dps);
+                            pending = existing.PendingDamage;
+                        }
+
+                        _poisons.Add(target, new PoisonComponent(attacker, remaining, dps) { PendingDamage = pending });
+                    }
+                }
 
                 if (_velocities.Contains(target))
                 {
@@ -617,6 +652,57 @@ public sealed class MeleeCombatSystem : ISystem
                 }
 
                 _burns.Remove(targetId);
+            }
+        }
+    }
+
+    /// <summary>Ticks VenomEdge poison damage (T7.6).</summary>
+    private void TickPoisons(float dt)
+    {
+        float step = MathF.Max(dt, 0f);
+        if (step <= 0f)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> targets = _poisons.Entities;
+
+        for (int i = targets.Length - 1; i >= 0; i--)
+        {
+            int targetId = targets[i];
+            ref PoisonComponent poison = ref _poisons.Get(targetId);
+
+            poison.Remaining = MathF.Max(poison.Remaining - step, 0f);
+            poison.PendingDamage += poison.DamagePerSecond * step;
+
+            int wholeDamage = (int)poison.PendingDamage;
+
+            if (wholeDamage > 0)
+            {
+                poison.PendingDamage -= wholeDamage;
+
+                if (_stats.Contains(targetId))
+                {
+                    ref StatsComponent targetStats = ref _stats.Get(targetId);
+                    bool wasAlive = targetStats.CurrentHealth > 0f;
+                    float actual = MathF.Min((float)wholeDamage, targetStats.CurrentHealth);
+                    targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - (float)wholeDamage, 0f);
+
+                    if (actual > 0f)
+                    {
+                        _events.Publish(new DamageDealtEvent(poison.SourceId, targetId, actual, false, Vector2.Zero));
+
+                        if (wasAlive && targetStats.CurrentHealth <= 0f)
+                        {
+                            _events.Publish(new EntityDiedEvent(targetId, poison.SourceId));
+                        }
+                    }
+                }
+            }
+
+            if (poison.Remaining <= 0f)
+            {
+                _poisons.Remove(targetId);
             }
         }
     }

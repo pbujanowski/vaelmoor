@@ -26,6 +26,7 @@ public sealed class InputService
     public const Keys InventoryAltKey = Keys.I;
     public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
+    public const Keys AbilityKey = Keys.Q;
     public const Keys DebugToggleKey = Keys.F1;
 
     /// <summary>Keyboard key that shows or hides the HUD control legend (T7.3).</summary>
@@ -45,6 +46,7 @@ public sealed class InputService
     public const Buttons InventoryButton = Buttons.Y;
     public const Buttons CrouchButton = Buttons.RightStick;
     public const Buttons LanternButton = Buttons.RightShoulder;
+    public const Buttons AbilityButton = Buttons.LeftShoulder;
     public const Buttons DebugToggleButton = Buttons.Back;
 
     /// <summary>GamePad button that shows or hides the HUD control legend; never <see cref="DebugToggleButton"/> (T7.3).</summary>
@@ -104,6 +106,8 @@ public sealed class InputService
 
     public bool IsLanternPressed { get; private set; }
 
+    public bool IsAbilityPressed { get; private set; }
+
     public bool IsDebugTogglePressed { get; private set; }
 
     public bool IsPausePressed { get; private set; }
@@ -151,6 +155,8 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, CrouchButton);
         IsLanternPressed = IsKeyPressed(keyboard, previousKeyboard, LanternKey)
             || IsButtonPressed(gamePad, previousGamePad, LanternButton);
+        IsAbilityPressed = IsKeyPressed(keyboard, previousKeyboard, AbilityKey)
+            || IsButtonPressed(gamePad, previousGamePad, AbilityButton);
         IsDebugTogglePressed = IsKeyPressed(keyboard, previousKeyboard, DebugToggleKey)
             || IsButtonPressed(gamePad, previousGamePad, DebugToggleButton);
         IsPausePressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)

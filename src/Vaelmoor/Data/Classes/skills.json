@@ -13,77 +13,77 @@
   },
   "skills": [
     {
-      "id": "SwordMastery",
-      "nameKey": "skill.swordMastery.name",
-      "descriptionKey": "skill.swordMastery.description",
+      "id": "ShieldBash",
+      "nameKey": "skill.shieldBash.name",
+      "descriptionKey": "skill.shieldBash.description",
       "classId": "Vanguard",
       "kind": "Passive",
-      "maxRank": 5,
-      "modifiers": [
-        {
-          "stat": "Strength",
-          "valuePerRank": 1
-        },
-        {
-          "stat": "MaxHealth",
-          "valuePerRank": 4
-        }
-      ]
+      "maxRank": 2
     },
     {
-      "id": "Stealth",
-      "nameKey": "skill.stealth.name",
-      "descriptionKey": "skill.stealth.description",
+      "id": "LanternWard",
+      "nameKey": "skill.lanternWard.name",
+      "descriptionKey": "skill.lanternWard.description",
+      "classId": "Vanguard",
+      "kind": "Passive",
+      "maxRank": 1
+    },
+    {
+      "id": "IronResolve",
+      "nameKey": "skill.ironResolve.name",
+      "descriptionKey": "skill.ironResolve.description",
+      "classId": "Vanguard",
+      "kind": "Passive",
+      "maxRank": 2
+    },
+    {
+      "id": "ShadowVeil",
+      "nameKey": "skill.shadowVeil.name",
+      "descriptionKey": "skill.shadowVeil.description",
       "classId": "Stalker",
       "kind": "Passive",
-      "maxRank": 5,
-      "modifiers": [
-        {
-          "stat": "Dexterity",
-          "valuePerRank": 1
-        },
-        {
-          "stat": "MoveSpeedPercent",
-          "valuePerRank": 0.02
-        }
-      ]
+      "maxRank": 2
     },
     {
-      "id": "Archery",
-      "nameKey": "skill.archery.name",
-      "descriptionKey": "skill.archery.description",
+      "id": "VenomEdge",
+      "nameKey": "skill.venomEdge.name",
+      "descriptionKey": "skill.venomEdge.description",
+      "classId": "Stalker",
+      "kind": "Passive",
+      "maxRank": 2
+    },
+    {
+      "id": "NightEyes",
+      "nameKey": "skill.nightEyes.name",
+      "descriptionKey": "skill.nightEyes.description",
+      "classId": "Stalker",
+      "kind": "Passive",
+      "maxRank": 1
+    },
+    {
+      "id": "PinnedDown",
+      "nameKey": "skill.pinnedDown.name",
+      "descriptionKey": "skill.pinnedDown.description",
       "classId": "WitchHunter",
       "kind": "Passive",
-      "maxRank": 5,
-      "modifiers": [
-        {
-          "stat": "Dexterity",
-          "valuePerRank": 1
-        },
-        {
-          "stat": "MaxStamina",
-          "valuePerRank": 3
-        }
-      ]
+      "maxRank": 2
     },
     {
-      "id": "CrossbowExpert",
-      "nameKey": "skill.crossbowExpert.name",
-      "descriptionKey": "skill.crossbowExpert.description",
+      "id": "LanternFlare",
+      "nameKey": "skill.lanternFlare.name",
+      "descriptionKey": "skill.lanternFlare.description",
       "classId": "WitchHunter",
       "kind": "Active",
-      "maxRank": 3,
-      "activeAbilityId": "PiercingBolt",
-      "modifiers": [
-        {
-          "stat": "Strength",
-          "valuePerRank": 1
-        },
-        {
-          "stat": "MaxStamina",
-          "valuePerRank": 4
-        }
-      ]
+      "maxRank": 1,
+      "activeAbilityId": "LanternFlare"
+    },
+    {
+      "id": "SilveredTips",
+      "nameKey": "skill.silveredTips.name",
+      "descriptionKey": "skill.silveredTips.description",
+      "classId": "WitchHunter",
+      "kind": "Passive",
+      "maxRank": 2
     }
   ]
 }

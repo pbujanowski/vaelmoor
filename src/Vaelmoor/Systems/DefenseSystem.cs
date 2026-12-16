@@ -106,12 +106,47 @@ public sealed class DefenseSystem : ISystem
     /// </summary>
     public const float GuardArcDotThreshold = -0.342f;
 
+    /// <summary>ShieldBash rank 1 blunt damage dealt to a parried attacker (T7.6).</summary>
+    public const float ShieldBashDamageRank1 = 15f;
+
+    /// <summary>ShieldBash rank 2 blunt damage dealt to a parried attacker (T7.6).</summary>
+    public const float ShieldBashDamageRank2 = 30f;
+
+    /// <summary>Knockback impulse in pixels per second that ShieldBash pushes the parried attacker with (T7.6).</summary>
+    public const float ShieldBashKnockbackForce = 400f;
+
+    /// <summary>Radius in pixels of the LanternWard blinding cone (T7.6).</summary>
+    public const float LanternWardRadius = 110f;
+
+    /// <summary>Movement speed multiplier of the slow that LanternWard applies to enemies in front (T7.6).</summary>
+    public const float LanternWardSlowMultiplier = 0.7f;
+
+    /// <summary>Seconds the LanternWard slow lasts, refreshed every frame while blocking (T7.6).</summary>
+    public const float LanternWardSlowDuration = 0.25f;
+
+    /// <summary>Stamina cost reduction of IronResolve rank 1 (T7.6).</summary>
+    public const float IronResolveReductionRank1 = 0.25f;
+
+    /// <summary>Stamina cost reduction of IronResolve rank 2 (T7.6).</summary>
+    public const float IronResolveReductionRank2 = 0.40f;
+
+    /// <summary>Invisibility duration in seconds granted by ShadowVeil rank 1 (T7.6).</summary>
+    public const float ShadowVeilDurationRank1 = 1.5f;
+
+    /// <summary>Invisibility duration in seconds granted by ShadowVeil rank 2 (T7.6).</summary>
+    public const float ShadowVeilDurationRank2 = 2.5f;
+
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<FactionComponent> _factions;
     private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<SlowComponent> _slows;
+    private readonly ComponentPool<DetectionComponent> _detections;
     private readonly EventBus _events;
     private readonly InputService _input;
 
@@ -127,6 +162,11 @@ public sealed class DefenseSystem : ISystem
         _transforms = entities.GetPool<TransformComponent>();
         _factions = entities.GetPool<FactionComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
+        _skills = entities.GetPool<SkillComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
+        _velocities = entities.GetPool<VelocityComponent>();
+        _slows = entities.GetPool<SlowComponent>();
+        _detections = entities.GetPool<DetectionComponent>();
         _events = events;
         _input = input;
 
@@ -197,10 +237,56 @@ public sealed class DefenseSystem : ISystem
                 }
 
                 Stagger(evt.AttackerId, ParryStaggerDuration);
+                ApplyShieldBash(evt.DefenderId, evt.AttackerId);
                 break;
 
             default:
                 break;
+        }
+    }
+
+    private void ApplyShieldBash(int defender, int attacker)
+    {
+        if (!_skills.TryGet(defender, out SkillComponent defenderSkills))
+        {
+            return;
+        }
+
+        int rank = defenderSkills.GetRank("ShieldBash");
+
+        if (rank <= 0 || !_stats.Contains(attacker))
+        {
+            return;
+        }
+
+        ref StatsComponent attackerStats = ref _stats.Get(attacker);
+
+        if (attackerStats.CurrentHealth <= 0f)
+        {
+            return;
+        }
+
+        float damage = rank >= 2 ? ShieldBashDamageRank2 : ShieldBashDamageRank1;
+        attackerStats.CurrentHealth = MathF.Max(attackerStats.CurrentHealth - damage, 0f);
+
+        Vector2 knockbackDirection = Vector2.UnitX;
+
+        if (_transforms.Contains(defender) && _transforms.Contains(attacker))
+        {
+            Vector2 toAttacker = _transforms.Get(attacker).Position - _transforms.Get(defender).Position;
+            knockbackDirection = toAttacker.LengthSquared() > 0f ? Vector2.Normalize(toAttacker) : knockbackDirection;
+        }
+
+        if (_velocities.Contains(attacker))
+        {
+            _velocities.Get(attacker).Velocity += knockbackDirection * ShieldBashKnockbackForce;
+        }
+
+        _events.Publish(new DamageDealtEvent(defender, attacker, damage, false, knockbackDirection));
+
+        if (attackerStats.CurrentHealth <= 0f)
+        {
+            _events.Publish(new EntityDiedEvent(attacker, defender));
         }
     }
 
@@ -211,8 +297,24 @@ public sealed class DefenseSystem : ISystem
             return;
         }
 
+        int rank = 0;
+
+        if (_skills.TryGet(defender, out SkillComponent defenderSkills))
+        {
+            rank = defenderSkills.GetRank("IronResolve");
+        }
+
+        float reduction = rank switch
+        {
+            1 => IronResolveReductionRank1,
+            >= 2 => IronResolveReductionRank2,
+            _ => 0f,
+        };
+
+        float cost = BlockStaminaCost * MathF.Max(1f - reduction, 0f);
+
         ref StatsComponent stats = ref _stats.Get(defender);
-        stats.CurrentStamina = MathF.Max(stats.CurrentStamina - BlockStaminaCost, 0f);
+        stats.CurrentStamina = MathF.Max(stats.CurrentStamina - cost, 0f);
 
         if (stats.CurrentStamina <= 0f && _defenses.Contains(defender))
         {
@@ -365,6 +467,7 @@ public sealed class DefenseSystem : ISystem
 
             default:
                 OpenParryWindow(ref defense, blockJustPressed);
+                ApplyLanternWard(entity, ref defense);
                 break;
         }
     }
@@ -380,6 +483,78 @@ public sealed class DefenseSystem : ISystem
         if (blockJustPressed)
         {
             defense.ParryWindowRemaining = ParryWindow;
+        }
+    }
+
+    private void ApplyLanternWard(int entity, ref DefenseComponent defense)
+    {
+        if (!defense.IsBlocking || !_skills.TryGet(entity, out SkillComponent skills) || skills.GetRank("LanternWard") <= 0)
+        {
+            return;
+        }
+
+        if (!_stealths.TryGet(entity, out StealthComponent stealth) || !stealth.IsLanternLit || !_transforms.Contains(entity))
+        {
+            return;
+        }
+
+        if (!_factions.TryGet(entity, out FactionComponent defenderFaction))
+        {
+            return;
+        }
+
+        Vector2 origin = _transforms.Get(entity).Position;
+        Vector2 facing = NormalizeOrDown(_transforms.Get(entity).FacingDirection);
+        float radius = LanternWardRadius;
+        float radiusSquared = radius * radius;
+
+        ReadOnlySpan<int> candidates = _factions.Entities;
+        ReadOnlySpan<FactionComponent> factions = _factions.Components;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            int candidate = candidates[i];
+
+            if (candidate == entity
+                || !_transforms.Contains(candidate)
+                || !defenderFaction.IsHostileTo(factions[i]))
+            {
+                continue;
+            }
+
+            Vector2 toCandidate = _transforms.Get(candidate).Position - origin;
+            float distanceSquared = toCandidate.LengthSquared();
+
+            if (distanceSquared > radiusSquared || distanceSquared <= 0f)
+            {
+                continue;
+            }
+
+            Vector2 direction = toCandidate / MathF.Sqrt(distanceSquared);
+
+            if (Vector2.Dot(facing, direction) < MeleeCombatSystem.ConeDotThreshold)
+            {
+                continue;
+            }
+
+            if (!_velocities.Contains(candidate))
+            {
+                continue;
+            }
+
+            // Apply a short slow; refreshed each frame while blocking.
+            if (_slows.TryGet(candidate, out SlowComponent existing))
+            {
+                existing.RemainingSeconds = MathF.Max(existing.RemainingSeconds, LanternWardSlowDuration);
+                existing.SpeedMultiplier = LanternWardSlowMultiplier;
+                _slows.Add(candidate, existing);
+                _velocities.Get(candidate).BaseSpeed = existing.OriginalBaseSpeed * LanternWardSlowMultiplier;
+            }
+            else
+            {
+                _slows.Add(candidate, new SlowComponent(_velocities.Get(candidate).BaseSpeed, LanternWardSlowMultiplier, LanternWardSlowDuration));
+                _velocities.Get(candidate).BaseSpeed *= LanternWardSlowMultiplier;
+            }
         }
     }
 
@@ -424,6 +599,28 @@ public sealed class DefenseSystem : ISystem
         _transforms.Get(entity).Position = behind;
 
         defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining, ShadowstepInvulnerability);
+
+        // ShadowVeil: invisibility and awareness reset when the lantern is unlit.
+        if (_skills.TryGet(entity, out SkillComponent skillComponent))
+        {
+            int rank = skillComponent.GetRank("ShadowVeil");
+
+            if (rank > 0)
+            {
+                float duration = rank >= 2 ? ShadowVeilDurationRank2 : ShadowVeilDurationRank1;
+
+                if (_stealths.Contains(entity))
+                {
+                    ref StealthComponent stealth = ref _stealths.Get(entity);
+                    stealth.InvisibilityRemaining = MathF.Max(stealth.InvisibilityRemaining, duration);
+
+                    if (!stealth.IsLanternLit)
+                    {
+                        ResetEnemyAwareness();
+                    }
+                }
+            }
+        }
 
         _events.Publish(new ShadowstepEvent(entity, attacker, behind));
     }
@@ -590,6 +787,29 @@ public sealed class DefenseSystem : ISystem
         }
 
         return found;
+    }
+
+    private void ResetEnemyAwareness()
+    {
+        ReadOnlySpan<int> sensors = _detections.Entities;
+
+        for (int i = 0; i < sensors.Length; i++)
+        {
+            int enemy = sensors[i];
+
+            if (!_detections.Contains(enemy))
+            {
+                continue;
+            }
+
+            ref DetectionComponent detection = ref _detections.Get(enemy);
+            detection.AwarenessMeter = 0f;
+
+            if (_factions.Contains(enemy))
+            {
+                _factions.Get(enemy).IsUnaware = true;
+            }
+        }
     }
 
     private bool IsDead(int entity)

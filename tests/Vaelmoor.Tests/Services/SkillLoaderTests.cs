@@ -24,11 +24,16 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        Assert.Equal(4, catalog.Skills.Count);
-        Assert.True(catalog.Skills.ContainsKey("SwordMastery"));
-        Assert.True(catalog.Skills.ContainsKey("Stealth"));
-        Assert.True(catalog.Skills.ContainsKey("Archery"));
-        Assert.True(catalog.Skills.ContainsKey("CrossbowExpert"));
+        Assert.Equal(9, catalog.Skills.Count);
+        Assert.True(catalog.Skills.ContainsKey("ShieldBash"));
+        Assert.True(catalog.Skills.ContainsKey("LanternWard"));
+        Assert.True(catalog.Skills.ContainsKey("IronResolve"));
+        Assert.True(catalog.Skills.ContainsKey("ShadowVeil"));
+        Assert.True(catalog.Skills.ContainsKey("VenomEdge"));
+        Assert.True(catalog.Skills.ContainsKey("NightEyes"));
+        Assert.True(catalog.Skills.ContainsKey("PinnedDown"));
+        Assert.True(catalog.Skills.ContainsKey("LanternFlare"));
+        Assert.True(catalog.Skills.ContainsKey("SilveredTips"));
     }
 
     [Fact]
@@ -36,10 +41,15 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        Assert.Equal("Vanguard", catalog.Skills["SwordMastery"].ClassId);
-        Assert.Equal("Stalker", catalog.Skills["Stealth"].ClassId);
-        Assert.Equal("WitchHunter", catalog.Skills["Archery"].ClassId);
-        Assert.Equal("WitchHunter", catalog.Skills["CrossbowExpert"].ClassId);
+        Assert.Equal("Vanguard", catalog.Skills["ShieldBash"].ClassId);
+        Assert.Equal("Vanguard", catalog.Skills["LanternWard"].ClassId);
+        Assert.Equal("Vanguard", catalog.Skills["IronResolve"].ClassId);
+        Assert.Equal("Stalker", catalog.Skills["ShadowVeil"].ClassId);
+        Assert.Equal("Stalker", catalog.Skills["VenomEdge"].ClassId);
+        Assert.Equal("Stalker", catalog.Skills["NightEyes"].ClassId);
+        Assert.Equal("WitchHunter", catalog.Skills["PinnedDown"].ClassId);
+        Assert.Equal("WitchHunter", catalog.Skills["LanternFlare"].ClassId);
+        Assert.Equal("WitchHunter", catalog.Skills["SilveredTips"].ClassId);
     }
 
     [Fact]
@@ -47,16 +57,26 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        Assert.Equal(SkillKind.Passive, catalog.Skills["SwordMastery"].Kind);
-        Assert.Equal(SkillKind.Passive, catalog.Skills["Stealth"].Kind);
-        Assert.Equal(SkillKind.Passive, catalog.Skills["Archery"].Kind);
-        Assert.Equal(SkillKind.Active, catalog.Skills["CrossbowExpert"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["ShieldBash"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["LanternWard"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["IronResolve"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["ShadowVeil"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["VenomEdge"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["NightEyes"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["PinnedDown"].Kind);
+        Assert.Equal(SkillKind.Active, catalog.Skills["LanternFlare"].Kind);
+        Assert.Equal(SkillKind.Passive, catalog.Skills["SilveredTips"].Kind);
 
-        Assert.Equal(5, catalog.Skills["SwordMastery"].MaxRank);
-        Assert.Equal(5, catalog.Skills["Stealth"].MaxRank);
-        Assert.Equal(5, catalog.Skills["Archery"].MaxRank);
-        Assert.Equal(3, catalog.Skills["CrossbowExpert"].MaxRank);
-        Assert.Equal("PiercingBolt", catalog.Skills["CrossbowExpert"].ActiveAbilityId);
+        Assert.Equal(2, catalog.Skills["ShieldBash"].MaxRank);
+        Assert.Equal(1, catalog.Skills["LanternWard"].MaxRank);
+        Assert.Equal(2, catalog.Skills["IronResolve"].MaxRank);
+        Assert.Equal(2, catalog.Skills["ShadowVeil"].MaxRank);
+        Assert.Equal(2, catalog.Skills["VenomEdge"].MaxRank);
+        Assert.Equal(1, catalog.Skills["NightEyes"].MaxRank);
+        Assert.Equal(2, catalog.Skills["PinnedDown"].MaxRank);
+        Assert.Equal(1, catalog.Skills["LanternFlare"].MaxRank);
+        Assert.Equal(2, catalog.Skills["SilveredTips"].MaxRank);
+        Assert.Equal("LanternFlare", catalog.Skills["LanternFlare"].ActiveAbilityId);
     }
 
     [Fact]
@@ -64,14 +84,9 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        SkillModifierDefinition strength = Assert.Single(catalog.Skills["SwordMastery"].Modifiers, modifier => modifier.Stat == SkillStat.Strength);
-        Assert.Equal(1f, strength.ValuePerRank);
-
-        SkillModifierDefinition moveSpeed = Assert.Single(catalog.Skills["Stealth"].Modifiers, modifier => modifier.Stat == SkillStat.MoveSpeedPercent);
-        Assert.Equal(0.02f, moveSpeed.ValuePerRank);
-
-        SkillModifierDefinition stamina = Assert.Single(catalog.Skills["Archery"].Modifiers, modifier => modifier.Stat == SkillStat.MaxStamina);
-        Assert.Equal(3f, stamina.ValuePerRank);
+        Assert.Empty(catalog.Skills["ShieldBash"].Modifiers);
+        Assert.Empty(catalog.Skills["ShadowVeil"].Modifiers);
+        Assert.Empty(catalog.Skills["SilveredTips"].Modifiers);
     }
 
     [Fact]
@@ -106,8 +121,8 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        Assert.True(catalog.Skills.TryGetValue("sWoRdMaStErY", out SkillDefinition? skill));
-        Assert.Equal("SwordMastery", skill.Id);
+        Assert.True(catalog.Skills.TryGetValue("sHiElDbAsH", out SkillDefinition? skill));
+        Assert.Equal("ShieldBash", skill.Id);
     }
 
     [Fact]

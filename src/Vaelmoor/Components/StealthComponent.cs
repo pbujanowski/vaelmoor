@@ -40,6 +40,9 @@ public struct StealthComponent
     /// <summary>Visibility multiplier applied to the vision cone of nearby enemies.</summary>
     public float VisibilityMultiplier;
 
+    /// <summary>Seconds left of ShadowVeil invisibility; while positive the player is effectively invisible.</summary>
+    public float InvisibilityRemaining;
+
     /// <summary>Starts standing with the lantern unlit; an explicit parameterless constructor keeps <c>new StealthComponent()</c> out of the zeroed struct default.</summary>
     public StealthComponent()
         : this(isLanternLit: false)

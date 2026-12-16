@@ -84,6 +84,7 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<ZoneComponent> _zones;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<VisualTransformComponent> _visuals;
     private readonly EventBus? _events;
     private readonly Camera2D _camera;
@@ -137,6 +138,7 @@ public sealed class RenderSystem : IDisposable
         _stealths = entities.GetPool<StealthComponent>();
         _zones = entities.GetPool<ZoneComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _skills = entities.GetPool<SkillComponent>();
         _visuals = entities.GetPool<VisualTransformComponent>();
         _events = events;
         _camera = camera;
@@ -613,6 +615,12 @@ public sealed class RenderSystem : IDisposable
 
         bool isLanternLit = _stealths.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
         float radius = GetLightRadius(in zone, isLanternLit);
+
+        // NightEyes widens the unlit halo from 90px to 135px in dark zones (T7.6).
+        if (!isLanternLit && _skills.TryGet(player, out SkillComponent skills) && skills.GetRank("NightEyes") > 0)
+        {
+            radius *= StealthSystem.NightEyesUnlitRadiusMultiplier;
+        }
 
         if (radius <= 0f)
         {

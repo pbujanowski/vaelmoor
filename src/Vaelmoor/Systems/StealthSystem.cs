@@ -73,6 +73,21 @@ public sealed class StealthSystem : ISystem
     /// <summary>Share of the vision gain kept at the very edge of the effective vision range.</summary>
     public const float VisionProximityFloor = 0.5f;
 
+    /// <summary>Duration in seconds of the thrown LanternFlare light (T7.6).</summary>
+    public const float LanternFlareDuration = 6f;
+
+    /// <summary>Radius in pixels of the LanternFlare light and burn zone (T7.6).</summary>
+    public const float LanternFlareRadius = 240f;
+
+    /// <summary>Damage per second LanternFlare deals to hostile monsters inside its radius (T7.6).</summary>
+    public const float LanternFlareDamagePerSecond = 5f;
+
+    /// <summary>NightEyes multiplies the unlit light radius by this factor: 90px becomes 135px (T7.6).</summary>
+    public const float NightEyesUnlitRadiusMultiplier = 1.5f;
+
+    /// <summary>NightEyes multiplies the Dread gain in dark zones by this factor: 25% slower (T7.6).</summary>
+    public const float NightEyesDreadGainMultiplier = 0.75f;
+
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<DetectionComponent> _detections;
@@ -81,7 +96,10 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly EntityManager _entities;
     private readonly ComponentPool<EquipmentComponent> _equipments;
+    private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<ThrownLanternComponent> _thrownLanterns;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly InputService _input;
     private readonly EventBus? _events;
@@ -99,6 +117,7 @@ public sealed class StealthSystem : ISystem
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
 
+        _entities = entities;
         _players = entities.GetPool<PlayerTagComponent>();
         _stealths = entities.GetPool<StealthComponent>();
         _detections = entities.GetPool<DetectionComponent>();
@@ -108,6 +127,8 @@ public sealed class StealthSystem : ISystem
         _stats = entities.GetPool<StatsComponent>();
         _zones = entities.GetPool<ZoneComponent>();
         _equipments = entities.GetPool<EquipmentComponent>();
+        _skills = entities.GetPool<SkillComponent>();
+        _thrownLanterns = entities.GetPool<ThrownLanternComponent>();
         _items = items;
         _input = input;
         _events = events;
@@ -125,6 +146,8 @@ public sealed class StealthSystem : ISystem
         {
             UpdatePlayer(players[i], step);
         }
+
+        UpdateThrownLanterns(step);
 
         if (TryGetLivingPlayer(out int player, out Vector2 playerPosition, out StealthComponent stealth))
         {
@@ -147,9 +170,13 @@ public sealed class StealthSystem : ISystem
             stealth.IsCrouching = !stealth.IsCrouching;
         }
 
-        bool canLightLantern = CanLightLantern(player);
+        bool canLightLantern = CanLightLantern(player) && !HasThrownLantern(player);
 
-        if (!canLightLantern)
+        if (HasThrownLantern(player))
+        {
+            stealth.IsLanternLit = false;
+        }
+        else if (!canLightLantern)
         {
             // A shield, an empty hand or a two-handed bow pushes the lantern into the pack, so the light goes out.
             if (_input.IsLanternPressed)
@@ -176,15 +203,38 @@ public sealed class StealthSystem : ISystem
             }
         }
 
+        if (_input.IsAbilityPressed)
+        {
+            if (HasThrownLantern(player))
+            {
+                RecallThrownLantern(player);
+            }
+            else
+            {
+                TryThrowLantern(player);
+            }
+        }
+
         BurnLanternFuel(player, ref stealth, dt);
 
-        float visibility = stealth.IsLanternLit
-            ? StealthComponent.LanternLitVisibilityMultiplier
-            : StealthComponent.LanternUnlitVisibilityMultiplier;
+        stealth.InvisibilityRemaining = MathF.Max(stealth.InvisibilityRemaining - dt, 0f);
 
-        if (stealth.IsCrouching)
+        float visibility;
+
+        if (stealth.InvisibilityRemaining > 0f)
         {
-            visibility *= StealthComponent.CrouchVisibilityMultiplier;
+            visibility = 0f;
+        }
+        else
+        {
+            visibility = stealth.IsLanternLit
+                ? StealthComponent.LanternLitVisibilityMultiplier
+                : StealthComponent.LanternUnlitVisibilityMultiplier;
+
+            if (stealth.IsCrouching)
+            {
+                visibility *= StealthComponent.CrouchVisibilityMultiplier;
+            }
         }
 
         stealth.VisibilityMultiplier = visibility;
@@ -298,6 +348,149 @@ public sealed class StealthSystem : ISystem
     /// stamina regeneration and is announced on the <see cref="DreadThresholdChangedEvent"/>; at maximum Dread the
     /// player attracts nearby monsters (T6.4).
     /// </summary>
+    public bool TryThrowLantern(int player)
+    {
+        if (!_entities.IsAlive(player)
+            || !_stealths.Contains(player)
+            || !_skills.Contains(player)
+            || !_transforms.Contains(player))
+        {
+            return false;
+        }
+
+        ref SkillComponent skills = ref _skills.Get(player);
+
+        if (skills.GetRank("LanternFlare") <= 0)
+        {
+            return false;
+        }
+
+        ref StealthComponent stealth = ref _stealths.Get(player);
+
+        if (!stealth.IsLanternLit)
+        {
+            return false;
+        }
+
+        if (HasThrownLantern(player))
+        {
+            return false;
+        }
+
+        int lantern = _entities.CreateEntity();
+        _entities.AddComponent(lantern, new TransformComponent(_transforms.Get(player).Position));
+        _entities.AddComponent(lantern, new ThrownLanternComponent(player, LanternFlareDuration, LanternFlareRadius, LanternFlareDamagePerSecond));
+
+        stealth.IsLanternLit = false;
+        return true;
+    }
+
+    /// <summary>Picks the thrown LanternFlare back up and relights it when the flask still has oil (T7.6).</summary>
+    private void RecallThrownLantern(int player)
+    {
+        ReadOnlySpan<int> lanterns = _thrownLanterns.Entities;
+
+        for (int i = lanterns.Length - 1; i >= 0; i--)
+        {
+            int lantern = lanterns[i];
+
+            if (_thrownLanterns.Get(lantern).OwnerId == player)
+            {
+                _entities.DestroyEntity(lantern);
+            }
+        }
+
+        if (_stealths.Contains(player)
+            && CanLightLantern(player)
+            && HasLanternFuel(player))
+        {
+            _stealths.Get(player).IsLanternLit = true;
+        }
+    }
+
+    private bool HasThrownLantern(int player)
+    {
+        ReadOnlySpan<int> lanterns = _thrownLanterns.Entities;
+
+        for (int i = 0; i < lanterns.Length; i++)
+        {
+            if (_thrownLanterns.Get(lanterns[i]).OwnerId == player
+                && _thrownLanterns.Get(lanterns[i]).Remaining > 0f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void UpdateThrownLanterns(float dt)
+    {
+        ReadOnlySpan<int> lanterns = _thrownLanterns.Entities;
+
+        for (int i = lanterns.Length - 1; i >= 0; i--)
+        {
+            int lantern = lanterns[i];
+
+            if (!_transforms.Contains(lantern))
+            {
+                _entities.DestroyEntity(lantern);
+                continue;
+            }
+
+            ref ThrownLanternComponent data = ref _thrownLanterns.Get(lantern);
+            data.Remaining = MathF.Max(data.Remaining - dt, 0f);
+            Vector2 position = _transforms.Get(lantern).Position;
+            float radiusSquared = data.Radius * data.Radius;
+
+            ReadOnlySpan<int> factions = _factions.Entities;
+            ReadOnlySpan<FactionComponent> factionComponents = _factions.Components;
+
+            for (int j = 0; j < factions.Length; j++)
+            {
+                int monster = factions[j];
+
+                if (factionComponents[j].Faction != Faction.HostileMonster
+                    || !_transforms.Contains(monster)
+                    || !_stats.Contains(monster))
+                {
+                    continue;
+                }
+
+                if (Vector2.DistanceSquared(position, _transforms.Get(monster).Position) > radiusSquared)
+                {
+                    continue;
+                }
+
+                ref StatsComponent monsterStats = ref _stats.Get(monster);
+
+                if (monsterStats.CurrentHealth <= 0f)
+                {
+                    continue;
+                }
+
+                float damage = MathF.Min(data.DamagePerSecond * dt, monsterStats.CurrentHealth);
+                monsterStats.CurrentHealth = MathF.Max(monsterStats.CurrentHealth - damage, 0f);
+                monsterStats.IsLanternExposed = true;
+
+                if (damage > 0f)
+                {
+                    _events?.Publish(new DamageDealtEvent(data.OwnerId, monster, damage, false, Vector2.Zero));
+                }
+
+                if (monsterStats.CurrentHealth <= 0f)
+                {
+                    _events?.Publish(new EntityDiedEvent(monster, data.OwnerId));
+                }
+            }
+
+            if (data.Remaining <= 0f)
+            {
+                _entities.DestroyEntity(lantern);
+            }
+        }
+    }
+
     private void UpdateDread(int player, ref StealthComponent stealth, float dt)
     {
         if (!_stats.Contains(player))
@@ -316,7 +509,14 @@ public sealed class StealthSystem : ISystem
         }
         else if (IsDarkZone(player))
         {
-            dread += DreadRisePerSecond * dt;
+            float rise = DreadRisePerSecond * dt;
+
+            if (_skills.TryGet(player, out SkillComponent playerSkills) && playerSkills.GetRank("NightEyes") > 0)
+            {
+                rise *= NightEyesDreadGainMultiplier;
+            }
+
+            dread += rise;
         }
 
         stats.CurrentDread = Math.Clamp(dread, 0f, StatsComponent.MaxDread);
