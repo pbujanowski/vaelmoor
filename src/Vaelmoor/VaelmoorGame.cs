@@ -185,7 +185,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.AddSystem(new CollisionSystem(_world.Entities));
         _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
         _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
-        _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events));
+        _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events, _items));
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _world.AddSystem(_loot);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);

@@ -34,6 +34,17 @@ public sealed class SkillComponent
     /// <summary>Current rank per unlocked skill id; an absent id has rank zero.</summary>
     public Dictionary<string, int> UnlockedSkills;
 
+    /// <summary>Current rank of a skill, or zero when it was never unlocked. Pure data lookup; no side effects.</summary>
+    public int GetRank(string skillId)
+    {
+        if (string.IsNullOrWhiteSpace(skillId) || UnlockedSkills is null)
+        {
+            return 0;
+        }
+
+        return UnlockedSkills.TryGetValue(skillId, out int rank) ? rank : 0;
+    }
+
     public SkillComponent()
         : this(0, 0)
     {

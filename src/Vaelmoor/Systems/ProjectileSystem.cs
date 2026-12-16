@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Services;
 
 namespace Vaelmoor.Systems;
 
@@ -47,6 +48,18 @@ public sealed class ProjectileSystem : ISystem
     /// <summary>Travel range of the automatic snap shot bolt, in pixels.</summary>
     public const float SnapShotRange = DefenseSystem.SnapShotRange;
 
+    /// <summary>Armor defense fraction ignored by SilveredTips rank 1 (T7.6).</summary>
+    public const float SilveredTipsIgnoreRank1 = 0.5f;
+
+    /// <summary>Armor defense fraction ignored by SilveredTips rank 2 (T7.6).</summary>
+    public const float SilveredTipsIgnoreRank2 = 1f;
+
+    /// <summary>Root duration in seconds applied by PinnedDown rank 1 (T7.6).</summary>
+    public const float PinnedDownDurationRank1 = 1.0f;
+
+    /// <summary>Root duration in seconds applied by PinnedDown rank 2 (T7.6).</summary>
+    public const float PinnedDownDurationRank2 = 1.75f;
+
     private const int InitialDestroyCapacity = 8;
 
     private static readonly Color _boltTint = new(240, 208, 120);
@@ -63,13 +76,15 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<SlowComponent> _slows;
     private readonly ComponentPool<BurnComponent> _burns;
+    private readonly ComponentPool<SkillComponent> _skills;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
 
     // Reused every frame; the buffers only grow when a frame destroys more entities than ever before.
     private readonly List<int> _toDestroy = new(InitialDestroyCapacity);
     private readonly List<int> _expiredSlows = new(InitialDestroyCapacity);
 
-    public ProjectileSystem(EntityManager entities, EventBus events)
+    public ProjectileSystem(EntityManager entities, EventBus events, IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -85,6 +100,8 @@ public sealed class ProjectileSystem : ISystem
         _velocities = entities.GetPool<VelocityComponent>();
         _slows = entities.GetPool<SlowComponent>();
         _burns = entities.GetPool<BurnComponent>();
+        _skills = entities.GetPool<SkillComponent>();
+        _items = items;
         _events = events;
 
         _events.Subscribe<SnapShotFiredEvent>(OnSnapShotFired);
@@ -387,6 +404,24 @@ public sealed class ProjectileSystem : ISystem
                 damage *= StealthSystem.LanternDamageMultiplier;
             }
 
+            // SilveredTips: ranged attacks ignore 50%/100% of enemy armor defense.
+            float defense = CalculateEquipmentDefense(target);
+
+            if (defense > 0f && _skills.TryGet(data.OwnerId, out SkillComponent ownerSkills))
+            {
+                int rank = ownerSkills.GetRank("SilveredTips");
+                float ignore = rank switch
+                {
+                    1 => SilveredTipsIgnoreRank1,
+                    >= 2 => SilveredTipsIgnoreRank2,
+                    _ => 0f,
+                };
+
+                defense *= MathF.Max(1f - ignore, 0f);
+            }
+
+            damage = MathF.Max(damage - defense, 0f);
+
             if (_factions.TryGet(target, out FactionComponent targetFaction)
                 && targetFaction.Faction == Faction.HostileMonster
                 && _stats.TryGet(data.OwnerId, out StatsComponent ownerStats))
@@ -413,6 +448,39 @@ public sealed class ProjectileSystem : ISystem
         }
 
         ApplySlow(target, data.SlowEffect, data.SlowDuration);
+
+        if (data.IsSnapShot && _skills.TryGet(data.OwnerId, out SkillComponent snapSkills))
+        {
+            int pinnedRank = snapSkills.GetRank("PinnedDown");
+
+            if (pinnedRank > 0)
+            {
+                float duration = pinnedRank >= 2 ? PinnedDownDurationRank2 : PinnedDownDurationRank1;
+                ApplyRoot(target, duration);
+            }
+        }
+    }
+
+    private void ApplyRoot(int target, float duration)
+    {
+        if (duration <= 0f || !_velocities.Contains(target))
+        {
+            return;
+        }
+
+        ref VelocityComponent velocity = ref _velocities.Get(target);
+
+        if (_slows.TryGet(target, out SlowComponent existing))
+        {
+            existing.RemainingSeconds = MathF.Max(existing.RemainingSeconds, duration);
+            existing.SpeedMultiplier = 0f;
+            _slows.Add(target, existing);
+            velocity.BaseSpeed = 0f;
+            return;
+        }
+
+        _slows.Add(target, new SlowComponent(velocity.BaseSpeed, 0f, duration));
+        velocity.BaseSpeed = 0f;
     }
 
     /// <summary>
@@ -525,7 +593,9 @@ public sealed class ProjectileSystem : ISystem
             MathF.Max(evt.Damage, 0f),
             evt.SlowFactor,
             MathF.Max(evt.SlowDuration, 0f),
-            SnapShotRange);
+            SnapShotRange,
+            0f,
+            true);
     }
 
     private int SpawnProjectile(
@@ -538,7 +608,8 @@ public sealed class ProjectileSystem : ISystem
         float slowEffect,
         float slowDuration,
         float maxRange,
-        float dreadOnHit = 0f)
+        float dreadOnHit = 0f,
+        bool isSnapShot = false)
     {
         int projectile = _entities.CreateEntity();
 
@@ -554,9 +625,32 @@ public sealed class ProjectileSystem : ISystem
             slowEffect,
             maxRange,
             slowDuration,
-            dreadOnHit));
+            dreadOnHit,
+            isSnapShot));
 
         return projectile;
+    }
+
+    private float CalculateEquipmentDefense(int target)
+    {
+        if (_items is null || !_entities.GetPool<EquipmentComponent>().TryGet(target, out EquipmentComponent equipment))
+        {
+            return 0f;
+        }
+
+        float defense = 0f;
+
+        if (_items.TryGetValue(equipment.OffHandItemId ?? string.Empty, out ItemDefinition? offHand))
+        {
+            defense += MathF.Max(offHand.Defense, 0f);
+        }
+
+        if (_items.TryGetValue(equipment.ArmorItemId ?? string.Empty, out ItemDefinition? armor))
+        {
+            defense += MathF.Max(armor.Defense, 0f);
+        }
+
+        return defense;
     }
 
     private bool IsDead(int entity)

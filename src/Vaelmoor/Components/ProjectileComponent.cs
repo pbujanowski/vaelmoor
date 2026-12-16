@@ -42,6 +42,9 @@ public struct ProjectileComponent
     /// <summary>Dread added to the first target hit; <c>0</c> means no Dread (T6.5).</summary>
     public float DreadOnHit;
 
+    /// <summary>True for bolts fired by the WitchHunter snap shot dodge; these may root the target (T7.6).</summary>
+    public bool IsSnapShot;
+
     public ProjectileComponent(
         int ownerId,
         Faction ownerFaction,
@@ -63,7 +66,8 @@ public struct ProjectileComponent
         float slowEffect,
         float maxRange,
         float slowDuration,
-        float dreadOnHit = 0f)
+        float dreadOnHit = 0f,
+        bool isSnapShot = false)
     {
         OwnerId = ownerId;
         OwnerFaction = ownerFaction;
@@ -75,5 +79,6 @@ public struct ProjectileComponent
         DistanceTraveled = 0f;
         SlowDuration = slowDuration;
         DreadOnHit = dreadOnHit;
+        IsSnapShot = isSnapShot;
     }
 }
