@@ -287,7 +287,14 @@ public sealed class StealthSystem : ISystem
         }
 
         ref StatsComponent stats = ref _stats.Get(player);
-        stats.LanternFuel = MathF.Max(stats.LanternFuel - (LanternFuelDrainPerSecond * dt), 0f);
+        float drain = LanternFuelDrainPerSecond * dt;
+
+        if (stats.LanternFuelEfficiencyMultiplier > 0f)
+        {
+            drain /= stats.LanternFuelEfficiencyMultiplier;
+        }
+
+        stats.LanternFuel = MathF.Max(stats.LanternFuel - drain, 0f);
 
         if (stats.LanternFuel <= 0f)
         {
@@ -516,10 +523,16 @@ public sealed class StealthSystem : ISystem
                 rise *= NightEyesDreadGainMultiplier;
             }
 
+            if (_stats.Contains(player))
+            {
+                rise *= MathF.Max(_stats.Get(player).DreadAccumulationMultiplier, 0f);
+            }
+
             dread += rise;
         }
 
-        stats.CurrentDread = Math.Clamp(dread, 0f, StatsComponent.MaxDread);
+        float minDread = _stats.Contains(player) ? _stats.Get(player).MinDreadFloor : 0f;
+        stats.CurrentDread = Math.Clamp(dread, minDread, StatsComponent.MaxDread);
 
         DreadThreshold threshold = GetDreadThreshold(stats.CurrentDread);
         stats.StaminaRegenMultiplier = GetStaminaRegenMultiplier(threshold);

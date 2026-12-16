@@ -263,6 +263,18 @@
       "type": "QuestItem"
     },
     {
+      "id": "BanditLedger",
+      "nameKey": "item.banditLedger.name",
+      "descriptionKey": "item.banditLedger.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "LanternOfDawn",
+      "nameKey": "item.lanternOfDawn.name",
+      "descriptionKey": "item.lanternOfDawn.description",
+      "type": "QuestItem"
+    },
+    {
       "id": "Gold",
       "nameKey": "item.gold.name",
       "descriptionKey": "item.gold.description",

@@ -44,7 +44,39 @@
         "itemIds": [
           "WardenChainmail"
         ]
-      }
+      },
+      "spareEnemyId": "BanditLieutenant",
+      "spareHealthThreshold": 0.25,
+      "spareRewardItemId": "BanditLedger",
+      "branches": [
+        {
+          "branchId": "A",
+          "titleKey": "quest.breakTheBandits.branch.quartermaster.title",
+          "choicePromptKey": "quest.breakTheBandits.branch.quartermaster.prompt",
+          "targetNpcId": "Quartermaster",
+          "rewards": {
+            "xp": 160,
+            "itemIds": [ "WardenChainmail" ],
+            "gold": 120
+          },
+          "worldFlagSet": [ "quartermaster_loyal" ]
+        },
+        {
+          "branchId": "B",
+          "titleKey": "quest.breakTheBandits.branch.warden.title",
+          "choicePromptKey": "quest.breakTheBandits.branch.warden.prompt",
+          "targetNpcId": "Warden",
+          "rewards": {
+            "xp": 160,
+            "itemIds": []
+          },
+          "modifiers": {
+            "skillPoints": 2,
+            "campUpgradeCostMultiplier": 0.8
+          },
+          "worldFlagSet": [ "warden_trusted" ]
+        }
+      ]
     },
     {
       "id": "CutOffTheCult",
@@ -92,7 +124,40 @@
         "itemIds": [
           "MireheartRelic"
         ]
-      }
+      },
+      "branches": [
+        {
+          "branchId": "A",
+          "titleKey": "quest.heartOfTheMire.branch.purify.title",
+          "choicePromptKey": "quest.heartOfTheMire.branch.purify.prompt",
+          "targetNpcId": "MossWitch",
+          "rewards": {
+            "xp": 400,
+            "itemIds": [ "LanternOfDawn" ]
+          },
+          "modifiers": {
+            "dreadAccumulationMultiplier": 0.75,
+            "lanternFuelEfficiencyMultiplier": 1.35
+          },
+          "worldFlagSet": [ "heart_purified" ]
+        },
+        {
+          "branchId": "B",
+          "titleKey": "quest.heartOfTheMire.branch.consume.title",
+          "choicePromptKey": "quest.heartOfTheMire.branch.consume.prompt",
+          "targetNpcId": "MossWitch",
+          "rewards": {
+            "xp": 400,
+            "itemIds": []
+          },
+          "modifiers": {
+            "allDamageMultiplier": 1.15,
+            "maxHealthBonus": 20,
+            "minDreadFloor": 35
+          },
+          "worldFlagSet": [ "heart_consumed" ]
+        }
+      ]
     }
   ]
 }

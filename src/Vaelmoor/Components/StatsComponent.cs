@@ -122,6 +122,18 @@ public struct StatsComponent
     /// <summary>True while the entity burns from a Fire Oil hit; burning creatures also count as exposed (T7.5).</summary>
     public bool IsIgnited;
 
+    /// <summary>Multiplier applied to Dread gained in dark zones; 1.0 by default, 0.75 after purifying the Swamp Heart (T8.2).</summary>
+    public float DreadAccumulationMultiplier;
+
+    /// <summary>Lantern fuel efficiency multiplier; 1.0 by default, 1.35 after the Lantern of Dawn relic (T8.2).</summary>
+    public float LanternFuelEfficiencyMultiplier;
+
+    /// <summary>Global damage multiplier; 1.0 by default, 1.15 after consuming the Swamp Heart (T8.2).</summary>
+    public float AllDamageMultiplier;
+
+    /// <summary>Minimum value <see cref="CurrentDread"/> can fall to; 0 by default, 35 after consuming the Swamp Heart (T8.2).</summary>
+    public float MinDreadFloor;
+
     public StatsComponent(string classId, DefensiveStyle defensiveStyle)
     {
         ClassId = classId ?? string.Empty;
@@ -150,5 +162,9 @@ public struct StatsComponent
         WeaponIgniteBurnDuration = 0f;
         IsLanternExposed = false;
         IsIgnited = false;
+        DreadAccumulationMultiplier = 1f;
+        LanternFuelEfficiencyMultiplier = 1f;
+        AllDamageMultiplier = 1f;
+        MinDreadFloor = 0f;
     }
 }
