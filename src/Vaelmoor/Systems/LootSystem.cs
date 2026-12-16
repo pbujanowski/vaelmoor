@@ -29,6 +29,9 @@ namespace Vaelmoor.Systems;
 /// </summary>
 public sealed class LootSystem : ISystem, IDisposable
 {
+    /// <summary>Pseudo item id used by drop tables for coins; a drop with this id fills the purse instead of a slot (T7.5).</summary>
+    public const string GoldItemId = "Gold";
+
     private const int InitialDestroyCapacity = 8;
 
     private readonly EntityManager _entities;
@@ -113,7 +116,11 @@ public sealed class LootSystem : ISystem, IDisposable
                 continue;
             }
 
-            if (!TryAddItem(collector, drop.ItemId, drop.Quantity))
+            bool collected = string.Equals(drop.ItemId, GoldItemId, StringComparison.OrdinalIgnoreCase)
+                ? TryAddGold(collector, drop.Quantity)
+                : TryAddItem(collector, drop.ItemId, drop.Quantity);
+
+            if (!collected)
             {
                 continue;
             }
@@ -238,6 +245,24 @@ public sealed class LootSystem : ISystem, IDisposable
 
         collector = EntityManager.InvalidEntity;
         return false;
+    }
+
+    /// <summary>
+    /// Adds a coin drop to the purse of the collector (T7.5). Coins never occupy an inventory slot, so a full
+    /// backpack still collects gold; the value saturates at <see cref="int.MaxValue"/> instead of overflowing.
+    /// </summary>
+    private bool TryAddGold(int entity, int quantity)
+    {
+        if (quantity <= 0 || !_inventories.TryGet(entity, out InventoryComponent inventory))
+        {
+            return false;
+        }
+
+        inventory.Gold = quantity > int.MaxValue - inventory.Gold
+            ? int.MaxValue
+            : inventory.Gold + quantity;
+
+        return true;
     }
 
     /// <summary>

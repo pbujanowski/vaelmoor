@@ -1,0 +1,38 @@
+{
+  "shops": [
+    {
+      "id": "quartermaster_shop",
+      "nameKey": "shop.quartermaster.name",
+      "npcId": "Quartermaster",
+      "stock": [
+        { "itemId": "HealingDraught", "buyPrice": 35, "sellPrice": 15 },
+        { "itemId": "StaminaTonic", "buyPrice": 30, "sellPrice": 12 },
+        { "itemId": "LanternOil", "buyPrice": 25, "sellPrice": 10 },
+        { "itemId": "SedativeTincture", "buyPrice": 30, "sellPrice": 12 },
+        { "itemId": "Whetstone", "buyPrice": 40, "sellPrice": 16 },
+        { "itemId": "SilverBolt", "buyPrice": 55, "sellPrice": 20 },
+        { "itemId": "FireOilFlask", "buyPrice": 45, "sellPrice": 18 },
+        { "itemId": "RustyBlade", "buyPrice": 120, "sellPrice": 50 },
+        { "itemId": "VanguardSword", "buyPrice": 260, "sellPrice": 110 },
+        { "itemId": "StalkerDagger", "buyPrice": 220, "sellPrice": 90 },
+        { "itemId": "HunterLongbow", "buyPrice": 240, "sellPrice": 100 },
+        { "itemId": "WitchHunterCrossbow", "buyPrice": 280, "sellPrice": 120 },
+        { "itemId": "IronShield", "buyPrice": 180, "sellPrice": 70 },
+        { "itemId": "RaggedCloak", "buyPrice": 60, "sellPrice": 25 },
+        { "itemId": "VanguardCuirass", "buyPrice": 240, "sellPrice": 100 },
+        { "itemId": "WardenChainmail", "buyPrice": 320, "sellPrice": 140 },
+        { "itemId": "BogwalkerBoots", "buyPrice": 140, "sellPrice": 60 },
+        { "itemId": "WolfPelt", "buyPrice": 0, "sellPrice": 8 },
+        { "itemId": "GraveMoss", "buyPrice": 0, "sellPrice": 6 },
+        { "itemId": "CorruptedIron", "buyPrice": 0, "sellPrice": 12 },
+        { "itemId": "BeastHide", "buyPrice": 0, "sellPrice": 10 },
+        { "itemId": "WolfFang", "buyPrice": 0, "sellPrice": 9 },
+        { "itemId": "BanditCoin", "buyPrice": 0, "sellPrice": 5 },
+        { "itemId": "ArcherArrow", "buyPrice": 0, "sellPrice": 3 },
+        { "itemId": "GhoulEssence", "buyPrice": 0, "sellPrice": 14 },
+        { "itemId": "SwampHeart", "buyPrice": 0, "sellPrice": 60 },
+        { "itemId": "MireheartRelic", "buyPrice": 0, "sellPrice": 100 }
+      ]
+    }
+  ]
+}

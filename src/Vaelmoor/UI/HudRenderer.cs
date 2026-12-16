@@ -323,6 +323,77 @@ public sealed class HudRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws a text run with the built-in pixel font into any <see cref="SpriteBatch"/> batch that is already begun.
+    /// The shop overlay uses it so both overlays share one glyph table and need no font asset (T7.5).
+    /// </summary>
+    public static int DrawOverlayText(SpriteBatch spriteBatch, Texture2D pixel, string? text, int x, int y, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(spriteBatch);
+        ArgumentNullException.ThrowIfNull(pixel);
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return x;
+        }
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            DrawOverlayGlyph(spriteBatch, pixel, text[i], x, y, color);
+            x += GlyphAdvance;
+        }
+
+        return x - (GlyphSpacing * TextScale);
+    }
+
+    /// <summary>Draws a signed integer with the built-in pixel font without allocating a string.</summary>
+    public static int DrawOverlayNumber(SpriteBatch spriteBatch, Texture2D pixel, int value, int x, int y, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(spriteBatch);
+        ArgumentNullException.ThrowIfNull(pixel);
+
+        Span<char> digits = stackalloc char[12];
+
+        if (!value.TryFormat(digits, out int written, default, CultureInfo.InvariantCulture))
+        {
+            return x;
+        }
+
+        for (int i = 0; i < written; i++)
+        {
+            DrawOverlayGlyph(spriteBatch, pixel, digits[i], x, y, color);
+            x += GlyphAdvance;
+        }
+
+        return x - (GlyphSpacing * TextScale);
+    }
+
+    private static void DrawOverlayGlyph(SpriteBatch spriteBatch, Texture2D pixel, char glyph, int x, int y, Color color)
+    {
+        if (!_glyphs.TryGetValue(NormalizeGlyph(glyph), out string[]? rows))
+        {
+            return;
+        }
+
+        for (int row = 0; row < GlyphHeight; row++)
+        {
+            string bits = rows[row];
+
+            for (int column = 0; column < GlyphWidth; column++)
+            {
+                if (bits[column] != '#')
+                {
+                    continue;
+                }
+
+                spriteBatch.Draw(
+                    pixel,
+                    new Rectangle(x + (column * TextScale), y + (row * TextScale), TextScale, TextScale),
+                    color);
+            }
+        }
+    }
+
+    /// <summary>
     /// Fill fraction of a bar, clamped to <c>0..1</c>. A non-positive or non-finite maximum, or a non-finite
     /// current value, yields an empty bar instead of a crash or a NaN rectangle.
     /// </summary>

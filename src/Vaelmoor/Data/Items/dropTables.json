@@ -5,6 +5,8 @@
       "drops": [
         { "itemId": "BeastHide", "minQuantity": 1, "maxQuantity": 2, "chance": 0.9 },
         { "itemId": "WolfFang", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 },
+        { "itemId": "WolfPelt", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
+        { "itemId": "Gold", "minQuantity": 3, "maxQuantity": 8, "chance": 1.0 },
         { "itemId": "ShadowfangKris", "minQuantity": 1, "maxQuantity": 1, "chance": 0.06 }
       ]
     },
@@ -15,6 +17,7 @@
         { "itemId": "RustyBlade", "minQuantity": 1, "maxQuantity": 1, "chance": 0.25 },
         { "itemId": "ArcherArrow", "minQuantity": 2, "maxQuantity": 4, "chance": 0.4 },
         { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 2, "chance": 0.35 },
+        { "itemId": "Gold", "minQuantity": 8, "maxQuantity": 18, "chance": 1.0 },
         { "itemId": "WatchmanHalberd", "minQuantity": 1, "maxQuantity": 1, "chance": 0.08 },
         { "itemId": "WardenChainmail", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 }
       ]
@@ -24,6 +27,8 @@
       "drops": [
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.75 },
         { "itemId": "GraveMoss", "minQuantity": 1, "maxQuantity": 3, "chance": 0.5 },
+        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 },
+        { "itemId": "Gold", "minQuantity": 5, "maxQuantity": 12, "chance": 1.0 },
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.2 },
         { "itemId": "BlessedRepeater", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 },
         { "itemId": "BogwalkerBoots", "minQuantity": 1, "maxQuantity": 1, "chance": 0.1 }
@@ -34,6 +39,8 @@
       "drops": [
         { "itemId": "BeastHide", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
         { "itemId": "WolfFang", "minQuantity": 1, "maxQuantity": 1, "chance": 0.3 },
+        { "itemId": "WolfPelt", "minQuantity": 1, "maxQuantity": 1, "chance": 0.4 },
+        { "itemId": "Gold", "minQuantity": 2, "maxQuantity": 6, "chance": 1.0 },
         { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 1, "chance": 0.15 }
       ]
     },
@@ -42,6 +49,8 @@
       "drops": [
         { "itemId": "BanditCoin", "minQuantity": 1, "maxQuantity": 3, "chance": 0.7 },
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 },
+        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 1, "chance": 0.4 },
+        { "itemId": "Gold", "minQuantity": 10, "maxQuantity": 20, "chance": 1.0 },
         { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 1, "chance": 0.25 }
       ]
     },
@@ -49,6 +58,8 @@
       "id": "SwampLurkerDrops",
       "drops": [
         { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
+        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
+        { "itemId": "Gold", "minQuantity": 15, "maxQuantity": 30, "chance": 1.0 },
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 }
       ]

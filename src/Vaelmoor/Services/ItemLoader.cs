@@ -15,8 +15,11 @@ public enum ItemType
     /// <summary>Body armor worn in the armor slot.</summary>
     Armor,
 
-    /// <summary>Single-use item that restores a pool or reduces Dread.</summary>
+    /// <summary>Single-use item that restores a pool, reduces Dread or applies a timed combat effect.</summary>
     Consumable,
+
+    /// <summary>Crafting material consumed by a forge upgrade (T7.5).</summary>
+    Material,
 
     /// <summary>Story item that cannot be equipped or consumed.</summary>
     QuestItem,
@@ -93,8 +96,20 @@ public sealed class ItemDefinition
     /// <summary>Temporary melee damage bonus of a consumable, as a fraction (<c>0.15</c> is +15%) (T6.4).</summary>
     public float MeleeDamageBonus { get; init; }
 
-    /// <summary>Duration of the temporary melee damage bonus, in seconds (T6.4).</summary>
+    /// <summary>Duration of the temporary melee or monster damage bonus, in seconds (T6.4, T7.5).</summary>
     public float BuffDuration { get; init; }
+
+    /// <summary>Damage bonus against <see cref="Components.Faction.HostileMonster"/> targets, as a fraction (T7.5).</summary>
+    public float MonsterDamageBonus { get; init; }
+
+    /// <summary>Seconds the equipped weapon keeps burning targets after a Fire Oil Flask is used (T7.5).</summary>
+    public float IgniteDuration { get; init; }
+
+    /// <summary>Burn damage per second a Fire Oil coated weapon applies (T7.5).</summary>
+    public float IgniteDamagePerSecond { get; init; }
+
+    /// <summary>Seconds one hit sets a target on fire for while the weapon is coated in Fire Oil (T7.5).</summary>
+    public float IgniteBurnDuration { get; init; }
 
     /// <summary>Melee reach in pixels of a weapon; <c>0</c> keeps the system fallback (T6.4).</summary>
     public float Reach { get; init; }
@@ -274,6 +289,8 @@ public static class ItemLoader
         if (dto.Damage < 0f || dto.Defense < 0f
             || dto.RestoreHealth < 0f || dto.RestoreStamina < 0f || dto.ReduceDread < 0f
             || dto.RestoreLanternFuel < 0f || dto.MeleeDamageBonus < 0f || dto.BuffDuration < 0f
+            || dto.MonsterDamageBonus < 0f || dto.IgniteDuration < 0f || dto.IgniteDamagePerSecond < 0f
+            || dto.IgniteBurnDuration < 0f
             || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0)
         {
             warn($"Skipping item '{id}' in {path}: stats and consumable effects cannot be negative.");
@@ -287,7 +304,8 @@ public static class ItemLoader
         }
 
         bool hasConsumableEffect = dto.RestoreHealth > 0f || dto.RestoreStamina > 0f || dto.ReduceDread > 0f
-            || dto.RestoreLanternFuel > 0f || dto.MeleeDamageBonus > 0f;
+            || dto.RestoreLanternFuel > 0f || dto.MeleeDamageBonus > 0f || dto.MonsterDamageBonus > 0f
+            || dto.IgniteDuration > 0f || dto.IgniteDamagePerSecond > 0f;
 
         if (type == ItemType.Consumable && !hasConsumableEffect)
         {
@@ -297,13 +315,25 @@ public static class ItemLoader
 
         if (type != ItemType.Consumable && hasConsumableEffect)
         {
-            warn($"Skipping item '{id}' in {path}: only consumables may restore health, stamina, Dread or lantern fuel, or grant a damage buff.");
+            warn($"Skipping item '{id}' in {path}: only consumables may restore health, stamina, Dread or lantern fuel, or grant a damage or ignite effect.");
             return false;
         }
 
-        if (dto.MeleeDamageBonus > 0f && dto.BuffDuration <= 0f)
+        if ((dto.MeleeDamageBonus > 0f || dto.MonsterDamageBonus > 0f) && dto.BuffDuration <= 0f)
         {
-            warn($"Skipping item '{id}' in {path}: a melee damage bonus needs a positive 'buffDuration'.");
+            warn($"Skipping item '{id}' in {path}: a damage bonus needs a positive 'buffDuration'.");
+            return false;
+        }
+
+        if ((dto.IgniteDuration > 0f) != (dto.IgniteDamagePerSecond > 0f))
+        {
+            warn($"Skipping item '{id}' in {path}: 'igniteDuration' and 'igniteDamagePerSecond' must be set together.");
+            return false;
+        }
+
+        if (dto.IgniteBurnDuration > 0f && dto.IgniteDuration <= 0f)
+        {
+            warn($"Skipping item '{id}' in {path}: 'igniteBurnDuration' needs a positive 'igniteDuration'.");
             return false;
         }
 
@@ -323,6 +353,10 @@ public static class ItemLoader
             RestoreLanternFuel = dto.RestoreLanternFuel,
             MeleeDamageBonus = dto.MeleeDamageBonus,
             BuffDuration = dto.BuffDuration,
+            MonsterDamageBonus = dto.MonsterDamageBonus,
+            IgniteDuration = dto.IgniteDuration,
+            IgniteDamagePerSecond = dto.IgniteDamagePerSecond,
+            IgniteBurnDuration = dto.IgniteBurnDuration,
             Reach = dto.Reach,
             BackstabBonus = dto.BackstabBonus,
             RecoveryMultiplier = dto.RecoveryMultiplier > 0f ? dto.RecoveryMultiplier : 1f,
@@ -392,6 +426,14 @@ public static class ItemLoader
         public float MeleeDamageBonus { get; set; }
 
         public float BuffDuration { get; set; }
+
+        public float MonsterDamageBonus { get; set; }
+
+        public float IgniteDuration { get; set; }
+
+        public float IgniteDamagePerSecond { get; set; }
+
+        public float IgniteBurnDuration { get; set; }
 
         public float Reach { get; set; }
 

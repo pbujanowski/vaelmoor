@@ -163,6 +163,25 @@
       "buffDuration": 30
     },
     {
+      "id": "SilverBolt",
+      "nameKey": "item.silverBolt.name",
+      "descriptionKey": "item.silverBolt.description",
+      "type": "Consumable",
+      "monsterDamageBonus": 0.3,
+      "buffDuration": 30,
+      "maxStack": 10
+    },
+    {
+      "id": "FireOilFlask",
+      "nameKey": "item.fireOilFlask.name",
+      "descriptionKey": "item.fireOilFlask.description",
+      "type": "Consumable",
+      "igniteDuration": 20,
+      "igniteDamagePerSecond": 4,
+      "igniteBurnDuration": 4,
+      "maxStack": 5
+    },
+    {
       "id": "HealingDraught",
       "nameKey": "item.healingDraught.name",
       "descriptionKey": "item.healingDraught.description",
@@ -184,10 +203,22 @@
       "id": "GraveMoss",
       "nameKey": "item.graveMoss.name",
       "descriptionKey": "item.graveMoss.description",
-      "type": "Consumable",
-      "restoreHealth": 0,
-      "restoreStamina": 0,
-      "reduceDread": 25
+      "type": "Material",
+      "maxStack": 10
+    },
+    {
+      "id": "WolfPelt",
+      "nameKey": "item.wolfPelt.name",
+      "descriptionKey": "item.wolfPelt.description",
+      "type": "Material",
+      "maxStack": 10
+    },
+    {
+      "id": "CorruptedIron",
+      "nameKey": "item.corruptedIron.name",
+      "descriptionKey": "item.corruptedIron.description",
+      "type": "Material",
+      "maxStack": 10
     },
     {
       "id": "BeastHide",
@@ -229,6 +260,12 @@
       "id": "MireheartRelic",
       "nameKey": "item.mireheartRelic.name",
       "descriptionKey": "item.mireheartRelic.description",
+      "type": "QuestItem"
+    },
+    {
+      "id": "Gold",
+      "nameKey": "item.gold.name",
+      "descriptionKey": "item.gold.description",
       "type": "QuestItem"
     }
   ]

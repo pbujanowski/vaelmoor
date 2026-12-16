@@ -1,0 +1,316 @@
+{
+  "upgrades": [
+    {
+      "itemId": "RustyBlade",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "RustyBlade",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "RustyBlade",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 12
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "VanguardSword",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "VanguardSword",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 4
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "VanguardSword",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 12
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "StalkerDagger",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "StalkerDagger",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "GraveMoss",
+          "quantity": 4
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "StalkerDagger",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 12
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "HunterLongbow",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 3.5,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "HunterLongbow",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 6
+        }
+      ],
+      "damageBonus": 3.5,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "HunterLongbow",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 15
+        }
+      ],
+      "damageBonus": 3.5,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WitchHunterCrossbow",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 2
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WitchHunterCrossbow",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "GraveMoss",
+          "quantity": 4
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WitchHunterCrossbow",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 15
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WatchmanHalberd",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 3
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WatchmanHalberd",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 6
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "WatchmanHalberd",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 18
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "ShadowfangKris",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 3
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "ShadowfangKris",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "GraveMoss",
+          "quantity": 6
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "ShadowfangKris",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "WolfPelt",
+          "quantity": 18
+        }
+      ],
+      "damageBonus": 3.0,
+      "windupReduction": 0.015
+    },
+    {
+      "itemId": "BlessedRepeater",
+      "level": 1,
+      "goldCost": 50,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 3
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "BlessedRepeater",
+      "level": 2,
+      "goldCost": 120,
+      "materials": [
+        {
+          "itemId": "GraveMoss",
+          "quantity": 6
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    },
+    {
+      "itemId": "BlessedRepeater",
+      "level": 3,
+      "goldCost": 240,
+      "materials": [
+        {
+          "itemId": "CorruptedIron",
+          "quantity": 18
+        }
+      ],
+      "damageBonus": 4.0,
+      "windupReduction": 0.02
+    }
+  ]
+}

@@ -14,7 +14,8 @@
       "maxHealth": 160,
       "maxStamina": 110,
       "staminaRegenRate": 16,
-      "nextLevelXP": 100
+      "nextLevelXP": 100,
+      "startingGold": 120
     },
     {
       "id": "Stalker",
@@ -29,7 +30,8 @@
       "maxHealth": 110,
       "maxStamina": 130,
       "staminaRegenRate": 24,
-      "nextLevelXP": 100
+      "nextLevelXP": 100,
+      "startingGold": 120
     },
     {
       "id": "WitchHunter",
@@ -45,7 +47,8 @@
       "maxHealth": 130,
       "maxStamina": 120,
       "staminaRegenRate": 19,
-      "nextLevelXP": 100
+      "nextLevelXP": 100,
+      "startingGold": 120
     }
   ]
 }

@@ -120,6 +120,9 @@ public sealed class InteractionSystem : ISystem
         LastInteractedNpc = npcEntity;
         LastTransitionedQuestId = string.Empty;
 
+        // The game listens for this event to open the shop overlay of a merchant NPC (T7.5).
+        _events.Publish(new NpcInteractedEvent(player, npcEntity, npc.NpcId));
+
         if (string.IsNullOrWhiteSpace(npc.QuestId))
         {
             return;

@@ -99,10 +99,28 @@ public struct StatsComponent
     public float MeleeDamageBuffRemaining;
 
     /// <summary>
-    /// True while a lit lantern exposes this entity's weakness, so incoming attacks deal bonus damage (T3.4).
-    /// Written by <see cref="Systems.StealthSystem"/> for monsters near the lamp and read by the combat systems.
+    /// Damage multiplier against <see cref="Faction.HostileMonster"/> targets from a Silver Bolt (T7.5);
+    /// <c>1.0</c> when no bolt is loaded.
     /// </summary>
+    public float MonsterDamageMultiplier;
+
+    /// <summary>Seconds left of the Silver Bolt monster damage bonus; zero when unloaded (T7.5).</summary>
+    public float MonsterDamageBuffRemaining;
+
+    /// <summary>Seconds left of the Fire Oil coating on the equipped weapon; zero when uncoated (T7.5).</summary>
+    public float WeaponIgniteRemaining;
+
+    /// <summary>Burn damage per second applied by a Fire Oil coated weapon (T7.5).</summary>
+    public float WeaponIgniteDamagePerSecond;
+
+    /// <summary>Seconds one Fire Oil hit keeps its target burning (T7.5).</summary>
+    public float WeaponIgniteBurnDuration;
+
+    /// <summary>True while a lit lantern exposes this entity's weakness, so incoming attacks deal bonus damage (T3.4).</summary>
     public bool IsLanternExposed;
+
+    /// <summary>True while the entity burns from a Fire Oil hit; burning creatures also count as exposed (T7.5).</summary>
+    public bool IsIgnited;
 
     public StatsComponent(string classId, DefensiveStyle defensiveStyle)
     {
@@ -125,6 +143,12 @@ public struct StatsComponent
         LanternFuel = MaxLanternFuel;
         MeleeDamageMultiplier = 1f;
         MeleeDamageBuffRemaining = 0f;
+        MonsterDamageMultiplier = 1f;
+        MonsterDamageBuffRemaining = 0f;
+        WeaponIgniteRemaining = 0f;
+        WeaponIgniteDamagePerSecond = 0f;
+        WeaponIgniteBurnDuration = 0f;
         IsLanternExposed = false;
+        IsIgnited = false;
     }
 }
