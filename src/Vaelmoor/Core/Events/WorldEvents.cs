@@ -49,6 +49,35 @@ public readonly struct DreadThresholdChangedEvent
     public Components.DreadThreshold Current { get; }
 }
 
+/// <summary>
+/// Published by <see cref="Systems.DreadHallucinationSystem"/> when a high-Dread episode produces a phantom sound
+/// (T7.4). <see cref="Services.AudioService"/> subscribes to it, so the hallucination system never calls audio
+/// directly (AGENTS.md event-driven rule). The cue is real audio at a real position — the horror is that no
+/// entity is there.
+/// </summary>
+public readonly struct PhantomSoundEvent
+{
+    public PhantomSoundEvent(int playerId, Vector2 position, string cueKey, float pitch)
+    {
+        PlayerId = playerId;
+        Position = position;
+        CueKey = cueKey ?? string.Empty;
+        Pitch = pitch;
+    }
+
+    /// <summary>Player entity that is hallucinating; the listener.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>World position the cue appears to come from; a point behind the player.</summary>
+    public Vector2 Position { get; }
+
+    /// <summary>Audio key of the phantom cue, for example <c>sfx_phantom_whisper</c>.</summary>
+    public string CueKey { get; }
+
+    /// <summary>Cue pitch offset in the <c>-1..1</c> MonoGame range, so repeated whispers never sound identical.</summary>
+    public float Pitch { get; }
+}
+
 /// <summary>Reason why the lantern cannot be lit or went out.</summary>
 public enum LanternUnavailableReason
 {

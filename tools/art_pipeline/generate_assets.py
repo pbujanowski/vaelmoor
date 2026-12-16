@@ -634,6 +634,67 @@ def draw_mireghoul() -> Canvas:
     return c
 
 
+def draw_shadowstalker() -> Canvas:
+    """Tattered hooded wraith: a light-dissolving shadow stalker hallucination (T7.4)."""
+    c = Canvas(STANDARD_SIZE)
+
+    cloak = (0x1C, 0x1F, 0x22)  # Cowl shadow
+    body = (0x2B, 0x2A, 0x26)  # Stalker leg
+    tatter = (0x16, 0x18, 0x1E)  # Visor slit
+
+    # Ragged cloak silhouette; the lowest tatters reach the y=108 foot anchor.
+    c.poly(
+        [
+            (45, 40),
+            (52, 28),
+            (64, 14),
+            (76, 28),
+            (83, 40),
+            (88, 74),
+            (82, 90),
+            (86, 100),
+            (78, 96),
+            (74, 108),
+            (68, 97),
+            (64, 108),
+            (60, 97),
+            (54, 108),
+            (50, 96),
+            (42, 100),
+            (46, 90),
+            (40, 74),
+        ],
+        cloak,
+    )
+
+    # Inner robe and ragged hem.
+    c.rect(50, 42, 78, 92, body)
+    c.poly([(50, 88), (78, 88), (74, 104), (64, 98), (56, 104)], body)
+
+    # Shoulders and long reaching arms ending in pale claws.
+    c.ellipse(48, 44, 9, 7, cloak)
+    c.ellipse(80, 44, 9, 7, cloak)
+    c.line(46, 50, 36, 78, cloak, 5)
+    c.line(82, 50, 92, 78, cloak, 5)
+    c.line(36, 78, 32, 88, tatter, 2)
+    c.line(92, 78, 96, 88, tatter, 2)
+    c.rect(33, 86, 35, 92, TEAL)
+    c.rect(93, 86, 95, 92, TEAL)
+
+    # Hood cowl and the void where a face should be.
+    c.ellipse(64, 33, 16, 17, cloak)
+    c.ellipse(64, 36, 11, 13, DARK)
+    c.rect(50, 40, 78, 47, cloak)
+    c.rect(52, 44, 76, 47, TEAL_DARK)
+
+    c.outline(thickness=1)
+
+    # Teal eyes survive the outline.
+    c.rect(57, 34, 60, 36, TEAL_LIGHT)
+    c.rect(68, 34, 71, 36, TEAL_LIGHT)
+    return c
+
+
 def draw_cursedstag() -> Canvas:
     c = Canvas(STANDARD_SIZE)
 
@@ -1211,6 +1272,7 @@ def build_sprites() -> dict[str, Canvas]:
         face=SKIN_DARK,
     )
     sprites["enemy_mireghoul"] = draw_mireghoul()
+    sprites["enemy_shadowstalker"] = draw_shadowstalker()
     sprites["enemy_cursedstag"] = draw_cursedstag()
     sprites["enemy_cultistacolyte"] = draw_humanoid(
         cloak=(0x2E, 0x24, 0x3A),
@@ -1805,6 +1867,59 @@ def _sfx_dread_terrified() -> list[float]:
     return samples
 
 
+def _sfx_phantom_whisper() -> list[float]:
+    length = int(0.9 * AUDIO_RATE)
+    samples = []
+    rng = random.Random(0x7A11)
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        vibrato = 1.0 + (0.03 * math.sin(TAU * 5.5 * time))
+        whisper = (
+            math.sin(TAU * 320.0 * time * vibrato) * 0.18
+            + math.sin(TAU * 487.0 * time) * 0.10
+            + math.sin(TAU * 641.0 * time) * 0.05
+        )
+        breath = (rng.random() * 2.0 - 1.0) * 0.12
+        envelope = min(1.0, progress * 8.0) * (1.0 - progress) ** 1.4
+        samples.append((whisper + breath) * envelope)
+
+    return samples
+
+
+def _sfx_phantom_footstep() -> list[float]:
+    length = int(0.42 * AUDIO_RATE)
+    samples = []
+    rng = random.Random(0xF007)
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        thud = math.sin(TAU * 96.0 * time) * math.exp(-9.0 * time) * 0.5
+        scrape = (rng.random() * 2.0 - 1.0) * math.exp(-14.0 * time) * 0.18
+        envelope = min(1.0, progress * 60.0)
+        samples.append((thud + scrape) * envelope)
+
+    return samples
+
+
+def _sfx_phantom_breath() -> list[float]:
+    length = int(0.75 * AUDIO_RATE)
+    samples = []
+    rng = random.Random(0xB4EA)
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        rasp = (rng.random() * 2.0 - 1.0) * (0.16 + (0.10 * math.sin(TAU * 3.0 * time)))
+        tone = math.sin(TAU * 148.0 * time) * 0.10
+        envelope = min(1.0, progress * 6.0) * (1.0 - progress) ** 0.8
+        samples.append((rasp + tone) * envelope)
+
+    return samples
+
+
 def _ffmpeg(*args: str) -> None:
     result = subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
@@ -1891,6 +2006,9 @@ def build_audio() -> None:
         "sfx_portal_enter": _sfx_portal_enter,
         "sfx_dread_rattled": _sfx_dread_rattled,
         "sfx_dread_terrified": _sfx_dread_terrified,
+        "sfx_phantom_whisper": _sfx_phantom_whisper,
+        "sfx_phantom_footstep": _sfx_phantom_footstep,
+        "sfx_phantom_breath": _sfx_phantom_breath,
     }
 
     for name, factory in effects.items():
@@ -1959,7 +2077,7 @@ def main() -> int:
 
         build_audio()
 
-    print(f"Generated {len(sprites)} sprites and 20 audio assets.")
+    print(f"Generated {len(sprites)} sprites and 23 audio assets.")
     return 0
 
 

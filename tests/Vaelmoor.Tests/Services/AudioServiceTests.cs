@@ -40,6 +40,7 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(1, _events.SubscriberCount<ItemCollectedEvent>());
         Assert.Equal(1, _events.SubscriberCount<HitDefendedEvent>());
         Assert.Equal(1, _events.SubscriberCount<DreadThresholdChangedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<PhantomSoundEvent>());
         Assert.Equal(1, _events.SubscriberCount<ZoneChangedEvent>());
     }
 
@@ -203,6 +204,7 @@ public sealed class AudioServiceTests : IDisposable
 
         Assert.Equal(0, _events.SubscriberCount<DamageDealtEvent>());
         Assert.Equal(0, _events.SubscriberCount<DreadThresholdChangedEvent>());
+        Assert.Equal(0, _events.SubscriberCount<PhantomSoundEvent>());
         Assert.Equal(0, _events.SubscriberCount<ZoneChangedEvent>());
         Assert.True(_output.Disposed);
 
