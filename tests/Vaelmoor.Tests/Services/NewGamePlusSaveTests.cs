@@ -310,6 +310,117 @@ public sealed class NewGamePlusSaveTests : IDisposable
     }
 
     [Fact]
+    public void SaveLoadRoundTripRestoresEveryPersistedProgressionState()
+    {
+        int source = CreatePlayer();
+        PopulateProgress(source);
+
+        int wolf = _entities.CreateEntity();
+        _entities.AddComponent(wolf, new StatsComponent("DireWolf", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 0f,
+            MaxHealth = 10f,
+        });
+        _events.Publish(new EntityDiedEvent(wolf, source));
+        _service.NewGamePlusCycle = 2;
+
+        Assert.True(_service.Save(source, "AshSwamp"));
+
+        EntityManager entities = new();
+        EventBus events = new();
+        using QuestService quests = new(entities, events, _quests, _enemies);
+        InventoryService inventory = new(entities, _items, UpgradeCatalog.Load());
+        using BestiaryService bestiary = new(entities, events);
+        using RunTelemetry telemetry = new(entities, events);
+        WorldPropSystem worldProps = new(entities, events, bestiary);
+        using SaveService save = new(
+            entities,
+            quests,
+            inventory,
+            _saveDirectory,
+            worldProps: worldProps,
+            bestiary: bestiary,
+            telemetry: telemetry,
+            events: events);
+
+        SaveData loaded = Assert.IsType<SaveData>(save.Load());
+        Assert.Equal("Vanguard", loaded.ClassId);
+        Assert.Equal(4, loaded.Level);
+        Assert.Equal(120, loaded.CurrentXP);
+        Assert.Equal(340, loaded.NextLevelXP);
+        Assert.Equal(18, loaded.Attributes.Strength);
+        Assert.Equal(10, loaded.Attributes.Dexterity);
+        Assert.Equal(18, loaded.Attributes.Vitality);
+        Assert.Equal(14, loaded.Attributes.Endurance);
+        Assert.Equal(2, loaded.UnlockedSkills["swordMastery"]);
+        Assert.Equal(450, loaded.Gold);
+        Assert.Equal("ExecutionersIronBrand", loaded.EquippedRelicId);
+        Assert.Equal("AshSwamp", loaded.LastCampfireZoneId);
+        Assert.Equal(2, loaded.NewGamePlusCycle);
+        Assert.Contains("warden_trusted", loaded.WorldFlags);
+        Assert.Contains("AshSwampGate", loaded.UnlockedShortcuts);
+        Assert.Equal(8, loaded.BestiaryKnowledge["DireWolf"]);
+        Assert.Equal("B", loaded.ResolvedBranches["Hunt"]);
+        Assert.Equal(0.8f, loaded.CampUpgradeCostMultiplier, 3);
+        ActiveQuestSaveData savedQuest = Assert.Single(loaded.ActiveQuests);
+        Assert.Equal("Hunt", savedQuest.QuestId);
+        Assert.Equal(1, savedQuest.ObjectiveProgress[0]);
+        Assert.Contains("Gather", loaded.CompletedQuestIds);
+
+        int target = CreatePlayer(entities);
+        Assert.True(save.Apply(target, loaded));
+
+        StatsComponent stats = entities.GetPool<StatsComponent>().Get(target);
+        Assert.Equal(4, stats.Level);
+        Assert.Equal(120, stats.CurrentXP);
+        Assert.Equal(18, stats.Strength);
+        Assert.Equal(10, stats.Dexterity);
+        Assert.Equal(18, stats.Vitality);
+        Assert.Equal(14, stats.Endurance);
+        Assert.Equal(220f, stats.MaxHealth, 3);
+        Assert.Equal(180f, stats.CurrentHealth, 3);
+        Assert.Equal(120f, stats.MaxStamina, 3);
+        Assert.Equal(90f, stats.CurrentStamina, 3);
+        Assert.Equal(72f, stats.CurrentDread, 3);
+        Assert.Equal(18f, stats.LanternFuel, 3);
+        Assert.Equal(0.8f, stats.DreadAccumulationMultiplier, 3);
+        Assert.Equal(1.2f, stats.LanternFuelEfficiencyMultiplier, 3);
+        Assert.Equal(1.1f, stats.AllDamageMultiplier, 3);
+        Assert.Equal(5f, stats.MinDreadFloor, 3);
+
+        InventoryComponent restoredInventory = entities.GetPool<InventoryComponent>().Get(target);
+        Assert.Equal(450, restoredInventory.Gold);
+        Assert.Equal("ExecutionersIronBrand", restoredInventory.EquippedRelicId);
+        Assert.Contains(restoredInventory.Items, slot => slot.ItemId == RustyBlade && slot.Quantity == 1 && slot.UpgradeLevel == 2);
+        Assert.Contains(restoredInventory.Items, slot => slot.ItemId == HealingDraught && slot.Quantity == 2);
+
+        EquipmentComponent equipment = entities.GetPool<EquipmentComponent>().Get(target);
+        Assert.Equal(RustyBlade, equipment.MainHandItemId);
+        Assert.Equal(2, equipment.MainHandUpgradeLevel);
+        Assert.Equal(IronShield, equipment.OffHandItemId);
+        Assert.Equal(RaggedCloak, equipment.ArmorItemId);
+
+        SkillComponent skills = entities.GetPool<SkillComponent>().Get(target);
+        Assert.Equal(2, skills.UnspentAttributePoints);
+        Assert.Equal(1, skills.UnspentSkillPoints);
+        Assert.Equal(2, skills.UnlockedSkills["swordMastery"]);
+
+        Assert.Equal(QuestState.InProgress, quests.GetState("Hunt"));
+        Assert.Equal(1, quests.FindActiveQuest("Hunt")!.GetObjectiveProgress(0));
+        Assert.Equal(QuestState.Completed, quests.GetState("Gather"));
+        Assert.Contains("warden_trusted", quests.WorldFlags);
+        Assert.Equal("B", quests.ResolvedBranches["Hunt"]);
+        Assert.Equal(0.8f, quests.CampUpgradeCostMultiplier, 3);
+        Assert.Contains("AshSwampGate", worldProps.UnlockedShortcuts);
+        Assert.Equal(8, bestiary.GetKnowledge("DireWolf"));
+        Assert.Equal(2, telemetry.NewGamePlusCycle);
+        Assert.Equal(3, telemetry.EnemiesSlain);
+        Assert.Equal(1, telemetry.ParriesLanded);
+        Assert.Equal(42.5f, telemetry.PlayTimeSeconds, 3);
+        Assert.Equal(2, save.NewGamePlusCycle);
+    }
+
+    [Fact]
     public void CampaignVictoryEventMarksTheCampaignCompletedAndKeepsTheHighestCycle()
     {
         _events.Publish(new CampaignVictoryEvent(2, 12, 5, 90f));
@@ -376,11 +487,16 @@ public sealed class NewGamePlusSaveTests : IDisposable
 
     private int CreatePlayer()
     {
-        int player = _entities.CreateEntity();
+        return CreatePlayer(_entities);
+    }
 
-        _entities.AddComponent(player, new TransformComponent(Vector2.Zero));
-        _entities.AddComponent(player, new PlayerTagComponent());
-        _entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+    private static int CreatePlayer(EntityManager entities)
+    {
+        int player = entities.CreateEntity();
+
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
         {
             Level = 4,
             CurrentXP = 120,
@@ -401,22 +517,22 @@ public sealed class NewGamePlusSaveTests : IDisposable
             AllDamageMultiplier = 1.1f,
             MinDreadFloor = 5f,
         });
-        _entities.AddComponent(player, new InventoryComponent
+        entities.AddComponent(player, new InventoryComponent
         {
             Gold = 450,
             EquippedRelicId = "ExecutionersIronBrand",
         });
-        _entities.AddComponent(player, new EquipmentComponent());
-        _entities.AddComponent(player, new SkillComponent(2, 1));
+        entities.AddComponent(player, new EquipmentComponent());
+        entities.AddComponent(player, new SkillComponent(2, 1));
 
-        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
+        InventoryComponent inventory = entities.GetPool<InventoryComponent>().Get(player);
         inventory.Items.Add(new InventorySlot(RustyBlade, 1, 2));
         inventory.Items.Add(new InventorySlot(IronShield, 1));
         inventory.Items.Add(new InventorySlot(RaggedCloak, 1));
         inventory.Items.Add(new InventorySlot(Lantern, 1));
         inventory.Items.Add(new InventorySlot(HealingDraught, 2));
 
-        SkillComponent skills = _entities.GetPool<SkillComponent>().Get(player);
+        SkillComponent skills = entities.GetPool<SkillComponent>().Get(player);
         skills.UnlockedSkills["swordMastery"] = 2;
 
         return player;

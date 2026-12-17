@@ -84,14 +84,14 @@ public sealed class PauseMenuOverlay : IDisposable
     private readonly string[] _optionLabels = new string[OptionCount];
     private readonly string[] _controlLines = new string[ControlRowCount];
 
-    private string _titleLabel = "PAUSED";
-    private string _hintLabel = "W/S: NAVIGATE   ENTER / A: SELECT   ESC / START: RESUME";
-    private string _lastSavedTemplate = "Last rested at {0}";
-    private string _lastSavedUnknownLabel = "No rest recorded yet";
+    private string _titleLabel = string.Empty;
+    private string _hintLabel = string.Empty;
+    private string _lastSavedTemplate = string.Empty;
+    private string _lastSavedUnknownLabel = string.Empty;
     private string _lastSavedLabel = string.Empty;
     private string _lastRestZoneId = "VaelmoorCamp";
-    private string _controlsTitleLabel = "CONTROLS REFERENCE";
-    private string _controlsHintLabel = "ESC / B: BACK";
+    private string _controlsTitleLabel = string.Empty;
+    private string _controlsHintLabel = string.Empty;
 
     private int _selectedOption;
     private float _selectionRepeatTimer;

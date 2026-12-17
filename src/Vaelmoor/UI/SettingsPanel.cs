@@ -90,10 +90,10 @@ public sealed class SettingsPanel : IDisposable
     private readonly string[] _displayModeLabels = new string[3];
     private readonly string[] _languageLabels = new string[2];
 
-    private string _titleLabel = "SETTINGS";
-    private string _onLabel = "On";
-    private string _offLabel = "Off";
-    private string _hintLabel = "W/S: SELECT   A/D: ADJUST   ESC / B: BACK";
+    private string _titleLabel = string.Empty;
+    private string _onLabel = string.Empty;
+    private string _offLabel = string.Empty;
+    private string _hintLabel = string.Empty;
     private float _selectionRepeatTimer;
     private float _adjustRepeatTimer;
     private bool _disposed;

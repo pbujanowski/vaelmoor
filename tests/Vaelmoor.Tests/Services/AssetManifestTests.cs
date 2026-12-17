@@ -261,6 +261,22 @@ public sealed class AssetManifestTests : IDisposable
     }
 
     [Fact]
+    public void MissingDirectionalVariantsFallBackToNullAndWarnOncePerKey()
+    {
+        string path = WriteManifest("""
+        { "assets": [ { "key": "player_vanguard", "path": "Sprites/player_vanguard.png" } ] }
+        """);
+        List<string> warnings = new();
+        using AssetManager assets = new(AssetManifest.Load(path), Path.Combine(_directory, "Raw"), warningSink: warnings.Add);
+
+        Assert.Null(assets.GetTexture("player_vanguard_up"));
+        Assert.Null(assets.GetTexture("player_vanguard_up"));
+        Assert.Null(assets.GetTexture("player_vanguard_side"));
+        Assert.Null(assets.GetTexture("player_vanguard_side"));
+        Assert.Equal(2, warnings.Count);
+    }
+
+    [Fact]
     public void AssetManagerRejectsNullArguments()
     {
         Assert.Throws<ArgumentNullException>(() => new AssetManager(null!, _directory));

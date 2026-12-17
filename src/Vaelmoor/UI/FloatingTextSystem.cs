@@ -153,20 +153,6 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the lore discovery banner (T8.4).</summary>
     public const string LoreDiscoveredLocalizationKey = "world.prop.loreDiscovered";
 
-    // Fallback labels for a headless system without a localization service. Player-facing text comes from JSON.
-    private static readonly string _critLabel = "CRIT!";
-    private static readonly string _backstabLabel = "BACKSTAB!";
-    private static readonly string _parryLabel = "PARRY!";
-    private static readonly string _dodgeLabel = "DODGE!";
-    private static readonly string _dreadMaxLabel = "DREAD MAX";
-    private static readonly string _dreadRattledLabel = "RATTLED";
-    private static readonly string _dreadTerrifiedLabel = "TERRIFIED";
-    private static readonly string _lanternNotEquippedLabel = "NO LANTERN";
-    private static readonly string _lanternNoOilLabel = "NO OIL";
-    private static readonly string _gateLockedLabel = "LOCKED FROM THE OTHER SIDE";
-    private static readonly string _gateUnlockedLabel = "SHORTCUT UNLOCKED";
-    private static readonly string _loreDiscoveredLabel = "LORE DISCOVERED";
-
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
     private static readonly Color _backstabColor = new(255, 168, 72);
@@ -298,32 +284,17 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>The whole pool, including inactive slots. Tests use it to inspect the spawned popups.</summary>
     public ReadOnlySpan<FloatingText> Popups => _popups;
 
-    /// <summary>Text a popup of this kind shows: the localized tag, or the built-in fallback without a localization service.</summary>
+    /// <summary>Text a popup of this kind shows: the localized tag, or its localization key without a service.</summary>
     public string GetLabel(FloatingTextKind kind)
     {
         int index = (int)kind;
         return (uint)index < (uint)_labels.Length ? _labels[index] : string.Empty;
     }
 
-    /// <summary>Fixed tag of a popup kind; the damage popup has no tag and returns an empty string.</summary>
+    /// <summary>Localization key of a popup kind; player-facing text never lives in code.</summary>
     public static string GetTagLabel(FloatingTextKind kind)
     {
-        return kind switch
-        {
-            FloatingTextKind.Crit => _critLabel,
-            FloatingTextKind.Backstab => _backstabLabel,
-            FloatingTextKind.Parry => _parryLabel,
-            FloatingTextKind.Dodge => _dodgeLabel,
-            FloatingTextKind.DreadMax => _dreadMaxLabel,
-            FloatingTextKind.DreadRattled => _dreadRattledLabel,
-            FloatingTextKind.DreadTerrified => _dreadTerrifiedLabel,
-            FloatingTextKind.LanternNotEquipped => _lanternNotEquippedLabel,
-            FloatingTextKind.LanternNoOil => _lanternNoOilLabel,
-            FloatingTextKind.GateLocked => _gateLockedLabel,
-            FloatingTextKind.GateUnlocked => _gateUnlockedLabel,
-            FloatingTextKind.LoreDiscovered => _loreDiscoveredLabel,
-            _ => string.Empty,
-        };
+        return GetLocalizationKey(kind);
     }
 
     /// <summary>Localization key of a tag popup; the damage popup has no tag and returns an empty key.</summary>
@@ -603,7 +574,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         };
     }
 
-    /// <summary>Localized tag text, or the built-in label when no service (or no key) is available.</summary>
+    /// <summary>Localized tag text, or its localization key when no service (or no key) is available.</summary>
     private static string ResolveLabel(FloatingTextKind kind, LocalizationService? localization)
     {
         string fallback = GetTagLabel(kind);
