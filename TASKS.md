@@ -65,3 +65,6 @@
 - [x] **T8.4:** Lore Bestiary (Corpse/Altar Inspection & Hunting Tiers) & Cursed Relics
 - [x] **T8.5:** Victory Summary Screen, *Ashen Pilgrimage (NG+)* & End-to-End Headless Campaign Smoke Tests
 - [x] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`
+
+## Phase 9: Verification & QA
+- [x] **V3:** Headless End-to-End Gameplay Audit (`EndToEndAuditTests`) & Wiring Verification
