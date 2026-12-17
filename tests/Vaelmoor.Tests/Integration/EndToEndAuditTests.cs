@@ -56,7 +56,7 @@ public sealed class EndToEndAuditTests
         world.SetPlayerTransform(_arena, Vector2.UnitX);
 
         // Windup -> Active -> Recovery with one hit per swing.
-        int bandit =         world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
+        int bandit = world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
         float startHealth = world.HealthOf(bandit);
 
         world.PressKey(Keys.J);
@@ -80,7 +80,7 @@ public sealed class EndToEndAuditTests
 
         // Directional guard clank and guard break after two frontal hits.
         world.SetPlayerTransform(_arena, Vector2.UnitX);
-        int guarded =         world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: true);
+        int guarded = world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: true);
         world.Frame();
         Assert.True(world.DefenseOf(guarded).IsGuarding);
         int clanksBefore = world.Clanks.Count;
@@ -107,7 +107,7 @@ public sealed class EndToEndAuditTests
 
         // Timed parry staggers the attacker and leaves the player untouched.
         world.SetPlayerTransform(_arena, Vector2.UnitX);
-        int attacker =         world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
+        int attacker = world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
         world.HoldKeys(Keys.K);
         world.Frame();
         Assert.True(world.DefenseOf(world.Player).IsBlocking);
@@ -293,7 +293,7 @@ public sealed class EndToEndAuditTests
         world.SetPlayerTransform(_arena, Vector2.UnitX);
 
         // Baseline melee damage against a frozen bandit.
-        int firstBandit =         world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
+        int firstBandit = world.SpawnFrozenEnemy("DeserterBandit", _arena + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
         float firstHealth = world.HealthOf(firstBandit);
         world.AttackUntilActive();
         float damageBeforeUpgrade = firstHealth - world.HealthOf(firstBandit);
@@ -508,7 +508,7 @@ public sealed class EndToEndAuditTests
         Assert.True(world.CountItem(world.Player, "Lantern") >= 1);
 
         Vector2 offset = playerClass == PlayerClass.WitchHunter ? new Vector2(100f, 0f) : new Vector2(40f, 0f);
-        int bandit =         world.SpawnFrozenEnemy("DeserterBandit", _arena + offset, -Vector2.UnitX, guardCapable: false);
+        int bandit = world.SpawnFrozenEnemy("DeserterBandit", _arena + offset, -Vector2.UnitX, guardCapable: false);
         float startHealth = world.HealthOf(bandit);
 
         world.AttackUntilActive();
