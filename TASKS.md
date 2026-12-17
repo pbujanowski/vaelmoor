@@ -64,4 +64,4 @@
 - [x] **T8.3:** Final Boss Encounter — *"The Mire Sovereign"* (`256x256` Multi-Phase Arena & Lantern Weak-Point Exposure)
 - [x] **T8.4:** Lore Bestiary (Corpse/Altar Inspection & Hunting Tiers) & Cursed Relics
 - [x] **T8.5:** Victory Summary Screen, *Ashen Pilgrimage (NG+)* & End-to-End Headless Campaign Smoke Tests
-- [ ] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`
+- [x] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`

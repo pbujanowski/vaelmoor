@@ -112,6 +112,9 @@ public sealed class AudioService : IDisposable
     private string _ambientKey = string.Empty;
     private string _previousAmbientKey = string.Empty;
     private float _fadeElapsed;
+    private float _masterVolume = 1f;
+    private float _sfxVolume = 1f;
+    private float _ambientVolumeGain = 1f;
     private Vector2 _listener;
     private bool _disposed;
 
@@ -160,10 +163,36 @@ public sealed class AudioService : IDisposable
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
-    public float MasterVolume { get; set; } = 1f;
+    public float MasterVolume
+    {
+        get => _masterVolume;
+        set => _masterVolume = ClampVolume(value);
+    }
 
     /// <summary>Gain of one-shot cues on top of <see cref="MasterVolume"/>, in the 0..1 range.</summary>
-    public float SfxVolume { get; set; } = 1f;
+    public float SfxVolume
+    {
+        get => _sfxVolume;
+        set => _sfxVolume = ClampVolume(value);
+    }
+
+    /// <summary>Gain of ambient loops on top of <see cref="MasterVolume"/>, in the 0..1 range (T8.6).</summary>
+    public float AmbientVolumeGain
+    {
+        get => _ambientVolumeGain;
+        set
+        {
+            float clamped = ClampVolume(value);
+
+            if (clamped == _ambientVolumeGain)
+            {
+                return;
+            }
+
+            _ambientVolumeGain = clamped;
+            RefreshAmbientVolumes();
+        }
+    }
 
     /// <summary>Distance in pixels at which a cue fades to silence.</summary>
     public float HearingDistance { get; }
@@ -177,7 +206,7 @@ public sealed class AudioService : IDisposable
     /// <summary>Ambient loop that is fading out after a zone change; empty when no crossfade runs.</summary>
     public string PreviousAmbientKey => _previousAmbientKey;
 
-    /// <summary>Current volume of <see cref="AmbientKey"/>, already scaled by <see cref="MasterVolume"/>.</summary>
+    /// <summary>Current volume of <see cref="AmbientKey"/>, already scaled by <see cref="MasterVolume"/> and <see cref="AmbientVolumeGain"/>.</summary>
     public float AmbientVolume { get; private set; }
 
     /// <summary>Current volume of <see cref="PreviousAmbientKey"/>.</summary>
@@ -226,6 +255,17 @@ public sealed class AudioService : IDisposable
         return -MathF.Min(MathF.Max(amount, 0f) / 200f, 0.2f);
     }
 
+    /// <summary>Applies the three persisted settings volume channels at once (T8.6).</summary>
+    public void SetVolumes(float master, float sfx, float ambient)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        _masterVolume = ClampVolume(master);
+        _sfxVolume = ClampVolume(sfx);
+        _ambientVolumeGain = ClampVolume(ambient);
+        RefreshAmbientVolumes();
+    }
+
     /// <summary>Advances the ambient crossfade and keeps the listener on the player.</summary>
     public void Update(float dt)
     {
@@ -236,7 +276,7 @@ public sealed class AudioService : IDisposable
 
         if (_fadeElapsed >= _crossfadeSeconds)
         {
-            AmbientVolume = _ambientKey.Length > 0 ? MasterVolume : 0f;
+            AmbientVolume = EffectiveAmbientVolume(1f, _ambientKey);
             return;
         }
 
@@ -389,7 +429,7 @@ public sealed class AudioService : IDisposable
         }
 
         string cue = evt.Current == DreadThreshold.Terrified ? DreadTerrifiedCue : DreadRattledCue;
-        float volume = Math.Clamp(SfxVolume * MasterVolume, 0f, 1f);
+        float volume = Math.Clamp(_sfxVolume * _masterVolume, 0f, 1f);
 
         if (volume <= 0f)
         {
@@ -426,7 +466,7 @@ public sealed class AudioService : IDisposable
     private void PlayCue(string key, Vector2 position, float pitch)
     {
         float distance = Vector2.Distance(position, _listener);
-        float volume = GetDistanceVolume(distance, HearingDistance) * SfxVolume * MasterVolume;
+        float volume = GetDistanceVolume(distance, HearingDistance) * _sfxVolume * _masterVolume;
 
         if (volume <= 0f)
         {
@@ -467,10 +507,9 @@ public sealed class AudioService : IDisposable
     private void ApplyAmbientVolumes(float progress)
     {
         float clamped = Math.Clamp(progress, 0f, 1f);
-        float master = Math.Clamp(MasterVolume, 0f, 1f);
 
-        AmbientVolume = _ambientKey.Length > 0 ? clamped * master : 0f;
-        PreviousAmbientVolume = _previousAmbientKey.Length > 0 ? (1f - clamped) * master : 0f;
+        AmbientVolume = EffectiveAmbientVolume(clamped, _ambientKey);
+        PreviousAmbientVolume = EffectiveAmbientVolume(1f - clamped, _previousAmbientKey);
 
         if (_ambientKey.Length > 0)
         {
@@ -494,12 +533,57 @@ public sealed class AudioService : IDisposable
         }
 
         PreviousAmbientVolume = 0f;
-        AmbientVolume = _ambientKey.Length > 0 ? Math.Clamp(MasterVolume, 0f, 1f) : 0f;
+        AmbientVolume = EffectiveAmbientVolume(1f, _ambientKey);
 
         if (_ambientKey.Length > 0)
         {
             _output.SetLoopVolume(_ambientKey, AmbientVolume);
         }
+    }
+
+    /// <summary>Re-applies the current gain to running loops when a persisted volume changes mid-scene.</summary>
+    private void RefreshAmbientVolumes()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_fadeElapsed >= _crossfadeSeconds)
+        {
+            PreviousAmbientVolume = 0f;
+            AmbientVolume = EffectiveAmbientVolume(1f, _ambientKey);
+        }
+        else
+        {
+            ApplyAmbientVolumes(_fadeElapsed / _crossfadeSeconds);
+            return;
+        }
+
+        if (_ambientKey.Length > 0)
+        {
+            _output.SetLoopVolume(_ambientKey, AmbientVolume);
+        }
+
+        if (_previousAmbientKey.Length > 0)
+        {
+            _output.SetLoopVolume(_previousAmbientKey, PreviousAmbientVolume);
+        }
+    }
+
+    private float EffectiveAmbientVolume(float fadeFactor, string key)
+    {
+        if (key.Length == 0)
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(fadeFactor * _masterVolume * _ambientVolumeGain, 0f, 1f);
+    }
+
+    private static float ClampVolume(float value)
+    {
+        return float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 1f;
     }
 }
 

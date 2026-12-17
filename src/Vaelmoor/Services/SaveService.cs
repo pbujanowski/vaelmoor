@@ -396,10 +396,16 @@ public sealed class SaveService : IDisposable
     {
         SaveData? current = Capture(playerId, lastCampfireZoneId);
 
-        if (current is null)
-        {
-            return null;
-        }
+        return current is null ? null : CreateNewGamePlusSave(current, lastCampfireZoneId);
+    }
+
+    /// <summary>
+    /// Builds and writes the next Ashen Pilgrimage cycle from an already loaded snapshot, so the main menu can start
+    /// an NG+ run without a live player entity (T8.6). Returns the new snapshot.
+    /// </summary>
+    public SaveData? CreateNewGamePlusSave(SaveData current, string lastCampfireZoneId = "VaelmoorCamp")
+    {
+        ArgumentNullException.ThrowIfNull(current);
 
         int nextCycle = Math.Max(current.NewGamePlusCycle, NewGamePlusCycle) + 1;
         float maxHealth = current.MaxHealth > 0f ? current.MaxHealth : 1f;
