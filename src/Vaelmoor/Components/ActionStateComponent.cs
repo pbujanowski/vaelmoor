@@ -82,6 +82,12 @@ public struct ActionStateComponent
     /// <summary>Set by the animation system when the one-frame windup glint was emitted for the running swing (T7.2).</summary>
     public bool TelegraphGlintPlayed;
 
+    /// <summary>
+    /// Set by the AI system when an enemy wants to start an attack. The action state system consumes the request
+    /// on its next update, so systems never call another system directly (AGENTS.md decoupling rule).
+    /// </summary>
+    public bool AttackRequested;
+
     /// <summary>Action queued from a player input press; consumed when the current action is over.</summary>
     public ActionState? BufferedAction;
 

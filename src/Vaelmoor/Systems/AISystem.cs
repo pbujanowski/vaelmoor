@@ -78,15 +78,13 @@ public sealed class AISystem : ISystem
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<DetectionComponent> _detections;
     private readonly ComponentPool<DefenseComponent> _defenses;
-    private readonly ActionStateSystem _actionStates;
 
     // Advances once per update; it feeds the deterministic wander headings without per-entity state.
     private int _tick;
 
-    public AISystem(EntityManager entities, ActionStateSystem actionStates)
+    public AISystem(EntityManager entities)
     {
         ArgumentNullException.ThrowIfNull(entities);
-        ArgumentNullException.ThrowIfNull(actionStates);
 
         _entities = entities;
         _ais = entities.GetPool<AIComponent>();
@@ -97,7 +95,16 @@ public sealed class AISystem : ISystem
         _actions = entities.GetPool<ActionStateComponent>();
         _detections = entities.GetPool<DetectionComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
-        _actionStates = actionStates;
+    }
+
+    /// <summary>
+    /// Compatibility overload for callers that still pass the action state system. The AI system only writes the
+    /// <see cref="ActionStateComponent.AttackRequested"/> flag, so it holds no reference to the other system.
+    /// </summary>
+    public AISystem(EntityManager entities, ActionStateSystem actionStates)
+        : this(entities)
+    {
+        ArgumentNullException.ThrowIfNull(actionStates);
     }
 
     /// <summary>Steps every enemy through its state machine. Dead entities stop moving and do nothing else.</summary>
@@ -380,7 +387,11 @@ public sealed class AISystem : ISystem
 
         Vector2 direction = NormalizeOrZero(toTarget);
         Face(entity, direction);
-        _actionStates.TryStartAction(entity, ActionState.Attacking);
+
+        if (_actions.Contains(entity))
+        {
+            _actions.Get(entity).AttackRequested = true;
+        }
     }
 
     private void LoseTarget(int entity, ref AIComponent ai)

@@ -51,18 +51,6 @@ public struct WorldPropComponent
     /// <summary>Bestiary archetype this prop teaches when inspected.</summary>
     public string ArchetypeId;
 
-    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
-    public string LinkedArchetype;
-
-    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
-    public string LinkedArchetypeId;
-
-    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
-    public string BestiaryArchetypeId;
-
-    /// <summary>Alias for <see cref="ArchetypeId"/>.</summary>
-    public string TargetArchetypeId;
-
     /// <summary>Stable id of a one-way shortcut, used as the save key in <c>SaveData.UnlockedShortcuts</c>.</summary>
     public string PropId;
 

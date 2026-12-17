@@ -106,6 +106,7 @@ public sealed class ActionStateSystem : ISystem
             int entity = entities[i];
             ref ActionStateComponent state = ref _actions.Get(entity);
 
+            ConsumeAttackRequest(entity, ref state);
             AdvanceAction(entity, ref state, step);
             RefreshPassiveState(entity, ref state);
             RegenerateStamina(entity, in state, step);
@@ -127,6 +128,18 @@ public sealed class ActionStateSystem : ISystem
 
         ref ActionStateComponent state = ref _actions.Get(entity);
         return TryBeginAction(entity, ref state, action);
+    }
+
+    private void ConsumeAttackRequest(int entity, ref ActionStateComponent state)
+    {
+        if (!state.AttackRequested)
+        {
+            return;
+        }
+
+        // The request is one-shot: it drops even when the entity is busy or cannot pay the stamina cost.
+        state.AttackRequested = false;
+        TryBeginAction(entity, ref state, ActionState.Attacking);
     }
 
     private static bool IsPhasedAction(ActionState state)
