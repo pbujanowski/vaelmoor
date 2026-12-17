@@ -932,6 +932,19 @@ public sealed class QuestService : IDisposable
         CampUpgradeCostMultiplier = multiplier > 0f && float.IsFinite(multiplier) ? multiplier : 1f;
     }
 
+    /// <summary>
+    /// Clears every quest, world flag and branch consequence so a save snapshot or a new Ashen Pilgrimage cycle
+    /// starts from a clean world (T8.5).
+    /// </summary>
+    public void ResetProgress()
+    {
+        _activeQuests.Clear();
+        _completedQuestIds.Clear();
+        _worldFlags.Clear();
+        _resolvedBranches.Clear();
+        CampUpgradeCostMultiplier = 1f;
+    }
+
     /// <summary>Removes both event subscriptions. The bus keeps no reference to the service afterwards.</summary>
     public void Dispose()
     {

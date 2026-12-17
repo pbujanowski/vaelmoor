@@ -140,4 +140,19 @@ public sealed class SaveData
 
     /// <summary>Lantern oil in the <c>0..StatsComponent.MaxLanternFuel</c> range (T6.4); old saves load with a full flask.</summary>
     public float LanternFuel { get; set; } = Vaelmoor.Components.StatsComponent.MaxLanternFuel;
+
+    /// <summary>Ashen Pilgrimage cycle of the run (T8.5); zero for the first run, incremented on every NG+ start.</summary>
+    public int NewGamePlusCycle { get; set; }
+
+    /// <summary>Global flag that the campaign was completed at least once (T8.5); unlocks the NG+ option.</summary>
+    public bool HasCompletedCampaign { get; set; }
+
+    /// <summary>Enemies slain during the run (T8.5).</summary>
+    public int EnemiesSlain { get; set; }
+
+    /// <summary>Parries landed during the run (T8.5).</summary>
+    public int ParriesLanded { get; set; }
+
+    /// <summary>Play time of the run in seconds (T8.5).</summary>
+    public float PlayTimeSeconds { get; set; }
 }

@@ -113,11 +113,74 @@ public sealed class EnemyDefinition
 }
 
 /// <summary>
+/// Ashen Pilgrimage (New Game Plus) scaling rules, loaded from <c>Data/Progression/new_game_plus.json</c> (T8.5).
+/// Every per-cycle value is added to a <c>1.0</c> base, so cycle 1 with <c>0.35</c> scales health by <c>1.35x</c>.
+/// </summary>
+public sealed class NewGamePlusConfig
+{
+    public int MaxTrackedCycle { get; init; } = 7;
+
+    public float EnemyHealthMultiplierPerCycle { get; init; } = 0.35f;
+
+    public float EnemyDamageMultiplierPerCycle { get; init; } = 0.25f;
+
+    public float EnemyXpMultiplierPerCycle { get; init; } = 0.40f;
+
+    public float EnemyGoldMultiplierPerCycle { get; init; } = 0.50f;
+
+    public float DreadGainMultiplierPerCycle { get; init; } = 0.15f;
+
+    /// <summary>Fallback rules used when the data file is missing or broken (AGENTS.md fallback rule).</summary>
+    public static NewGamePlusConfig Default { get; } = new();
+
+    /// <summary>Clamps a cycle into <c>0..MaxTrackedCycle</c>, so cycles above the cap use the cap multipliers.</summary>
+    public int ClampCycle(int cycle)
+    {
+        return Math.Clamp(cycle, 0, Math.Max(MaxTrackedCycle, 0));
+    }
+
+    public float GetEnemyHealthMultiplier(int cycle)
+    {
+        return Scale(EnemyHealthMultiplierPerCycle, cycle);
+    }
+
+    public float GetEnemyDamageMultiplier(int cycle)
+    {
+        return Scale(EnemyDamageMultiplierPerCycle, cycle);
+    }
+
+    public float GetEnemyXpMultiplier(int cycle)
+    {
+        return Scale(EnemyXpMultiplierPerCycle, cycle);
+    }
+
+    public float GetEnemyGoldMultiplier(int cycle)
+    {
+        return Scale(EnemyGoldMultiplierPerCycle, cycle);
+    }
+
+    public float GetDreadGainMultiplier(int cycle)
+    {
+        return Scale(DreadGainMultiplierPerCycle, cycle);
+    }
+
+    private float Scale(float perCycle, int cycle)
+    {
+        float step = float.IsFinite(perCycle) ? MathF.Max(perCycle, 0f) : 0f;
+        return 1f + (step * ClampCycle(cycle));
+    }
+}
+
+/// <summary>
 /// Loads data-driven game definitions. A missing file, invalid JSON or malformed entry is reported through
 /// the warning sink and skipped; loading never throws because of user data (AGENTS.md fallback rule).
 /// </summary>
 public static class DataLoader
 {
+    public const string ProgressionFolderName = "Progression";
+
+    public const string NewGamePlusFileName = "new_game_plus.json";
+
     public const string DataDirectoryName = "Data";
 
     public const string ClassesFileName = "classes.json";
@@ -155,6 +218,14 @@ public static class DataLoader
     public const string EnemyTextureKeyPrefix = "enemy/";
 
     private const string ClassesFolderName = "Classes";
+
+    private static NewGamePlusConfig? _newGamePlusDefaults;
+
+    /// <summary>
+    /// Shipped Ashen Pilgrimage rules, loaded once from <c>Data/Progression/new_game_plus.json</c>. The loader
+    /// falls back to <see cref="NewGamePlusConfig.Default"/> when the file is missing or broken (T8.5).
+    /// </summary>
+    public static NewGamePlusConfig NewGamePlusDefaults => _newGamePlusDefaults ??= LoadNewGamePlusConfig();
 
     private const string EnemiesFolderName = "Enemies";
 
@@ -326,13 +397,83 @@ public static class DataLoader
         return new AIComponent(definition.Archetype.ToString(), spawnOrigin, definition.AggroRange, definition.AttackRange);
     }
 
+    /// <summary>Loads the shipped Ashen Pilgrimage rules from <c>{AppContext.BaseDirectory}/Data/Progression/new_game_plus.json</c>.</summary>
+    public static NewGamePlusConfig LoadNewGamePlusConfig(Action<string>? warningSink = null)
+    {
+        return LoadNewGamePlusConfig(Path.Combine(AppContext.BaseDirectory, DataDirectoryName, ProgressionFolderName), warningSink);
+    }
+
+    /// <summary>
+    /// Loads <c>new_game_plus.json</c> from <paramref name="progressionDirectory"/>. A missing or malformed file is
+    /// reported through the warning sink and <see cref="NewGamePlusConfig.Default"/> is returned.
+    /// </summary>
+    public static NewGamePlusConfig LoadNewGamePlusConfig(string progressionDirectory, Action<string>? warningSink = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(progressionDirectory);
+
+        Action<string> warn = warningSink ?? DefaultWarningSink;
+        string path = Path.Combine(progressionDirectory, NewGamePlusFileName);
+
+        if (!File.Exists(path))
+        {
+            warn($"New Game Plus data file not found: {path}");
+            return NewGamePlusConfig.Default;
+        }
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            NewGamePlusDto? dto = JsonSerializer.Deserialize<NewGamePlusDto>(json, _jsonOptions);
+
+            if (dto is null)
+            {
+                warn($"New Game Plus data file is empty or null: {path}");
+                return NewGamePlusConfig.Default;
+            }
+
+            return new NewGamePlusConfig
+            {
+                MaxTrackedCycle = Math.Max(dto.MaxTrackedCycle, 0),
+                EnemyHealthMultiplierPerCycle = NonNegative(dto.EnemyHealthMultiplierPerCycle),
+                EnemyDamageMultiplierPerCycle = NonNegative(dto.EnemyDamageMultiplierPerCycle),
+                EnemyXpMultiplierPerCycle = NonNegative(dto.EnemyXpMultiplierPerCycle),
+                EnemyGoldMultiplierPerCycle = NonNegative(dto.EnemyGoldMultiplierPerCycle),
+                DreadGainMultiplierPerCycle = NonNegative(dto.DreadGainMultiplierPerCycle),
+            };
+        }
+        catch (JsonException exception)
+        {
+            warn($"New Game Plus data file has invalid JSON ({path}): {exception.Message}");
+            return NewGamePlusConfig.Default;
+        }
+        catch (IOException exception)
+        {
+            warn($"New Game Plus data file could not be read ({path}): {exception.Message}");
+            return NewGamePlusConfig.Default;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            warn($"New Game Plus data file could not be read ({path}): {exception.Message}");
+            return NewGamePlusConfig.Default;
+        }
+    }
+
     /// <summary>
     /// Builds the runtime stats of an enemy from its definition: full health, the archetype attributes and the
-    /// placeholder stamina every entity needs to pay for a swing.
+    /// placeholder stamina every entity needs to pay for a swing. <paramref name="newGamePlusCycle"/> scales health,
+    /// attributes and the XP reward through <paramref name="newGamePlus"/> (T8.5).
     /// </summary>
-    public static StatsComponent CreateEnemyStats(EnemyDefinition definition)
+    public static StatsComponent CreateEnemyStats(
+        EnemyDefinition definition,
+        int newGamePlusCycle = 0,
+        NewGamePlusConfig? newGamePlus = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
+
+        NewGamePlusConfig config = newGamePlus ?? NewGamePlusDefaults;
+        float healthMultiplier = config.GetEnemyHealthMultiplier(newGamePlusCycle);
+        float damageMultiplier = config.GetEnemyDamageMultiplier(newGamePlusCycle);
+        float maxHealth = MathF.Max(definition.MaxHealth * healthMultiplier, 0f);
 
         return new StatsComponent(definition.Id, DefensiveStyle.ParryBlock)
         {
@@ -342,12 +483,15 @@ public static class DataLoader
             Dexterity = definition.Dexterity,
             Vitality = definition.Vitality,
             Endurance = definition.Endurance,
-            CurrentHealth = definition.MaxHealth,
-            MaxHealth = definition.MaxHealth,
+            CurrentHealth = maxHealth,
+            MaxHealth = maxHealth,
             CurrentStamina = EnemyMaxStamina,
             MaxStamina = EnemyMaxStamina,
             StaminaRegenRate = EnemyStaminaRegenRate,
             CurrentDread = 0f,
+            XPReward = ScaleEnemyInt(definition.XPReward, config.GetEnemyXpMultiplier(newGamePlusCycle)),
+            GoldDropMultiplier = config.GetEnemyGoldMultiplier(newGamePlusCycle),
+            AllDamageMultiplier = damageMultiplier,
         };
     }
 
@@ -369,11 +513,18 @@ public static class DataLoader
     /// at range (attack range above <see cref="RangedEnemyRangeThreshold"/>, such as <c>BanditArcher</c>) also gets a
     /// <see cref="RangedWeaponComponent"/> sized to that range. Returns the new entity id.
     /// </summary>
-    public static int SpawnEnemy(EntityManager entities, EnemyDefinition definition, Vector2 position)
+    public static int SpawnEnemy(
+        EntityManager entities,
+        EnemyDefinition definition,
+        Vector2 position,
+        int newGamePlusCycle = 0,
+        NewGamePlusConfig? newGamePlus = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(definition);
 
+        NewGamePlusConfig config = newGamePlus ?? NewGamePlusDefaults;
+        StatsComponent enemyStats = CreateEnemyStats(definition, newGamePlusCycle, config);
         int enemy = entities.CreateEntity();
 
         entities.AddComponent(enemy, new TransformComponent(position));
@@ -383,7 +534,7 @@ public static class DataLoader
         entities.AddComponent(enemy, new DetectionComponent(
             definition.AggroRange,
             definition.AggroRange * EnemyHearingRangeScale));
-        entities.AddComponent(enemy, CreateEnemyStats(definition));
+        entities.AddComponent(enemy, enemyStats);
         entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
         {
             WindupDuration = definition.WindupDuration,
@@ -413,14 +564,15 @@ public static class DataLoader
 
         if (definition.AttackRange > RangedEnemyRangeThreshold)
         {
+            float dreadMultiplier = config.GetDreadGainMultiplier(newGamePlusCycle);
             entities.AddComponent(enemy, new RangedWeaponComponent(
                 EnemyRangedWeaponType,
-                MathF.Max(definition.Strength, 1f),
+                MathF.Max(enemyStats.Strength, 1f),
                 RangedWeaponComponent.DefaultProjectileSpeed,
                 definition.AttackRange,
                 1f,
                 0f,
-                MathF.Max(definition.ProjectileDread, 0f)));
+                MathF.Max(definition.ProjectileDread, 0f) * dreadMultiplier));
         }
 
         if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
@@ -679,6 +831,21 @@ public static class DataLoader
         return true;
     }
 
+    private static int ScaleEnemyInt(int value, float multiplier)
+    {
+        if (value <= 0 || !float.IsFinite(multiplier) || multiplier <= 0f)
+        {
+            return value;
+        }
+
+        return (int)MathF.Round(value * multiplier, MidpointRounding.AwayFromZero);
+    }
+
+    private static float NonNegative(float value)
+    {
+        return float.IsFinite(value) && value > 0f ? value : 0f;
+    }
+
     private static string[] CopyBiomeTags(string[]? source)
     {
         if (source is null || source.Length == 0)
@@ -716,6 +883,21 @@ public static class DataLoader
     private static void DefaultWarningSink(string message)
     {
         Debug.WriteLine("[DataLoader] " + message);
+    }
+
+    private sealed class NewGamePlusDto
+    {
+        public int MaxTrackedCycle { get; set; } = 7;
+
+        public float EnemyHealthMultiplierPerCycle { get; set; } = 0.35f;
+
+        public float EnemyDamageMultiplierPerCycle { get; set; } = 0.25f;
+
+        public float EnemyXpMultiplierPerCycle { get; set; } = 0.40f;
+
+        public float EnemyGoldMultiplierPerCycle { get; set; } = 0.50f;
+
+        public float DreadGainMultiplierPerCycle { get; set; } = 0.15f;
     }
 
     private sealed class ClassFileDto

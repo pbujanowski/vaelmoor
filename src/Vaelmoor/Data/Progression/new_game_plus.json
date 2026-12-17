@@ -1,0 +1,8 @@
+{
+  "maxTrackedCycle": 7,
+  "enemyHealthMultiplierPerCycle": 0.35,
+  "enemyDamageMultiplierPerCycle": 0.25,
+  "enemyXpMultiplierPerCycle": 0.40,
+  "enemyGoldMultiplierPerCycle": 0.50,
+  "dreadGainMultiplierPerCycle": 0.15
+}

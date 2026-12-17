@@ -197,7 +197,28 @@ public sealed class GameStateManagerTests
         Assert.True(GameStateManager.IsValidState(GameState.ClassSelect));
         Assert.True(GameStateManager.IsValidState(GameState.Playing));
         Assert.True(GameStateManager.IsValidState(GameState.Paused));
+        Assert.True(GameStateManager.IsValidState(GameState.Victory));
         Assert.False(GameStateManager.IsValidState((GameState)(-1)));
+    }
+
+    [Fact]
+    public void VictoryFreezesTheWorldAndRoutesLikeTheOtherStates()
+    {
+        _manager.TrySelectClass(1);
+        _manager.SetState(GameState.Victory);
+
+        Assert.Equal(GameState.Victory, _manager.State);
+        Assert.False(_manager.IsPlaying);
+
+        _manager.Update(0.016f);
+        _manager.Draw();
+
+        Assert.Equal(new[] { GameState.Victory }, _router.UpdateStates);
+        Assert.Equal(new[] { GameState.Victory }, _router.DrawStates);
+
+        // Pausing does not steal focus from the victory screen.
+        Press(Keys.Escape);
+        Assert.Equal(GameState.Victory, _manager.State);
     }
 
     private void Press(Keys key)

@@ -676,7 +676,8 @@ public static class ZoneLoaderService
         ZoneMapLayout layout,
         IReadOnlyDictionary<string, EnemyDefinition> enemies,
         Random? random = null,
-        Action<string>? warningSink = null)
+        Action<string>? warningSink = null,
+        int newGamePlusCycle = 0)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -751,7 +752,7 @@ public static class ZoneLoaderService
                 case ZoneSpawnKind.Enemy:
                     if (i == bossSpawnIndex && bossDefinition is not null)
                     {
-                        DataLoader.SpawnEnemy(entities, bossDefinition, spawn.Position);
+                        DataLoader.SpawnEnemy(entities, bossDefinition, spawn.Position, newGamePlusCycle);
                         enemyCount++;
                         break;
                     }
@@ -763,7 +764,7 @@ public static class ZoneLoaderService
                     }
 
                     EnemyDefinition definition = PickWeighted(candidates, zone, rng);
-                    spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position));
+                    spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position, newGamePlusCycle));
                     enemyCount++;
                     break;
 

@@ -137,6 +137,12 @@ public struct StatsComponent
     /// <summary>Minimum value <see cref="CurrentDread"/> can fall to; 0 by default, 35 after consuming the Swamp Heart (T8.2).</summary>
     public float MinDreadFloor;
 
+    /// <summary>Experience awarded for killing this enemy; zero falls back to the enemy definition (T8.5).</summary>
+    public int XPReward;
+
+    /// <summary>Multiplier applied to coin drops from this enemy (T8.5); 1.0 by default.</summary>
+    public float GoldDropMultiplier;
+
     public StatsComponent(string classId, DefensiveStyle defensiveStyle)
     {
         ClassId = classId ?? string.Empty;
@@ -169,5 +175,7 @@ public struct StatsComponent
         LanternFuelEfficiencyMultiplier = 1f;
         AllDamageMultiplier = 1f;
         MinDreadFloor = 0f;
+        XPReward = 0;
+        GoldDropMultiplier = 1f;
     }
 }

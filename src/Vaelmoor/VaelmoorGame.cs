@@ -66,6 +66,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ShopOverlay _shopOverlay = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
     private SaveService _save = null!;
+    private RunTelemetry _telemetry = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private WorldPropSystem _worldProps = null!;
     private LocalizationService _localization = null!;
@@ -94,6 +95,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     // Zone of the last rested campfire, stored in every save.
     private string _lastCampfireZoneId = StartZoneId;
+
+    // Set when the active zone must be reloaded on the next Playing frame, for example after returning to the menu
+    // or continuing a save whose Ashen Pilgrimage cycle differs from the zone loaded at boot (T8.5).
+    private bool _zoneReloadRequired;
 
     private string _continueLabel = string.Empty;
 
@@ -223,7 +228,17 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items, _upgrades, RelicCatalog.Default);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
-        _save = new SaveService(_world.Entities, _quests, _inventory, warningSink: Warn, worldProps: _worldProps, bestiary: _bestiary);
+        _telemetry = new RunTelemetry(_world.Entities, _world.Events);
+        _world.AddSystem(_telemetry);
+        _save = new SaveService(
+            _world.Entities,
+            _quests,
+            _inventory,
+            warningSink: Warn,
+            worldProps: _worldProps,
+            bestiary: _bestiary,
+            telemetry: _telemetry,
+            events: _world.Events);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _world.AddSystem(_campfire);
         _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression, items: _items));
@@ -237,6 +252,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.Events.Subscribe<NpcInteractedEvent>(OnNpcInteracted);
+        _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
         _world.AddSystem(new AnimationSystem(_world.Entities, _world.Events));
         _floatingText = new FloatingTextSystem(_world.Entities, _world.Events, _camera, GraphicsDevice, _localization);
         _world.AddSystem(_floatingText);
@@ -300,6 +316,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.Events.Unsubscribe<NpcInteractedEvent>(OnNpcInteracted);
+        _world.Events.Unsubscribe<CampaignVictoryEvent>(OnCampaignVictory);
+        _telemetry.Dispose();
+        _save.Dispose();
         _shopOverlay.Dispose();
         _bestiaryOverlay.Dispose();
         _death.Dispose();
@@ -433,6 +452,18 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        if (state == GameState.Victory)
+        {
+            int action = _hud.UpdateVictory(dt, _input);
+
+            if (action >= 0)
+            {
+                HandleVictoryAction(action);
+            }
+
+            return;
+        }
+
         if (state != GameState.Playing)
         {
             return;
@@ -490,6 +521,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _pendingSave = data;
+        _zoneReloadRequired = true;
         _states.TrySelectClass((int)savedClass);
     }
 
@@ -516,6 +548,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
                 {
                     _lastCampfireZoneId = _pendingSave.LastCampfireZoneId;
                 }
+
+                _zoneTransitions.NewGamePlusCycle = _save.NewGamePlusCycle;
+                _telemetry.NewGamePlusCycle = _save.NewGamePlusCycle;
             }
             else
             {
@@ -524,17 +559,37 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
             _pendingSave = null;
         }
+        else
+        {
+            ResetFreshRun();
+        }
 
-        // A continued save wakes up in the zone of its last rest, not in the start zone.
-        if (!string.Equals(_lastCampfireZoneId, _zoneTransitions.ActiveZoneId, StringComparison.OrdinalIgnoreCase)
+        // A continued save wakes up in the zone of its last rest, not in the start zone. A fresh run or a return
+        // from the victory screen also reloads the zone so no entity of the previous run survives (T8.5).
+        if ((_zoneReloadRequired
+                || !string.Equals(_lastCampfireZoneId, _zoneTransitions.ActiveZoneId, StringComparison.OrdinalIgnoreCase))
             && !_zoneTransitions.LoadZone(_lastCampfireZoneId, DefaultEntryTag, player))
         {
             Warn($"The saved campfire zone '{_lastCampfireZoneId}' could not be loaded; the run continues in '{_zoneTransitions.ActiveZoneId}'.");
         }
 
+        _zoneReloadRequired = false;
         spawnPosition = _world.Entities.GetPool<TransformComponent>().Get(player).Position;
         _death.SetFallbackRespawnPoint(spawnPosition);
         _camera.SnapTo(spawnPosition);
+    }
+
+    /// <summary>Clears run-scoped progress for a fresh campaign started from the class picker (T8.5).</summary>
+    private void ResetFreshRun()
+    {
+        _telemetry.ResetRun();
+        _telemetry.NewGamePlusCycle = 0;
+        _zoneTransitions.NewGamePlusCycle = 0;
+        _save.NewGamePlusCycle = 0;
+        _quests.ResetProgress();
+        _worldProps.RestoreUnlockedShortcuts(null);
+        _bestiary.RestoreKnowledge(null);
+        _lastCampfireZoneId = StartZoneId;
     }
 
     /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
@@ -567,6 +622,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         if (state == GameState.Paused)
         {
             DrawPauseOverlay();
+        }
+
+        if (state == GameState.Victory)
+        {
+            _hud.DrawVictory();
         }
     }
 
@@ -886,6 +946,65 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private void OnNpcInteracted(NpcInteractedEvent evt)
     {
         _shopOverlay?.OpenForNpc(evt.NpcId);
+    }
+
+    /// <summary>Freezes the world behind the victory summary screen when the campaign completes (T8.5).</summary>
+    private void OnCampaignVictory(CampaignVictoryEvent evt)
+    {
+        _states.SetState(GameState.Victory);
+    }
+
+    /// <summary>Applies the victory summary choice: start the next Ashen Pilgrimage cycle or return to the menu (T8.5).</summary>
+    private void HandleVictoryAction(int action)
+    {
+        ReadOnlySpan<int> players = _world.Entities.GetPool<PlayerTagComponent>().Entities;
+        int player = players.Length > 0 ? players[0] : EntityManager.InvalidEntity;
+
+        if (action == HudRenderer.VictoryActionNewGamePlus)
+        {
+            if (player == EntityManager.InvalidEntity)
+            {
+                return;
+            }
+
+            SaveData? next = _save.CreateNewGamePlusSave(player, StartZoneId);
+
+            if (next is null)
+            {
+                return;
+            }
+
+            _save.Apply(player, next);
+            _zoneTransitions.NewGamePlusCycle = next.NewGamePlusCycle;
+            _telemetry.NewGamePlusCycle = next.NewGamePlusCycle;
+            _lastCampfireZoneId = StartZoneId;
+
+            if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, player))
+            {
+                Warn($"The Ashen Pilgrimage start zone '{StartZoneId}' could not be loaded.");
+            }
+
+            _camera.SnapTo(_zoneTransitions.SpawnPoint);
+            _states.SetState(GameState.Playing);
+            return;
+        }
+
+        if (action == HudRenderer.VictoryActionReturnToMenu)
+        {
+            if (player != EntityManager.InvalidEntity)
+            {
+                _save.Save(player, _lastCampfireZoneId);
+                _world.Entities.DestroyEntity(player);
+            }
+
+            _zoneTransitions.ClearZoneEntities(_world.Entities, EntityManager.InvalidEntity);
+            _zoneReloadRequired = true;
+            _lastCampfireZoneId = StartZoneId;
+            _spawnedClass = null;
+            _pendingSave = null;
+            _states.SetCanContinue(_save.HasSave);
+            _states.SetState(GameState.ClassSelect);
+        }
     }
 
     /// <summary>Refreshes the cached Continue label after a language switch (T7.3).</summary>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -102,6 +103,15 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Vertical gap between two legend rows in 1080p screen pixels (3 * 1.5).</summary>
     public const int LegendRowGap = 4;
 
+    /// <summary>Number of actions on the victory summary screen (T8.5).</summary>
+    public const int VictoryActionCount = 2;
+
+    /// <summary>Victory action index that starts the next Ashen Pilgrimage cycle (T8.5).</summary>
+    public const int VictoryActionNewGamePlus = 0;
+
+    /// <summary>Victory action index that returns to the menu (T8.5).</summary>
+    public const int VictoryActionReturnToMenu = 1;
+
     private const int PanelPadding = 18;
     private const int BorderThickness = 2;
 
@@ -121,6 +131,7 @@ public sealed class HudRenderer : IDisposable
     private static readonly Color _lanternUnlitColor = new(78, 72, 88);
     private static readonly Color _gameOverVeilColor = new(0, 0, 0, 170);
     private static readonly Color _gameOverTitleColor = new(206, 58, 58);
+    private static readonly Color _victoryTitleColor = new(250, 226, 150);
     private static readonly Color _legendBackingColor = new(18, 16, 22, 200);
     private static readonly Color _legendBorderColor = new(70, 64, 78, 220);
     private static readonly Color _legendBadgeColor = new(207, 198, 180);
@@ -146,6 +157,7 @@ public sealed class HudRenderer : IDisposable
     private readonly ControlLegendCache _legend;
     private readonly Action<InputDeviceChangedEvent> _inputDeviceHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
+    private readonly Action<CampaignVictoryEvent> _victoryHandler;
     private readonly GraphicsDevice _graphicsDevice;
     private readonly ViewportManager? _viewportManager;
     private readonly SpriteBatch _spriteBatch;
@@ -170,7 +182,27 @@ public sealed class HudRenderer : IDisposable
     private string _gameOverTitleLabel = string.Empty;
     private string _gameOverXpLostLabel = string.Empty;
     private string _gameOverRespawnLabel = string.Empty;
+    private string _victoryTitleLabel = string.Empty;
+    private string _victoryCycleLabel = string.Empty;
+    private string _victoryEnemiesLabel = string.Empty;
+    private string _victoryParriesLabel = string.Empty;
+    private string _victoryTimeLabel = string.Empty;
+    private string _victoryFlagsLabel = string.Empty;
+    private string _victoryActionNewGamePlusLabel = string.Empty;
+    private string _victoryActionMenuLabel = string.Empty;
+    private string _victoryCycleLine = string.Empty;
+    private string _victoryEnemiesLine = string.Empty;
+    private string _victoryParriesLine = string.Empty;
+    private string _victoryTimeLine = string.Empty;
+    private string _victoryFlagsLine = string.Empty;
 
+    private int _victoryCycle;
+    private int _victoryEnemies;
+    private int _victoryParries;
+    private float _victoryPlayTime;
+    private int _victoryFlags;
+    private bool _hasVictoryData;
+    private float _victoryRepeatTimer;
     private float _selectionRepeatTimer;
     private float _elapsedSeconds;
 
@@ -212,8 +244,10 @@ public sealed class HudRenderer : IDisposable
         _legend = new ControlLegendCache(localization);
         _inputDeviceHandler = OnInputDeviceChanged;
         _zoneHandler = OnLegendZoneChanged;
+        _victoryHandler = OnCampaignVictory;
         events.Subscribe(_inputDeviceHandler);
         events.Subscribe(_zoneHandler);
+        events.Subscribe(_victoryHandler);
 
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
@@ -230,6 +264,9 @@ public sealed class HudRenderer : IDisposable
 
     /// <summary>True while the interactive inventory overlay is shown.</summary>
     public bool IsInventoryOpen { get; private set; }
+
+    /// <summary>Highlighted action of the victory summary screen (T8.5).</summary>
+    public int VictorySelectedAction { get; private set; }
 
     /// <summary>Selected inventory row; always clamped to the current item count.</summary>
     public int SelectedInventorySlot { get; private set; }
@@ -703,6 +740,166 @@ public sealed class HudRenderer : IDisposable
         _spriteBatch.End();
     }
 
+    /// <summary>
+    /// Victory summary screen (T8.5): a dark veil over the frozen world, the localized title, the Ashen Pilgrimage
+    /// cycle, the pre-formatted run summary lines and the two actions. Every string was formatted once when
+    /// <see cref="CampaignVictoryEvent"/> fired, so drawing allocates nothing.
+    /// </summary>
+    public void DrawVictory()
+    {
+        BeginUiBatch(out Point viewport);
+
+        int widest = Math.Max(MeasureTextWidth(_victoryTitleLabel), MeasureTextWidth(_victoryCycleLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryEnemiesLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryParriesLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryTimeLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryFlagsLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryActionNewGamePlusLabel));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryActionMenuLabel));
+
+        int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(360));
+        int panelHeight = (PanelPadding * 2) + (LineHeight * 9) + ScaleUi(16);
+        Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
+
+        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
+        DrawPanel(panel);
+
+        int y = panel.Y + PanelPadding;
+        DrawText(_victoryTitleLabel, panel.X + ((panelWidth - MeasureTextWidth(_victoryTitleLabel)) / 2), y, _victoryTitleColor);
+        y += LineHeight + ScaleUi(4);
+        DrawText(_victoryCycleLine, panel.X + ((panelWidth - MeasureTextWidth(_victoryCycleLine)) / 2), y, _hintColor);
+        y += LineHeight + ScaleUi(8);
+        DrawText(_victoryEnemiesLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryParriesLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryTimeLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryFlagsLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight + ScaleUi(8);
+        DrawVictoryAction(panel, panelWidth, y, VictoryActionNewGamePlus, _victoryActionNewGamePlusLabel);
+        y += LineHeight + ScaleUi(4);
+        DrawVictoryAction(panel, panelWidth, y, VictoryActionReturnToMenu, _victoryActionMenuLabel);
+
+        _spriteBatch.End();
+    }
+
+    /// <summary>
+    /// Drives the victory summary selection (T8.5). Returns the chosen action index on the interact or attack press,
+    /// or <c>-1</c> when nothing was chosen this frame.
+    /// </summary>
+    public int UpdateVictory(float dt, InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        float step = MathF.Max(dt, 0f);
+        _elapsedSeconds += step;
+        HandleVictorySelection(step, input.MoveDirection.Y);
+
+        if (input.IsInteractPressed || input.IsAttackPressed)
+        {
+            return VictorySelectedAction;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Moves the victory selection with the same repeat delay as the inventory overlay.</summary>
+    public void HandleVictorySelection(float dt, float verticalAxis)
+    {
+        if (MathF.Abs(verticalAxis) < SelectionDeadZone)
+        {
+            _victoryRepeatTimer = 0f;
+            return;
+        }
+
+        if (_victoryRepeatTimer > 0f)
+        {
+            _victoryRepeatTimer -= dt;
+
+            if (_victoryRepeatTimer > 0f)
+            {
+                return;
+            }
+        }
+
+        VictorySelectedAction = WrapSelection(VictorySelectedAction, VictoryActionCount, verticalAxis > 0f ? 1 : -1);
+        _victoryRepeatTimer = SelectionRepeatDelay;
+    }
+
+    private static readonly int[] _romanValues = { 1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1 };
+    private static readonly string[] _romanSymbols = { "M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I" };
+
+    /// <summary>Roman numeral of a cycle number, for example <c>1</c> -> <c>I</c>; zero and negatives report <c>0</c>.</summary>
+    public static string GetRomanNumeral(int value)
+    {
+        if (value <= 0)
+        {
+            return "0";
+        }
+
+        if (value >= 4000)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        StringBuilder builder = new();
+        int remaining = value;
+
+        for (int i = 0; i < _romanValues.Length; i++)
+        {
+            while (remaining >= _romanValues[i])
+            {
+                builder.Append(_romanSymbols[i]);
+                remaining -= _romanValues[i];
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    private void DrawVictoryAction(Rectangle panel, int panelWidth, int y, int action, string label)
+    {
+        Rectangle row = new(panel.X + PanelPadding, y - ScaleUi(2), panelWidth - (PanelPadding * 2), LineHeight);
+
+        if (VictorySelectedAction == action)
+        {
+            _spriteBatch.Draw(_pixel, row, _selectionColor);
+        }
+
+        DrawText(label, panel.X + ((panelWidth - MeasureTextWidth(label)) / 2), y, _labelColor);
+    }
+
+    private void OnCampaignVictory(CampaignVictoryEvent evt)
+    {
+        _victoryCycle = Math.Max(evt.NewGamePlusCycle, 0);
+        _victoryEnemies = Math.Max(evt.EnemiesSlain, 0);
+        _victoryParries = Math.Max(evt.ParriesLanded, 0);
+        _victoryPlayTime = float.IsFinite(evt.PlayTimeSeconds) && evt.PlayTimeSeconds > 0f ? evt.PlayTimeSeconds : 0f;
+        _victoryFlags = _quests.WorldFlags.Count;
+        _hasVictoryData = true;
+        VictorySelectedAction = 0;
+        _victoryRepeatTimer = 0f;
+        FormatVictoryLines();
+    }
+
+    private void FormatVictoryLines()
+    {
+        _victoryCycleLine = _victoryCycleLabel + " " + GetRomanNumeral(_victoryCycle + 1);
+        _victoryEnemiesLine = _victoryEnemiesLabel + ": " + _victoryEnemies.ToString(CultureInfo.InvariantCulture);
+        _victoryParriesLine = _victoryParriesLabel + ": " + _victoryParries.ToString(CultureInfo.InvariantCulture);
+        _victoryTimeLine = _victoryTimeLabel + ": " + FormatPlayTime(_victoryPlayTime);
+        _victoryFlagsLine = _victoryFlagsLabel + ": " + _victoryFlags.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatPlayTime(float seconds)
+    {
+        int total = (int)MathF.Floor(MathF.Max(seconds, 0f));
+        int minutes = total / 60;
+        int remainder = total % 60;
+        return string.Create(CultureInfo.InvariantCulture, $"{minutes:00}:{remainder:00}");
+    }
+
     /// <summary>Draws the wide bottom-center boss health bar when a boss is alive (T8.3).</summary>
     private void DrawBossBar(Point viewport)
     {
@@ -780,6 +977,7 @@ public sealed class HudRenderer : IDisposable
         _legend?.Dispose();
         _events?.Unsubscribe(_inputDeviceHandler);
         _events?.Unsubscribe(_zoneHandler);
+        _events?.Unsubscribe(_victoryHandler);
         _spriteBatch.Dispose();
         _pixel.Dispose();
     }
@@ -806,6 +1004,19 @@ public sealed class HudRenderer : IDisposable
         _gameOverTitleLabel = _localization.Get("hud.gameOver.title");
         _gameOverXpLostLabel = _localization.Get("hud.gameOver.xpLost");
         _gameOverRespawnLabel = _localization.Get("hud.gameOver.respawn");
+        _victoryTitleLabel = _localization.Get("ui.victory.title");
+        _victoryCycleLabel = _localization.Get("ui.victory.cycle");
+        _victoryEnemiesLabel = _localization.Get("ui.victory.enemiesSlain");
+        _victoryParriesLabel = _localization.Get("ui.victory.parriesLanded");
+        _victoryTimeLabel = _localization.Get("ui.victory.time");
+        _victoryFlagsLabel = _localization.Get("ui.victory.worldFlags");
+        _victoryActionNewGamePlusLabel = _localization.Get("ui.victory.action.newGamePlus");
+        _victoryActionMenuLabel = _localization.Get("ui.victory.action.returnToMenu");
+
+        if (_hasVictoryData)
+        {
+            FormatVictoryLines();
+        }
     }
 
     /// <summary>Refreshes the HUD labels and the legend after a language switch (T7.3).</summary>

@@ -251,7 +251,8 @@ public sealed class ProgressionSystem : ISystem, IDisposable
         }
 
         _rewardedDeaths.Add(dead);
-        AwardExperience(killer, definition.XPReward);
+        int reward = deadStats.XPReward > 0 ? deadStats.XPReward : definition.XPReward;
+        AwardExperience(killer, reward);
     }
 
     private void ResolveLevelUps(ref StatsComponent stats, ref SkillComponent skills)
