@@ -262,6 +262,15 @@ public sealed class HudRenderer : IDisposable
     /// <summary>State and string cache of the input-aware control legend (T7.3).</summary>
     public ControlLegendCache Legend => _legend;
 
+    /// <summary>Whether the HUD control legend is currently shown (T7.3); synced with persisted settings (T8.6).</summary>
+    public bool IsLegendVisible => _legend.IsLegendVisible;
+
+    /// <summary>Shows or hides the HUD control legend (T8.6 settings sync).</summary>
+    public void SetLegendVisible(bool visible)
+    {
+        _legend.SetLegendVisible(visible);
+    }
+
     /// <summary>True while the interactive inventory overlay is shown.</summary>
     public bool IsInventoryOpen { get; private set; }
 

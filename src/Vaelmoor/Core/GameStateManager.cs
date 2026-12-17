@@ -5,7 +5,10 @@ namespace Vaelmoor;
 /// <summary>Top-level game states. Gameplay only runs in <see cref="Playing"/>.</summary>
 public enum GameState
 {
-    /// <summary>Quick 1-2-3 class picker before the run starts.</summary>
+    /// <summary>Dark-fantasy main menu over the live VaelmoorCamp diorama (T8.6).</summary>
+    MainMenu,
+
+    /// <summary>Class-selection cards reached from New Pilgrimage before the run starts.</summary>
     ClassSelect,
 
     /// <summary>Normal gameplay; systems update in their deterministic order.</summary>
@@ -59,13 +62,19 @@ public sealed class GameStateManager
         _input = input;
     }
 
-    /// <summary>Active state. A new game starts at <see cref="GameState.ClassSelect"/>.</summary>
-    public GameState State { get; private set; } = GameState.ClassSelect;
+    /// <summary>Active state. A new game starts at the main menu (T8.6).</summary>
+    public GameState State { get; private set; } = GameState.MainMenu;
 
     /// <summary>Class chosen in the picker. Defaults to <see cref="PlayerClass.Vanguard"/>.</summary>
     public PlayerClass SelectedClass { get; private set; } = PlayerClass.Vanguard;
 
     public bool IsPlaying => State == GameState.Playing;
+
+    /// <summary>
+    /// Optional guard that can veto the pause toggle while a pause sub-panel (controls or settings) owns Escape/Start
+    /// (T8.6). Defaults to allowing every toggle.
+    /// </summary>
+    public Func<bool>? PauseToggleGuard { get; set; }
 
     /// <summary>True when a save slot exists, so the picker offers <c>Continue</c> (T5.3).</summary>
     public bool CanContinue { get; private set; }
@@ -78,7 +87,7 @@ public sealed class GameStateManager
 
     public static bool IsValidState(GameState state)
     {
-        return state is GameState.ClassSelect or GameState.Playing or GameState.Paused or GameState.Victory;
+        return state is GameState.MainMenu or GameState.ClassSelect or GameState.Playing or GameState.Paused or GameState.Victory;
     }
 
     /// <summary>A class number is valid when it is in <c>1..ClassCount</c>, matching the picker keys 1-2-3.</summary>
@@ -113,7 +122,7 @@ public sealed class GameStateManager
 
         SelectedClass = (PlayerClass)classNumber;
 
-        if (State == GameState.ClassSelect)
+        if (State is GameState.MainMenu or GameState.ClassSelect)
         {
             SetState(GameState.Playing);
         }
@@ -145,6 +154,12 @@ public sealed class GameStateManager
 
     private void HandleInput()
     {
+        if (State == GameState.MainMenu)
+        {
+            // The main menu overlay owns its navigation and class cards; the manager only routes frames.
+            return;
+        }
+
         if (State == GameState.ClassSelect)
         {
             int pick = _input.ClassSelectionPressed;
@@ -157,7 +172,7 @@ public sealed class GameStateManager
             return;
         }
 
-        if (_input.IsPausePressed)
+        if (_input.IsPausePressed && (PauseToggleGuard?.Invoke() ?? true))
         {
             TogglePause();
         }

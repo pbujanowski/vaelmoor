@@ -25,9 +25,9 @@ public sealed class GameStateManagerTests
     }
 
     [Fact]
-    public void StartsInClassSelect()
+    public void StartsInMainMenu()
     {
-        Assert.Equal(GameState.ClassSelect, _manager.State);
+        Assert.Equal(GameState.MainMenu, _manager.State);
         Assert.Equal(PlayerClass.Vanguard, _manager.SelectedClass);
         Assert.False(_manager.IsPlaying);
     }
@@ -38,6 +38,7 @@ public sealed class GameStateManagerTests
     [InlineData(Keys.D3, PlayerClass.WitchHunter)]
     public void ClassKeyPicksTheClassAndStartsPlaying(Keys key, PlayerClass expected)
     {
+        _manager.SetState(GameState.ClassSelect);
         Press(key);
 
         Assert.Equal(GameState.Playing, _manager.State);
@@ -47,6 +48,7 @@ public sealed class GameStateManagerTests
     [Fact]
     public void NoClassKeyKeepsThePickerOpen()
     {
+        _manager.SetState(GameState.ClassSelect);
         _manager.Update(0.016f);
 
         Assert.Equal(GameState.ClassSelect, _manager.State);
@@ -77,9 +79,29 @@ public sealed class GameStateManagerTests
     [Fact]
     public void PauseIsIgnoredInClassSelect()
     {
+        _manager.SetState(GameState.ClassSelect);
         Press(Keys.Escape);
 
         Assert.Equal(GameState.ClassSelect, _manager.State);
+    }
+
+    [Fact]
+    public void PauseIsIgnoredInMainMenu()
+    {
+        Press(Keys.Escape);
+
+        Assert.Equal(GameState.MainMenu, _manager.State);
+    }
+
+    [Fact]
+    public void PauseToggleGuardCanVetoTheToggle()
+    {
+        _manager.TrySelectClass(1);
+        _manager.PauseToggleGuard = () => false;
+
+        Press(Keys.Escape);
+
+        Assert.Equal(GameState.Playing, _manager.State);
     }
 
     [Fact]
@@ -98,7 +120,7 @@ public sealed class GameStateManagerTests
         Assert.False(_manager.TrySelectClass(0));
         Assert.False(_manager.TrySelectClass(4));
         Assert.False(_manager.TrySelectClass(-1));
-        Assert.Equal(GameState.ClassSelect, _manager.State);
+        Assert.Equal(GameState.MainMenu, _manager.State);
         Assert.Equal(PlayerClass.Vanguard, _manager.SelectedClass);
     }
 
@@ -116,6 +138,7 @@ public sealed class GameStateManagerTests
     [Fact]
     public void TogglePauseLeavesClassSelectUnchanged()
     {
+        _manager.SetState(GameState.ClassSelect);
         _manager.TogglePause();
 
         Assert.Equal(GameState.ClassSelect, _manager.State);
@@ -125,7 +148,7 @@ public sealed class GameStateManagerTests
     public void SetStateRejectsValuesOutsideTheEnum()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => _manager.SetState((GameState)99));
-        Assert.Equal(GameState.ClassSelect, _manager.State);
+        Assert.Equal(GameState.MainMenu, _manager.State);
     }
 
     [Fact]
@@ -135,7 +158,7 @@ public sealed class GameStateManagerTests
         _manager.TrySelectClass(1);
         _manager.Update(0.25f);
 
-        Assert.Equal(new[] { GameState.ClassSelect, GameState.Playing }, _router.UpdateStates);
+        Assert.Equal(new[] { GameState.MainMenu, GameState.Playing }, _router.UpdateStates);
         Assert.Equal(0.5f, _router.FirstDt);
         Assert.Equal(0.25f, _router.LastDt);
     }
@@ -160,7 +183,7 @@ public sealed class GameStateManagerTests
         _manager.TogglePause();
         _manager.Draw();
 
-        Assert.Equal(new[] { GameState.ClassSelect, GameState.Playing, GameState.Paused }, _router.DrawStates);
+        Assert.Equal(new[] { GameState.MainMenu, GameState.Playing, GameState.Paused }, _router.DrawStates);
     }
 
     [Fact]
@@ -194,6 +217,7 @@ public sealed class GameStateManagerTests
     [Fact]
     public void IsValidStateRecognisesEveryStateAndRejectsOthers()
     {
+        Assert.True(GameStateManager.IsValidState(GameState.MainMenu));
         Assert.True(GameStateManager.IsValidState(GameState.ClassSelect));
         Assert.True(GameStateManager.IsValidState(GameState.Playing));
         Assert.True(GameStateManager.IsValidState(GameState.Paused));

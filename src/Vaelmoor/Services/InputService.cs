@@ -125,6 +125,21 @@ public sealed class InputService
     /// <summary>Class picked this frame: 1, 2 or 3; 0 when no class key was pressed.</summary>
     public int ClassSelectionPressed { get; private set; }
 
+    /// <summary>Raw mouse position in window pixels; convert with <see cref="ViewportManager.ScreenToVirtual(Vector2)"/> for UI hit tests.</summary>
+    public Point MousePosition { get; private set; }
+
+    /// <summary>True for one frame when the left mouse button was pressed.</summary>
+    public bool IsLeftMousePressed { get; private set; }
+
+    /// <summary>True for one frame when the mouse cursor moved to a new window pixel position.</summary>
+    public bool IsMouseMoved { get; private set; }
+
+    /// <summary>Menu confirm press: Enter or GamePad A.</summary>
+    public bool IsConfirmPressed { get; private set; }
+
+    /// <summary>Menu back press: Escape or GamePad B.</summary>
+    public bool IsBackPressed { get; private set; }
+
     /// <summary>Reads the devices and updates every intent. Call once per frame.</summary>
     public void Update()
     {
@@ -171,6 +186,13 @@ public sealed class InputService
         IsRespawnPressed = IsKeyPressed(keyboard, previousKeyboard, RespawnKey);
         IsContinuePressed = IsKeyPressed(keyboard, previousKeyboard, ContinueKey);
         ClassSelectionPressed = ReadClassSelection(keyboard, previousKeyboard);
+        IsLeftMousePressed = IsMouseButtonPressed(mouse, previousMouse, ButtonState.Pressed, MouseButton.Left);
+        MousePosition = new Point(mouse.X, mouse.Y);
+        IsMouseMoved = _hasPreviousSnapshot && (mouse.X != previousMouse.X || mouse.Y != previousMouse.Y);
+        IsConfirmPressed = IsKeyPressed(keyboard, previousKeyboard, ContinueKey)
+            || IsButtonPressed(gamePad, previousGamePad, InteractButton);
+        IsBackPressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
+            || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
         UpdateActiveDevice(keyboard, mouse, gamePad);
 
         _previousKeyboard = keyboard;
@@ -256,10 +278,10 @@ public sealed class InputService
             return ClampToUnitLength(stick);
         }
 
-        bool left = keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left);
-        bool right = keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right);
-        bool up = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up);
-        bool down = keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down);
+        bool left = keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left) || gamePad.DPad.Left == ButtonState.Pressed;
+        bool right = keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Right) || gamePad.DPad.Right == ButtonState.Pressed;
+        bool up = keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.Up) || gamePad.DPad.Up == ButtonState.Pressed;
+        bool down = keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.Down) || gamePad.DPad.Down == ButtonState.Pressed;
 
         float x = (right ? 1f : 0f) - (left ? 1f : 0f);
         float y = (down ? 1f : 0f) - (up ? 1f : 0f);

@@ -171,10 +171,45 @@ public sealed class RenderSystem : IDisposable
         return Math.Clamp(zone.AmbientDarkness, 0f, 1f);
     }
 
+    /// <summary>Smallest darkness brightness calibration offset (T8.6).</summary>
+    public const float MinDarknessBrightnessOffset = -0.15f;
+
+    /// <summary>Largest darkness brightness calibration offset (T8.6).</summary>
+    public const float MaxDarknessBrightnessOffset = 0.15f;
+
+    private float _darknessBrightnessOffset;
+
+    /// <summary>
+    /// Monitor calibration of the ambient darkness overlay, clamped to <c>-0.15..+0.15</c> (T8.6). A positive
+    /// offset brightens the overlay (lowers its alpha); a negative offset deepens it.
+    /// </summary>
+    public float DarknessBrightnessOffset
+    {
+        get => _darknessBrightnessOffset;
+        set => _darknessBrightnessOffset = float.IsFinite(value)
+            ? Math.Clamp(value, MinDarknessBrightnessOffset, MaxDarknessBrightnessOffset)
+            : 0f;
+    }
+
+    /// <summary>Applies the brightness calibration to a darkness level; the result stays in <c>0..1</c>.</summary>
+    public static float ApplyDarknessBrightnessOffset(float darkness, float offset)
+    {
+        float clamped = Math.Clamp(darkness, 0f, 1f);
+        float calibrated = float.IsFinite(offset) ? offset : 0f;
+        return Math.Clamp(clamped - calibrated, 0f, 1f);
+    }
+
     /// <summary>Screen-space overlay tint for a darkness level in the <c>0..1</c> range: black with the level as alpha (T6.5).</summary>
     public static Color GetDarknessTint(float darkness)
     {
-        byte alpha = (byte)MathF.Round(Math.Clamp(darkness, 0f, 1f) * 255f);
+        return GetDarknessTint(darkness, 0f);
+    }
+
+    /// <summary>Screen-space overlay tint with the darkness brightness calibration applied (T8.6).</summary>
+    public static Color GetDarknessTint(float darkness, float brightnessOffset)
+    {
+        float adjusted = ApplyDarknessBrightnessOffset(darkness, brightnessOffset);
+        byte alpha = (byte)MathF.Round(adjusted * 255f);
         return new Color(_darknessColor.R, _darknessColor.G, _darknessColor.B, alpha);
     }
 
@@ -613,6 +648,13 @@ public sealed class RenderSystem : IDisposable
             return;
         }
 
+        darkness = ApplyDarknessBrightnessOffset(darkness, _darknessBrightnessOffset);
+
+        if (darkness <= 0f)
+        {
+            return;
+        }
+
         bool isLanternLit = _stealths.TryGet(player, out StealthComponent stealth) && stealth.IsLanternLit;
         float radius = GetLightRadius(in zone, isLanternLit);
 
@@ -638,7 +680,7 @@ public sealed class RenderSystem : IDisposable
         int right = centerX + r;
         int top = centerY - r;
         int bottom = centerY + r;
-        Color darkTint = GetDarknessTint(darkness);
+        Color darkTint = GetDarknessTint(darkness, 0f);
 
         _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.AlphaBlend);
 

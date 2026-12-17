@@ -24,9 +24,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private const int PlayerColliderWidth = 28;
     private const int PlayerColliderHeight = 22;
 
-    private static readonly int _classPickerSize = HudRenderer.ScaleUi(96);
-    private static readonly int _classPickerGap = HudRenderer.ScaleUi(32);
-
     private const string LocalizationFolderName = "Localization";
 
     /// <summary>Zone a new game starts in; the entry point comes from <c>zones.json</c>.</summary>
@@ -36,12 +33,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private const string DefaultEntryTag = "default";
 
     private static readonly Color _backgroundColor = new(18, 16, 22);
-    private static readonly Color _pauseOverlayColor = new(0, 0, 0, 150);
-    private static readonly Color _classPickerSelectionColor = new(250, 238, 200);
     private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
-
-    /// <summary>File name of the persisted display settings (T7.7).</summary>
-    private const string SettingsFileName = "settings.json";
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly GameSettings _settings;
@@ -66,6 +58,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ShopOverlay _shopOverlay = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
     private SaveService _save = null!;
+    private SettingsService _settingsService = null!;
+    private MainMenuOverlay _mainMenu = null!;
+    private PauseMenuOverlay _pauseMenu = null!;
+    private GameState _lastRoutedState = GameState.MainMenu;
     private RunTelemetry _telemetry = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private WorldPropSystem _worldProps = null!;
@@ -99,8 +95,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     // Set when the active zone must be reloaded on the next Playing frame, for example after returning to the menu
     // or continuing a save whose Ashen Pilgrimage cycle differs from the zone loaded at boot (T8.5).
     private bool _zoneReloadRequired;
-
-    private string _continueLabel = string.Empty;
 
     /// <summary>Room kept free for the window title bar and the desktop taskbar, so the bottom HUD row stays on screen.</summary>
     private const int DisplayHeightAllowance = 100;
@@ -154,18 +148,25 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         return new Point(width, height);
     }
 
-    /// <summary>Path of the persisted display settings file next to the game executable.</summary>
-    public static string SettingsFilePath => Path.Combine(AppContext.BaseDirectory, SettingsFileName);
+    /// <summary>Path of the persisted settings file under <c>LocalApplicationData/Vaelmoor/settings.json</c> (T8.6).</summary>
+    public static string SettingsFilePath => SettingsService.GetDefaultSettingsPath();
 
     protected override void LoadContent()
     {
         ApplyDisplaySettings();
         Point clientSize = GetWindowClientSize();
+        float initialUiScale = _hasSavedSettings
+            ? _settings.UiScaleMultiplier
+            : ViewportManager.DefaultUiScaleMultiplier(clientSize.X, clientSize.Y);
+
+        if (!_hasSavedSettings)
+        {
+            _settings.UiScaleMultiplier = initialUiScale;
+        }
+
         _viewportManager = new ViewportManager(GraphicsDevice, clientSize.X, clientSize.Y)
         {
-            UiScaleMultiplier = _hasSavedSettings
-                ? _settings.UiScaleMultiplier
-                : ViewportManager.DefaultUiScaleMultiplier(clientSize.X, clientSize.Y),
+            UiScaleMultiplier = initialUiScale,
         };
         _world = new World();
         _input = new InputService(_world.Events);
@@ -182,6 +183,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _upgrades = UpgradeCatalog.Load(Warn);
         _localization = LocalizationService.Load(
             Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
+            _settings.LanguageCode,
             warningSink: Warn);
 
         // Raw art and audio drop straight into Content/Raw; the manifest maps the logical keys to the files.
@@ -204,7 +206,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             Warn($"The start zone '{StartZoneId}' could not be loaded; the player starts in an empty world.");
         }
 
-        _camera.SnapTo(_zoneTransitions.SpawnPoint);
+        FocusMainMenuCamera();
 
         // Deterministic order: Input (polled in Update) -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         _bestiary = new BestiaryService(_world.Entities, _world.Events);
@@ -267,11 +269,27 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         // The renderer must hear every zone change, including the walk-over portals of ZoneTransitionSystem (T6.1).
         _world.Events.Subscribe<ZoneChangedEvent>(OnZoneChanged);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
-        _states = new GameStateManager(this, _input);
-        _states.SetCanContinue(_save.HasSave);
-        _continueLabel = _localization.Get("menu.continue");
-        _localization.Changed += OnLocalizationChanged;
         _audio = new AudioService(_world.Entities, _world.Events, new SoundEffectOutput(_assets, Warn));
+        _audio.SetZone(_zoneTransitions.ActiveZone?.AmbientAudioKey);
+        _settingsService = new SettingsService(
+            _settings,
+            SettingsFilePath,
+            _localization,
+            _audio,
+            _viewportManager,
+            _renderer,
+            _hud,
+            displayApplier: _ => ApplyDisplaySettings(),
+            warningSink: Warn);
+        _settingsService.ApplyAll(applyDisplay: false);
+        _states = new GameStateManager(this, _input)
+        {
+            PauseToggleGuard = () => _pauseMenu is null || !_pauseMenu.IsSubPanelOpen,
+        };
+        _states.SetCanContinue(_save.HasSave);
+        _mainMenu = new MainMenuOverlay(_localization, GraphicsDevice, _viewportManager, _save, _settingsService, _classes);
+        _pauseMenu = new PauseMenuOverlay(_localization, GraphicsDevice, _viewportManager, _settingsService);
+        _pauseMenu.SetLastRestZone(_lastCampfireZoneId);
 
         _ui = new SpriteBatch(GraphicsDevice);
         _pixel = new Texture2D(GraphicsDevice, 1, 1);
@@ -309,7 +327,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     protected override void UnloadContent()
     {
         Window.ClientSizeChanged -= OnClientSizeChanged;
-        _localization.Changed -= OnLocalizationChanged;
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
         _world.Events.Unsubscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
@@ -319,6 +336,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<CampaignVictoryEvent>(OnCampaignVictory);
         _telemetry.Dispose();
         _save.Dispose();
+        _mainMenu.Dispose();
+        _pauseMenu.Dispose();
         _shopOverlay.Dispose();
         _bestiaryOverlay.Dispose();
         _death.Dispose();
@@ -336,7 +355,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _ui.Dispose();
         _pixel.Dispose();
         _viewportManager.Dispose();
-        _settings.Save(SettingsFilePath);
+        _settingsService?.Save();
         base.UnloadContent();
     }
 
@@ -349,6 +368,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         Microsoft.Xna.Framework.Graphics.DisplayMode? display = GraphicsAdapter.DefaultAdapter?.CurrentDisplayMode;
         int displayWidth = display?.Width ?? 0;
         int displayHeight = display?.Height ?? 0;
+        Point appliedSize = resolution;
         _graphics.SynchronizeWithVerticalRetrace = _settings.VSyncEnabled;
 
         switch (_settings.DisplayMode)
@@ -356,8 +376,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             case Models.DisplayMode.BorderlessFullscreen:
                 Window.IsBorderless = true;
                 _graphics.IsFullScreen = false;
-                _graphics.PreferredBackBufferWidth = displayWidth > 0 ? displayWidth : resolution.X;
-                _graphics.PreferredBackBufferHeight = displayHeight > 0 ? displayHeight : resolution.Y;
+                appliedSize = new Point(
+                    displayWidth > 0 ? displayWidth : resolution.X,
+                    displayHeight > 0 ? displayHeight : resolution.Y);
+                _graphics.PreferredBackBufferWidth = appliedSize.X;
+                _graphics.PreferredBackBufferHeight = appliedSize.Y;
                 break;
 
             case Models.DisplayMode.ExclusiveFullscreen:
@@ -372,6 +395,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
                 // Fit the window to the display with room for the title bar and taskbar, so the window
                 // manager never clamps it and the backbuffer always matches the real client area (T7.7).
                 Point window = FitToDisplay(resolution.X, resolution.Y, displayWidth, displayHeight);
+                appliedSize = window;
                 Window.IsBorderless = false;
                 _graphics.IsFullScreen = false;
                 _graphics.PreferredBackBufferWidth = window.X;
@@ -380,6 +404,30 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _graphics.ApplyChanges();
+
+        // ApplyChanges can resize the window without raising ClientSizeChanged reliably, so sync the virtual
+        // canvas right away; otherwise the stale present destination crops the UI after a resolution change.
+        if (_viewportManager is not null)
+        {
+            RefreshViewportSize(appliedSize);
+        }
+    }
+
+    /// <summary>Rebuilds the virtual canvas and camera for <paramref name="clientSize"/> when it changed.</summary>
+    private void RefreshViewportSize(Point clientSize)
+    {
+        if (_viewportManager is null || clientSize.X <= 0 || clientSize.Y <= 0)
+        {
+            return;
+        }
+
+        if (_viewportManager.WindowWidth == clientSize.X && _viewportManager.WindowHeight == clientSize.Y)
+        {
+            return;
+        }
+
+        _viewportManager.Resize(clientSize.X, clientSize.Y);
+        _camera?.SetViewport(_viewportManager.VirtualWidth, _viewportManager.VirtualHeight);
     }
 
     /// <summary>Real client-area size of the game window; the device viewport can lag or be clamped to the display.</summary>
@@ -404,13 +452,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
-        Point clientSize = GetWindowClientSize();
-
-        if (clientSize.X > 0 && clientSize.Y > 0)
-        {
-            _viewportManager.Resize(clientSize.X, clientSize.Y);
-            _camera?.SetViewport(_viewportManager.VirtualWidth, _viewportManager.VirtualHeight);
-        }
+        RefreshViewportSize(GetWindowClientSize());
     }
 
     protected override void Draw(GameTime gameTime)
@@ -441,14 +483,62 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     }
 
     /// <summary>
-    /// Only the playing state advances the world; the picker and the pause screen freeze it. The player is created
-    /// from the picked class on the first Playing frame, so the picker decides the stats and the defense style.
+    /// Routes the frame to the active state (T8.6). The main menu keeps the VaelmoorCamp campfire scene and its
+    /// ambient loop alive behind the overlay while no player exists yet. The paused state freezes
+    /// <c>_world.Update</c> and gives input to <see cref="PauseMenuOverlay"/>; only <see cref="GameState.Playing"/>
+    /// advances the simulation.
     /// </summary>
     public void OnStateUpdate(GameState state, float dt)
     {
+        bool enteredState = state != _lastRoutedState;
+        _lastRoutedState = state;
+
+        if (state == GameState.MainMenu)
+        {
+            _audio.Update(dt);
+            _world.Update(dt);
+            _renderer.Update(dt);
+            MainMenuCommand command = _mainMenu.Update(dt, _input, _viewportManager, GraphicsDevice);
+            HandleMainMenuCommand(command);
+            return;
+        }
+
         if (state == GameState.ClassSelect)
         {
-            HandleContinue();
+            if (enteredState)
+            {
+                _mainMenu.OpenClassSelect();
+            }
+
+            _audio.Update(dt);
+            _world.Update(dt);
+            _renderer.Update(dt);
+            HandleMainMenuCommand(_mainMenu.Update(dt, _input, _viewportManager, GraphicsDevice));
+            return;
+        }
+
+        if (state == GameState.Paused)
+        {
+            _audio.Update(dt);
+
+            if (enteredState)
+            {
+                _pauseMenu.Open();
+                _pauseMenu.SetLastRestZone(_lastCampfireZoneId);
+                return;
+            }
+
+            PauseMenuCommand command = _pauseMenu.Update(dt, _input, _viewportManager, GraphicsDevice);
+
+            if (command == PauseMenuCommand.Resume)
+            {
+                _states.SetState(GameState.Playing);
+            }
+            else if (command == PauseMenuCommand.SaveAndQuit)
+            {
+                ReturnToMainMenu(savePlayer: true);
+            }
+
             return;
         }
 
@@ -498,31 +588,90 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _hud.Update(dt, _input);
     }
 
-    /// <summary>
-    /// Loads the save slot on the main menu and starts the run with the saved class (T5.3). A broken or empty slot
-    /// disables the option and warns, so the picker still works.
-    /// </summary>
-    private void HandleContinue()
+    /// <summary>Applies the main menu choice (T8.6) through the game state manager.</summary>
+    private void HandleMainMenuCommand(MainMenuCommand command)
     {
-        if (!_states.CanContinue || !_input.IsContinuePressed)
+        switch (command)
         {
-            return;
-        }
+            case MainMenuCommand.Continue:
+                StartContinuedRun();
+                break;
 
+            case MainMenuCommand.StartNewRun:
+                StartRun(_mainMenu.SelectedClass);
+                break;
+
+            case MainMenuCommand.StartAshenPilgrimage:
+                StartAshenPilgrimage();
+                break;
+
+            case MainMenuCommand.Quit:
+                Exit();
+                break;
+        }
+    }
+
+    /// <summary>Loads the save slot and starts the run with the saved class (T5.3, T8.6).</summary>
+    private void StartContinuedRun()
+    {
         SaveData? data = _save.Load();
 
-        if (data is null
-            || !Enum.TryParse(data.ClassId, ignoreCase: true, out PlayerClass savedClass)
-            || !Enum.IsDefined(savedClass))
+        if (data is null || !TryParseClass(data.ClassId, out PlayerClass savedClass))
         {
-            Warn($"Save slot '{_save.SaveFilePath}' cannot be continued; the class picker is used instead.");
+            Warn($"Save slot '{_save.SaveFilePath}' cannot be continued; the main menu keeps Continue disabled.");
             _states.SetCanContinue(false);
+            _mainMenu.RefreshSaveState();
             return;
         }
 
         _pendingSave = data;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)savedClass);
+    }
+
+    /// <summary>Starts a fresh pilgrimage with the class picked on the selection cards.</summary>
+    private void StartRun(PlayerClass playerClass)
+    {
+        _pendingSave = null;
+        _zoneReloadRequired = true;
+        _states.TrySelectClass((int)playerClass);
+    }
+
+    /// <summary>
+    /// Starts the next Ashen Pilgrimage cycle from the completed save snapshot (T8.5, T8.6), carrying progress over.
+    /// </summary>
+    private void StartAshenPilgrimage()
+    {
+        SaveData? current = _save.Load();
+
+        if (current is null || !TryParseClass(current.ClassId, out PlayerClass savedClass))
+        {
+            Warn("Ashen Pilgrimage needs a valid completed save; choose a class instead.");
+            _mainMenu.OpenClassSelect();
+            return;
+        }
+
+        SaveData? next = _save.CreateNewGamePlusSave(current, StartZoneId);
+
+        if (next is null)
+        {
+            return;
+        }
+
+        _pendingSave = next;
+        _zoneReloadRequired = true;
+        _states.TrySelectClass((int)savedClass);
+    }
+
+    private static bool TryParseClass(string? classId, out PlayerClass playerClass)
+    {
+        if (Enum.TryParse(classId, ignoreCase: true, out playerClass) && Enum.IsDefined(playerClass))
+        {
+            return true;
+        }
+
+        playerClass = PlayerClass.Vanguard;
+        return false;
     }
 
     /// <summary>Adds the chosen class to the world once, then keeps the camera on it.</summary>
@@ -592,18 +741,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _lastCampfireZoneId = StartZoneId;
     }
 
-    /// <summary>Draws the class picker, the frozen or running world, and the debug overlay on top.</summary>
+    /// <summary>Draws the menu over the live camp, gameplay HUD, or the active pause/victory overlay (T8.6).</summary>
     public void OnStateDraw(GameState state)
     {
-        if (state == GameState.ClassSelect)
+        if (state == GameState.MainMenu || state == GameState.ClassSelect)
         {
-            DrawClassPicker();
-
-            if (_states.CanContinue)
-            {
-                _hud.DrawMenuOption(_continueLabel);
-            }
-
+            _renderer.Draw();
+            _floatingText.Draw();
+            _debugRenderer.Draw();
+            _mainMenu.Draw();
             return;
         }
 
@@ -621,7 +767,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         if (state == GameState.Paused)
         {
-            DrawPauseOverlay();
+            _pauseMenu.Draw();
         }
 
         if (state == GameState.Victory)
@@ -630,56 +776,63 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
     }
 
-    /// <summary>Three class boxes with a highlight on the current pick; keys 1, 2 and 3 choose.</summary>
-    private void DrawClassPicker()
+    /// <summary>
+    /// Returns to the main menu over a freshly loaded VaelmoorCamp diorama, optionally saving the live player first.
+    /// The old player is removed so the next run starts clean through the normal spawn path.
+    /// </summary>
+    private void ReturnToMainMenu(bool savePlayer)
     {
-        float uiScale = _viewportManager.UiScaleMultiplier;
-        Point virtualViewport = _viewportManager.UiLayoutSize;
-        int count = GameStateManager.ClassCount;
-        int totalWidth = (_classPickerSize * count) + (_classPickerGap * (count - 1));
-        int left = (virtualViewport.X - totalWidth) / 2;
-        int top = (virtualViewport.Y - _classPickerSize) / 2;
-        Matrix transform = uiScale == 1f ? Matrix.Identity : Matrix.CreateScale(uiScale, uiScale, 1f);
+        ReadOnlySpan<int> players = _world.Entities.GetPool<PlayerTagComponent>().Entities;
+        int player = players.Length > 0 ? players[0] : EntityManager.InvalidEntity;
 
-        _ui.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
-
-        for (int i = 0; i < count; i++)
+        if (savePlayer && player != EntityManager.InvalidEntity && !_save.Save(player, _lastCampfireZoneId))
         {
-            Rectangle box = new(
-                left + (i * (_classPickerSize + _classPickerGap)),
-                top,
-                _classPickerSize,
-                _classPickerSize);
+            Warn("Saving before quitting to the main menu failed.");
+        }
 
-            _ui.Draw(_pixel, box, RenderSystem.GetGreyboxColor(_classPickerKeys[i]));
+        if (player != EntityManager.InvalidEntity)
+        {
+            _world.Entities.DestroyEntity(player);
+        }
 
-            if (i == (int)_states.SelectedClass - 1)
+        _zoneTransitions.ClearZoneEntities(_world.Entities, EntityManager.InvalidEntity);
+        _spawnedClass = null;
+        _pendingSave = null;
+        _lastCampfireZoneId = StartZoneId;
+        _zoneReloadRequired = false;
+
+        if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, EntityManager.InvalidEntity))
+        {
+            Warn($"The main menu camp zone '{StartZoneId}' could not be reloaded.");
+        }
+
+        FocusMainMenuCamera();
+        _audio.SetZone(_zoneTransitions.ActiveZone?.AmbientAudioKey);
+        _states.SetCanContinue(_save.HasSave);
+        _mainMenu.ResetToMain();
+        _mainMenu.RefreshSaveState();
+        _pauseMenu.SetLastRestZone(_lastCampfireZoneId);
+        _states.SetState(GameState.MainMenu);
+    }
+
+    /// <summary>Frames the VaelmoorCamp campfire as the live main-menu diorama background (T8.6).</summary>
+    private void FocusMainMenuCamera()
+    {
+        Vector2 focus = _zoneTransitions?.SpawnPoint ?? Vector2.Zero;
+        ComponentPool<CampfireComponent> campfires = _world.Entities.GetPool<CampfireComponent>();
+        ComponentPool<TransformComponent> transforms = _world.Entities.GetPool<TransformComponent>();
+        ReadOnlySpan<int> entities = campfires.Entities;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            if (transforms.TryGet(entities[i], out TransformComponent transform))
             {
-                DrawBorder(box, _classPickerSelectionColor, HudRenderer.ScaleUi(3));
+                focus = transform.Position;
+                break;
             }
         }
 
-        _ui.End();
-    }
-
-    /// <summary>Draws one full-screen veil over the virtual UI canvas (T7.1). The rectangle is built by<br/>HudRenderer.GetFullScreenRect so the pause and game-over veils always cover the active window.</summary>
-    private void DrawPauseOverlay()
-    {
-        float uiScale = _viewportManager.UiScaleMultiplier;
-        Point virtualViewport = _viewportManager.UiLayoutSize;
-        Matrix transform = uiScale == 1f ? Matrix.Identity : Matrix.CreateScale(uiScale, uiScale, 1f);
-
-        _ui.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
-        _ui.Draw(_pixel, HudRenderer.GetFullScreenRect(virtualViewport), _pauseOverlayColor);
-        _ui.End();
-    }
-
-    private void DrawBorder(Rectangle box, Color color, int thickness)
-    {
-        _ui.Draw(_pixel, new Rectangle(box.Left, box.Top, box.Width, thickness), color);
-        _ui.Draw(_pixel, new Rectangle(box.Left, box.Bottom - thickness, box.Width, thickness), color);
-        _ui.Draw(_pixel, new Rectangle(box.Left, box.Top, thickness, box.Height), color);
-        _ui.Draw(_pixel, new Rectangle(box.Right - thickness, box.Top, thickness, box.Height), color);
+        _camera?.SnapTo(focus);
     }
 
     private int CreatePlayer(EntityManager entities, Vector2 position, PlayerClass playerClass)
@@ -991,26 +1144,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         if (action == HudRenderer.VictoryActionReturnToMenu)
         {
-            if (player != EntityManager.InvalidEntity)
-            {
-                _save.Save(player, _lastCampfireZoneId);
-                _world.Entities.DestroyEntity(player);
-            }
-
-            _zoneTransitions.ClearZoneEntities(_world.Entities, EntityManager.InvalidEntity);
-            _zoneReloadRequired = true;
-            _lastCampfireZoneId = StartZoneId;
-            _spawnedClass = null;
-            _pendingSave = null;
-            _states.SetCanContinue(_save.HasSave);
-            _states.SetState(GameState.ClassSelect);
+            ReturnToMainMenu(savePlayer: true);
         }
-    }
-
-    /// <summary>Refreshes the cached Continue label after a language switch (T7.3).</summary>
-    private void OnLocalizationChanged(LocalizationChangedEvent evt)
-    {
-        _continueLabel = _localization.Get("menu.continue");
     }
 
     private static void Warn(string message)
