@@ -13,6 +13,9 @@ public enum GameState
 
     /// <summary>Gameplay is frozen. Toggle back to <see cref="Playing"/> to continue.</summary>
     Paused,
+
+    /// <summary>Campaign completed (T8.5): gameplay is frozen behind the victory summary screen.</summary>
+    Victory,
 }
 
 /// <summary>The three rigid starting classes. The numbers match the 1-2-3 picker keys.</summary>
@@ -75,7 +78,7 @@ public sealed class GameStateManager
 
     public static bool IsValidState(GameState state)
     {
-        return state is GameState.ClassSelect or GameState.Playing or GameState.Paused;
+        return state is GameState.ClassSelect or GameState.Playing or GameState.Paused or GameState.Victory;
     }
 
     /// <summary>A class number is valid when it is in <c>1..ClassCount</c>, matching the picker keys 1-2-3.</summary>

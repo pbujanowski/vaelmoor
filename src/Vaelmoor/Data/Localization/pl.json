@@ -221,5 +221,13 @@
   "relic.executionersIronBrand.name": "Zelazne pietno kata",
   "relic.executionersIronBrand.description": "Pietno egzekutora.",
   "relic.executionersIronBrand.blessing": "+35% obrazen w walce wrecz.",
-  "relic.executionersIronBrand.curse": "+25% czasu zamachu."
+  "relic.executionersIronBrand.curse": "+25% czasu zamachu.",
+  "ui.victory.title": "Zwyciestwo",
+  "ui.victory.cycle": "Popielata Pielgrzymka",
+  "ui.victory.enemiesSlain": "Pokonani wrogowie",
+  "ui.victory.parriesLanded": "Udane parowania",
+  "ui.victory.time": "Czas",
+  "ui.victory.worldFlags": "Aktywne flagi swiata",
+  "ui.victory.action.newGamePlus": "Rozpocznij Popielata Pielgrzymke (NG+)",
+  "ui.victory.action.returnToMenu": "Powrot do menu"
 }

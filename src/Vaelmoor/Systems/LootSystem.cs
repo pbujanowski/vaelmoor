@@ -196,7 +196,14 @@ public sealed class LootSystem : ISystem, IDisposable
                 continue;
             }
 
-            DropTableLoader.SpawnDrop(_entities, entry.ItemId, RollQuantity(entry), position);
+            int quantity = RollQuantity(entry);
+
+            if (string.Equals(entry.ItemId, GoldItemId, StringComparison.OrdinalIgnoreCase))
+            {
+                quantity = ScaleGoldDrop(quantity, stats.GoldDropMultiplier);
+            }
+
+            DropTableLoader.SpawnDrop(_entities, entry.ItemId, quantity, position);
         }
 
         if (stats.IsElite)
@@ -215,6 +222,17 @@ public sealed class LootSystem : ISystem, IDisposable
 
         string relicId = _relicIds[_random.Next(_relicIds.Length)];
         DropTableLoader.SpawnDrop(_entities, relicId, 1, position);
+    }
+
+    /// <summary>Scales a coin drop by the enemy gold multiplier (T8.5); a drop never falls below one coin.</summary>
+    private static int ScaleGoldDrop(int quantity, float multiplier)
+    {
+        if (quantity <= 0 || !float.IsFinite(multiplier) || multiplier <= 0f)
+        {
+            return quantity;
+        }
+
+        return Math.Max(1, (int)MathF.Round(quantity * multiplier, MidpointRounding.AwayFromZero));
     }
 
     /// <summary>Uniform quantity inside the inclusive <c>minQuantity..maxQuantity</c> range of the entry.</summary>

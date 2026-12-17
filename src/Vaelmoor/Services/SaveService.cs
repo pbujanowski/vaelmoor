@@ -23,7 +23,7 @@ namespace Vaelmoor.Services;
 /// so the helper lists here may allocate.
 /// </para>
 /// </summary>
-public sealed class SaveService
+public sealed class SaveService : IDisposable
 {
     /// <summary>File name of the single save slot.</summary>
     public const string SaveFileName = "save_slot_1.json";
@@ -48,7 +48,10 @@ public sealed class SaveService
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly WorldPropSystem? _worldProps;
     private readonly BestiaryService? _bestiary;
+    private readonly RunTelemetry? _telemetry;
+    private readonly EventBus? _events;
     private readonly Action<string> _warn;
+    private bool _disposed;
 
     /// <summary>
     /// Creates the service. <paramref name="saveDirectory"/> defaults to the local application data folder; a test or
@@ -61,7 +64,9 @@ public sealed class SaveService
         string? saveDirectory = null,
         Action<string>? warningSink = null,
         WorldPropSystem? worldProps = null,
-        BestiaryService? bestiary = null)
+        BestiaryService? bestiary = null,
+        RunTelemetry? telemetry = null,
+        EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(quests);
@@ -76,12 +81,25 @@ public sealed class SaveService
         _equipment = entities.GetPool<EquipmentComponent>();
         _worldProps = worldProps;
         _bestiary = bestiary;
+        _telemetry = telemetry;
+        _events = events;
         _warn = warningSink ?? DefaultWarningSink;
 
         SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
             ? GetDefaultSaveDirectory()
             : saveDirectory;
+
+        if (_events is not null)
+        {
+            _events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
+        }
     }
+
+    /// <summary>Ashen Pilgrimage cycle stored in the next snapshot (T8.5); zero for the first run.</summary>
+    public int NewGamePlusCycle { get; set; }
+
+    /// <summary>True once the campaign was completed at least once; persisted across saves (T8.5).</summary>
+    public bool HasCompletedCampaign { get; private set; }
 
     /// <summary>Directory that holds the save file.</summary>
     public string SaveDirectory { get; }
@@ -215,6 +233,16 @@ public sealed class SaveService
         data.LanternFuelEfficiencyMultiplier = stats.LanternFuelEfficiencyMultiplier;
         data.AllDamageMultiplier = stats.AllDamageMultiplier;
         data.MinDreadFloor = stats.MinDreadFloor;
+        data.NewGamePlusCycle = Math.Max(NewGamePlusCycle, 0);
+        data.HasCompletedCampaign = HasCompletedCampaign;
+
+        if (_telemetry is not null)
+        {
+            data.EnemiesSlain = _telemetry.EnemiesSlain;
+            data.ParriesLanded = _telemetry.ParriesLanded;
+            data.PlayTimeSeconds = _telemetry.PlayTimeSeconds;
+        }
+
         return data;
     }
 
@@ -310,6 +338,7 @@ public sealed class SaveService
             return null;
         }
 
+        HasCompletedCampaign |= data.HasCompletedCampaign;
         return data;
     }
 
@@ -338,13 +367,104 @@ public sealed class SaveService
         ApplySkills(playerId, data);
         ApplyInventory(playerId, data);
         ApplyEquipment(playerId, data);
+        _quests.ResetProgress();
         ApplyQuests(data);
         _quests.RestoreWorldFlags(data.WorldFlags);
         _quests.RestoreResolvedBranches(data.ResolvedBranches);
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
+        NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0);
+        HasCompletedCampaign |= data.HasCompletedCampaign;
+
+        if (_telemetry is not null)
+        {
+            _telemetry.NewGamePlusCycle = NewGamePlusCycle;
+            _telemetry.Restore(data.EnemiesSlain, data.ParriesLanded, data.PlayTimeSeconds);
+        }
+
         return true;
+    }
+
+    /// <summary>
+    /// Builds and writes the save of the next Ashen Pilgrimage cycle (T8.5). The new run carries over the class,
+    /// level, experience, attributes, skills, inventory (with forge upgrades), equipment, relic, gold and bestiary
+    /// knowledge, while quests, world flags, shortcuts, Dread, lantern fuel and the campfire checkpoint reset.
+    /// Returns <see langword="null"/> when the player has no snapshot.
+    /// </summary>
+    public SaveData? CreateNewGamePlusSave(int playerId, string lastCampfireZoneId = "VaelmoorCamp")
+    {
+        SaveData? current = Capture(playerId, lastCampfireZoneId);
+
+        if (current is null)
+        {
+            return null;
+        }
+
+        int nextCycle = Math.Max(current.NewGamePlusCycle, NewGamePlusCycle) + 1;
+        float maxHealth = current.MaxHealth > 0f ? current.MaxHealth : 1f;
+        float maxStamina = current.MaxStamina > 0f ? current.MaxStamina : 1f;
+
+        SaveData next = new()
+        {
+            Version = SaveData.CurrentVersion,
+            ClassId = current.ClassId,
+            Level = current.Level,
+            CurrentXP = current.CurrentXP,
+            NextLevelXP = current.NextLevelXP,
+            UnspentAttributePoints = current.UnspentAttributePoints,
+            UnspentSkillPoints = current.UnspentSkillPoints,
+            Attributes = current.Attributes,
+            UnlockedSkills = current.UnlockedSkills,
+            InventoryItems = current.InventoryItems,
+            EquippedItems = current.EquippedItems,
+            Gold = current.Gold,
+            EquippedRelicId = current.EquippedRelicId,
+            BestiaryKnowledge = current.BestiaryKnowledge,
+            NewGamePlusCycle = nextCycle,
+            HasCompletedCampaign = true,
+            LastCampfireZoneId = string.IsNullOrWhiteSpace(lastCampfireZoneId) ? "VaelmoorCamp" : lastCampfireZoneId,
+            CurrentHealth = maxHealth,
+            MaxHealth = maxHealth,
+            CurrentStamina = maxStamina,
+            MaxStamina = maxStamina,
+            StaminaRegenRate = current.StaminaRegenRate,
+            CurrentDread = 0f,
+            LanternFuel = StatsComponent.MaxLanternFuel,
+            EnemiesSlain = 0,
+            ParriesLanded = 0,
+            PlayTimeSeconds = 0f,
+        };
+
+        NewGamePlusCycle = nextCycle;
+        HasCompletedCampaign = true;
+        _telemetry?.ResetRun();
+
+        if (_telemetry is not null)
+        {
+            _telemetry.NewGamePlusCycle = nextCycle;
+        }
+
+        Save(next);
+        return next;
+    }
+
+    /// <summary>Removes the victory subscription. The event bus keeps no reference to the service afterwards.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _events?.Unsubscribe<CampaignVictoryEvent>(OnCampaignVictory);
+    }
+
+    private void OnCampaignVictory(CampaignVictoryEvent evt)
+    {
+        HasCompletedCampaign = true;
+        NewGamePlusCycle = Math.Max(NewGamePlusCycle, evt.NewGamePlusCycle);
     }
 
     private void ApplyStats(int playerId, SaveData data)

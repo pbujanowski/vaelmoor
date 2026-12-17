@@ -221,5 +221,13 @@
   "relic.executionersIronBrand.name": "Executioner's Iron Brand",
   "relic.executionersIronBrand.description": "A brand of execution.",
   "relic.executionersIronBrand.blessing": "+35% melee damage.",
-  "relic.executionersIronBrand.curse": "+25% windup."
+  "relic.executionersIronBrand.curse": "+25% windup.",
+  "ui.victory.title": "Victory",
+  "ui.victory.cycle": "Ashen Pilgrimage",
+  "ui.victory.enemiesSlain": "Enemies Slain",
+  "ui.victory.parriesLanded": "Parries Landed",
+  "ui.victory.time": "Time",
+  "ui.victory.worldFlags": "Active World Flags",
+  "ui.victory.action.newGamePlus": "Begin Ashen Pilgrimage (NG+)",
+  "ui.victory.action.returnToMenu": "Return to Menu"
 }

@@ -94,6 +94,9 @@ public sealed class ZoneTransitionService
     /// <summary>Number of successful zone loads since the service was created.</summary>
     public int LoadCount { get; private set; }
 
+    /// <summary>Ashen Pilgrimage cycle applied to newly spawned enemies (T8.5); zero for the first run.</summary>
+    public int NewGamePlusCycle { get; set; }
+
     /// <summary>True when the zone data contains <paramref name="zoneId"/> (case-insensitive).</summary>
     public bool HasZone(string? zoneId)
     {
@@ -152,7 +155,8 @@ public sealed class ZoneTransitionService
             layout,
             _enemies,
             random: null,
-            warningSink: _warn);
+            warningSink: _warn,
+            newGamePlusCycle: NewGamePlusCycle);
 
         Vector2 spawn = spawnOverride ?? ResolveSpawn(zone, layout, result, entryTag);
 

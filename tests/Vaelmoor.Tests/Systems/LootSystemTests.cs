@@ -439,6 +439,64 @@ public sealed class LootSystemTests : IDisposable
         Assert.Empty(InventoryOf(player).Items);
     }
 
+    [Fact]
+    public void GoldDropIsScaledByTheEnemyGoldMultiplier()
+    {
+        _enemies["CoinRat"] = Enemy("CoinRat", "CoinPile");
+        // Rebuild with a table that always drops ten coins, so the multiplier is the only variable.
+        Dictionary<string, DropTableDefinition> tables = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Guaranteed"] = Table("Guaranteed", Entry("BeastHide")),
+            ["TwoEntries"] = Table("TwoEntries", Entry("BanditCoin", 1, 2), Entry("RustyBlade")),
+            ["WideQuantity"] = Table("WideQuantity", Entry("ArcherArrow", 2, 5)),
+            ["NeverDrops"] = Table("NeverDrops", Entry("BeastHide", chance: 0f)),
+            ["CoinPile"] = Table("CoinPile", Entry(LootSystem.GoldItemId, 10, 10)),
+        };
+        LootSystem system = new(_entities, _events, _enemies, tables, _input, new Random(1337));
+
+        int enemy = CreateEnemy("CoinRat", Vector2.Zero);
+        _entities.GetPool<StatsComponent>().Get(enemy).GoldDropMultiplier = 1.5f;
+        int player = CreatePlayer(Vector2.Zero, health: 100f);
+        _events.Publish(new EntityDiedEvent(enemy, player));
+
+        Assert.Equal(1, Drops.Count);
+        Assert.Equal(15, Drops.Get(Drops.Entities[0]).Quantity);
+
+        Step();
+
+        Assert.Equal(0, Drops.Count);
+        Assert.Equal(15, InventoryOf(player).Gold);
+        system.Dispose();
+    }
+
+    [Fact]
+    public void GoldDropScalingRoundsAwayFromZeroAndNeverDropsBelowOneCoin()
+    {
+        _enemies["CoinRat"] = Enemy("CoinRat", "OddCoinPile");
+        Dictionary<string, DropTableDefinition> tables = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Guaranteed"] = Table("Guaranteed", Entry("BeastHide")),
+            ["TwoEntries"] = Table("TwoEntries", Entry("BanditCoin", 1, 2), Entry("RustyBlade")),
+            ["WideQuantity"] = Table("WideQuantity", Entry("ArcherArrow", 2, 5)),
+            ["NeverDrops"] = Table("NeverDrops", Entry("BeastHide", chance: 0f)),
+            ["OddCoinPile"] = Table("OddCoinPile", Entry(LootSystem.GoldItemId, 3, 3)),
+        };
+        LootSystem system = new(_entities, _events, _enemies, tables, _input, new Random(1337));
+
+        int enemy = CreateEnemy("CoinRat", Vector2.Zero);
+        _entities.GetPool<StatsComponent>().Get(enemy).GoldDropMultiplier = 1.5f;
+        _events.Publish(new EntityDiedEvent(enemy, EntityManager.InvalidEntity));
+
+        Assert.Equal(5, Drops.Get(Drops.Entities[0]).Quantity);
+
+        int tinyEnemy = CreateEnemy("CoinRat", Vector2.Zero);
+        _entities.GetPool<StatsComponent>().Get(tinyEnemy).GoldDropMultiplier = 0.01f;
+        _events.Publish(new EntityDiedEvent(tinyEnemy, EntityManager.InvalidEntity));
+
+        Assert.Equal(1, Drops.Get(Drops.Entities[1]).Quantity);
+        system.Dispose();
+    }
+
     private int CreateEnemy(string classId, Vector2 position, float health = 0f)
     {
         int enemy = _entities.CreateEntity();

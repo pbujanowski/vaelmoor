@@ -190,6 +190,34 @@ public readonly struct CampfireRestedEvent
 }
 
 /// <summary>
+/// Published once per run when the campaign is completed (T8.5): *"The Mire Sovereign"* dies or the
+/// <c>HeartOfTheMire</c> quest is handed in. The HUD, the save service and the game state manager subscribe to it
+/// instead of being called by the telemetry tracker directly (AGENTS.md event-driven rule).
+/// </summary>
+public readonly struct CampaignVictoryEvent
+{
+    public CampaignVictoryEvent(int newGamePlusCycle, int enemiesSlain, int parriesLanded, float playTimeSeconds)
+    {
+        NewGamePlusCycle = newGamePlusCycle;
+        EnemiesSlain = enemiesSlain;
+        ParriesLanded = parriesLanded;
+        PlayTimeSeconds = playTimeSeconds;
+    }
+
+    /// <summary>Ashen Pilgrimage cycle the completed run belonged to; zero for the first run.</summary>
+    public int NewGamePlusCycle { get; }
+
+    /// <summary>Enemies slain during the run.</summary>
+    public int EnemiesSlain { get; }
+
+    /// <summary>Parries landed during the run.</summary>
+    public int ParriesLanded { get; }
+
+    /// <summary>Play time of the run in seconds.</summary>
+    public float PlayTimeSeconds { get; }
+}
+
+/// <summary>
 /// Published by <see cref="Systems.CampfireSystem"/> when a campfire with auto-save is used. The save system
 /// (T5.3) subscribes to it; until then nothing listens, and the rest still works (AGENTS.md fallback rule).
 /// </summary>

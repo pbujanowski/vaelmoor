@@ -322,6 +322,32 @@ public sealed class HudRendererTests
         Assert.False(HudRenderer.TryUseOrEquip(service, player, itemId, items));
     }
 
+    [Fact]
+    public void RomanNumeralsCoverAshenPilgrimageCyclesAndEdgeCases()
+    {
+        Assert.Equal("0", HudRenderer.GetRomanNumeral(0));
+        Assert.Equal("0", HudRenderer.GetRomanNumeral(-4));
+        Assert.Equal("I", HudRenderer.GetRomanNumeral(1));
+        Assert.Equal("II", HudRenderer.GetRomanNumeral(2));
+        Assert.Equal("III", HudRenderer.GetRomanNumeral(3));
+        Assert.Equal("IV", HudRenderer.GetRomanNumeral(4));
+        Assert.Equal("IX", HudRenderer.GetRomanNumeral(9));
+        Assert.Equal("XIV", HudRenderer.GetRomanNumeral(14));
+        Assert.Equal("MCMLXXXVII", HudRenderer.GetRomanNumeral(1987));
+        Assert.Equal("MMMCMXCIX", HudRenderer.GetRomanNumeral(3999));
+        Assert.Equal("4000", HudRenderer.GetRomanNumeral(4000));
+        Assert.Equal("10000", HudRenderer.GetRomanNumeral(10000));
+    }
+
+    [Fact]
+    public void VictoryActionsStartNewGamePlusAndReturnToMenu()
+    {
+        Assert.Equal(2, HudRenderer.VictoryActionCount);
+        Assert.Equal(0, HudRenderer.VictoryActionNewGamePlus);
+        Assert.Equal(1, HudRenderer.VictoryActionReturnToMenu);
+        Assert.NotEqual(HudRenderer.VictoryActionNewGamePlus, HudRenderer.VictoryActionReturnToMenu);
+    }
+
     [Theory]
     [InlineData("en")]
     [InlineData("pl")]
@@ -351,6 +377,14 @@ public sealed class HudRendererTests
             "quest.target.beast",
             "quest.target.human",
             "quest.target.monster",
+            "ui.victory.title",
+            "ui.victory.cycle",
+            "ui.victory.enemiesSlain",
+            "ui.victory.parriesLanded",
+            "ui.victory.time",
+            "ui.victory.worldFlags",
+            "ui.victory.action.newGamePlus",
+            "ui.victory.action.returnToMenu",
         ];
 
         foreach (string key in keys)
