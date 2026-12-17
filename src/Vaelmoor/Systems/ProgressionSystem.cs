@@ -62,6 +62,7 @@ public sealed class ProgressionSystem : ISystem, IDisposable
         _velocities = entities.GetPool<VelocityComponent>();
 
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
+        _events.Subscribe<ExperienceRequestedEvent>(OnExperienceRequested);
     }
 
     /// <summary>The skill catalog and leveling rules the system applies.</summary>
@@ -90,7 +91,13 @@ public sealed class ProgressionSystem : ISystem, IDisposable
     public void Dispose()
     {
         _events.Unsubscribe<EntityDiedEvent>(OnEntityDied);
+        _events.Unsubscribe<ExperienceRequestedEvent>(OnExperienceRequested);
         _rewardedDeaths.Clear();
+    }
+
+    private void OnExperienceRequested(ExperienceRequestedEvent evt)
+    {
+        AwardExperience(evt.EntityId, evt.Amount);
     }
 
     /// <summary>

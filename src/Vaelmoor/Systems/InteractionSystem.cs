@@ -39,7 +39,6 @@ public sealed class InteractionSystem : ISystem
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly InputService _input;
     private readonly QuestService _quests;
-    private readonly ProgressionSystem _progression;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
 
@@ -60,7 +59,6 @@ public sealed class InteractionSystem : ISystem
         _events = events;
         _input = input;
         _quests = quests;
-        _progression = progression;
         _items = items;
 
         _transforms = entities.GetPool<TransformComponent>();
@@ -239,7 +237,8 @@ public sealed class InteractionSystem : ISystem
     {
         if (rewards.XP > 0)
         {
-            _progression.AwardExperience(player, rewards.XP);
+            // The progression system subscribes to this event, so the interaction system holds no reference to it.
+            _events.Publish(new ExperienceRequestedEvent(player, rewards.XP));
         }
 
         IReadOnlyList<string> itemIds = rewards.ItemIds;

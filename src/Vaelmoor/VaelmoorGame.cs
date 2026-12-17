@@ -10,8 +10,10 @@ using Vaelmoor.UI;
 namespace Vaelmoor;
 
 /// <summary>
-/// Root MonoGame application. Builds the world in the deterministic AGENTS.md order
-/// (Input -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup), loads
+/// Root MonoGame application. Builds the world in the deterministic AGENTS.md order through
+/// <see cref="GameplaySystemPipeline"/> (Input -> AI -> Boss -> Stealth -> Hallucination -> ActionState -> Movement ->
+/// Collision -> WorldProp -> Combat -> Defense -> Projectiles -> Loot -> Progression -> RunTelemetry -> Campfire ->
+/// Interaction -> ZoneTransition -> PlayerDeath -> Animation -> FloatingText -> Cleanup), loads
 /// the data-driven zones and routes update and draw through <see cref="GameStateManager"/>: class picker, gameplay, pause,
 /// plus the F1 debug overlay. The player entity is built from the picked class in <c>classes.json</c> and owns the
 /// inventory that <see cref="LootSystem"/> fills from the data-driven drop tables. <see cref="ZoneTransitionService"/>
@@ -208,30 +210,16 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         FocusMainMenuCamera();
 
-        // Deterministic order: Input (polled in Update) -> AI -> Stealth -> Hallucination -> ActionState -> Movement -> Collision -> Combat -> Defense -> Projectiles -> Loot -> Progression -> Interaction -> Cleanup.
         _bestiary = new BestiaryService(_world.Entities, _world.Events);
-        ActionStateSystem actionStates = new(_world.Entities, _input, _world.Events);
-        _world.AddSystem(new AISystem(_world.Entities, actionStates));
-        _world.AddSystem(new BossSystem(_world.Entities, _world.Events));
-        _world.AddSystem(new StealthSystem(_world.Entities, _input, _items, _world.Events));
-        _world.AddSystem(new DreadHallucinationSystem(_world.Entities, _world.Events));
-        _world.AddSystem(actionStates);
-        _world.AddSystem(new MovementSystem(_world.Entities, _input));
-        _world.AddSystem(new CollisionSystem(_world.Entities));
-        _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
-        _world.AddSystem(_worldProps);
-        _world.AddSystem(new MeleeCombatSystem(_world.Entities, _world.Events, _camera, _items));
-        _world.AddSystem(new DefenseSystem(_world.Entities, _world.Events, _input));
-        _world.AddSystem(new ProjectileSystem(_world.Entities, _world.Events, _items));
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
-        _world.AddSystem(_loot);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
-        _world.AddSystem(_progression);
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items, _upgrades, RelicCatalog.Default);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
         _telemetry = new RunTelemetry(_world.Entities, _world.Events);
-        _world.AddSystem(_telemetry);
+        _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
+        _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
+        _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _save = new SaveService(
             _world.Entities,
             _quests,
@@ -241,12 +229,32 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             bestiary: _bestiary,
             telemetry: _telemetry,
             events: _world.Events);
-        _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
-        _world.AddSystem(_campfire);
-        _world.AddSystem(new InteractionSystem(_world.Entities, _world.Events, _input, _quests, _progression, items: _items));
-        _world.AddSystem(new ZoneTransitionSystem(_world.Entities, _zoneTransitions, _input, _camera));
-        _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
-        _world.AddSystem(_death);
+
+        // Deterministic order lives in one shared pipeline: Input (polled in Update) -> AI -> Boss -> Stealth ->
+        // Hallucination -> ActionState -> Movement -> Collision -> WorldProp -> Combat -> Defense -> Projectiles ->
+        // Loot -> Progression -> RunTelemetry -> Campfire -> Interaction -> ZoneTransition -> PlayerDeath ->
+        // Animation -> FloatingText -> Cleanup.
+        GameplayPipelineResult pipeline = GameplaySystemPipeline.Register(
+            _world,
+            _input,
+            _camera,
+            _items,
+            _enemies,
+            _dropTables,
+            _skills,
+            _bestiary,
+            _quests,
+            _progression,
+            _worldProps,
+            _loot,
+            _telemetry,
+            _campfire,
+            _zoneTransitions,
+            _death,
+            GraphicsDevice,
+            _localization);
+        _floatingText = pipeline.FloatingText;
+        _cleanup = pipeline.Cleanup;
 
         // Campfire hub side effects stay event-driven: the zone reload, respawn and save system subscribe.
         _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
@@ -255,11 +263,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.Events.Subscribe<NpcInteractedEvent>(OnNpcInteracted);
         _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
-        _world.AddSystem(new AnimationSystem(_world.Entities, _world.Events));
-        _floatingText = new FloatingTextSystem(_world.Entities, _world.Events, _camera, GraphicsDevice, _localization);
-        _world.AddSystem(_floatingText);
-        _cleanup = new EntityCleanupSystem(_world.Entities, _world.Events);
-        _world.AddSystem(_cleanup);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)

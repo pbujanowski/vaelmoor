@@ -179,6 +179,11 @@ public sealed class HudRenderer : IDisposable
     private string _relicNoneLabel = string.Empty;
     private string _relicBlessingLabel = string.Empty;
     private string _relicCurseLabel = string.Empty;
+    private string _relicTitleLine = string.Empty;
+    private string _relicBlessingLine = string.Empty;
+    private string _relicCurseLine = string.Empty;
+    private string _cachedRelicId = string.Empty;
+    private bool _relicLinesCached;
     private string _gameOverTitleLabel = string.Empty;
     private string _gameOverXpLostLabel = string.Empty;
     private string _gameOverRespawnLabel = string.Empty;
@@ -563,6 +568,7 @@ public sealed class HudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(input);
 
         _elapsedSeconds += MathF.Max(dt, 0f);
+        RefreshRelicLinesIfNeeded();
 
         // The legend toggle must work even while the inventory overlay owns the other inputs.
         if (input.IsLegendTogglePressed)
@@ -1026,6 +1032,42 @@ public sealed class HudRenderer : IDisposable
         {
             FormatVictoryLines();
         }
+
+        _relicLinesCached = false;
+        RefreshRelicLinesIfNeeded();
+    }
+
+    /// <summary>
+    /// Rewrites the relic lines only when the equipped relic changed, so drawing the inventory never builds strings
+    /// on the frame path (AGENTS.md zero-allocation rule).
+    /// </summary>
+    private void RefreshRelicLinesIfNeeded()
+    {
+        int player = FindPlayer();
+        string relicId = player >= 0 && _inventories.TryGet(player, out InventoryComponent inventory)
+            && !string.IsNullOrWhiteSpace(inventory.EquippedRelicId)
+                ? inventory.EquippedRelicId!
+                : string.Empty;
+
+        if (_relicLinesCached && string.Equals(_cachedRelicId, relicId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _relicLinesCached = true;
+        _cachedRelicId = relicId;
+
+        if (RelicCatalog.TryGet(null, relicId, out RelicDefinition relic))
+        {
+            _relicTitleLine = _relicTitleLabel + " " + _localization.Get(relic.NameKey);
+            _relicBlessingLine = _relicBlessingLabel + " " + _localization.Get(relic.BlessingKey);
+            _relicCurseLine = _relicCurseLabel + " " + _localization.Get(relic.CurseKey);
+            return;
+        }
+
+        _relicTitleLine = _relicTitleLabel + " " + _relicNoneLabel;
+        _relicBlessingLine = string.Empty;
+        _relicCurseLine = string.Empty;
     }
 
     /// <summary>Refreshes the HUD labels and the legend after a language switch (T7.3).</summary>
@@ -1336,18 +1378,18 @@ public sealed class HudRenderer : IDisposable
     {
         string? relicId = inventory?.EquippedRelicId;
 
-        if (RelicCatalog.TryGet(null, relicId, out RelicDefinition relic))
+        if (RelicCatalog.TryGet(null, relicId, out _))
         {
-            DrawText(_relicTitleLabel + " " + _localization.Get(relic.NameKey), x, y, _labelColor);
+            DrawText(_relicTitleLine, x, y, _labelColor);
             y += LineHeight;
-            DrawText(_relicBlessingLabel + " " + _localization.Get(relic.BlessingKey), x, y, _labelColor);
+            DrawText(_relicBlessingLine, x, y, _labelColor);
             y += LineHeight;
-            DrawText(_relicCurseLabel + " " + _localization.Get(relic.CurseKey), x, y, _hintColor);
+            DrawText(_relicCurseLine, x, y, _hintColor);
             y += LineHeight;
         }
         else
         {
-            DrawText(_relicTitleLabel + " " + _relicNoneLabel, x, y, _hintColor);
+            DrawText(_relicTitleLine, x, y, _hintColor);
             y += LineHeight * 3;
         }
     }

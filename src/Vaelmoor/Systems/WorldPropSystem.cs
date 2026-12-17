@@ -475,32 +475,7 @@ public sealed class WorldPropSystem : ISystem
 
     private static string GetLinkedArchetype(in WorldPropComponent prop)
     {
-        if (!string.IsNullOrWhiteSpace(prop.ArchetypeId))
-        {
-            return prop.ArchetypeId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(prop.LinkedArchetype))
-        {
-            return prop.LinkedArchetype;
-        }
-
-        if (!string.IsNullOrWhiteSpace(prop.LinkedArchetypeId))
-        {
-            return prop.LinkedArchetypeId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(prop.BestiaryArchetypeId))
-        {
-            return prop.BestiaryArchetypeId;
-        }
-
-        if (!string.IsNullOrWhiteSpace(prop.TargetArchetypeId))
-        {
-            return prop.TargetArchetypeId;
-        }
-
-        return prop.LoreKey;
+        return !string.IsNullOrWhiteSpace(prop.ArchetypeId) ? prop.ArchetypeId : prop.LoreKey;
     }
 
     private void UpdateBearTraps()
