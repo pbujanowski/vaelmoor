@@ -62,7 +62,7 @@ public sealed class MainMenuOverlay : IDisposable
 
     private static readonly string[] _classIds = { "Vanguard", "Stalker", "WitchHunter" };
 
-    private static readonly string[] _fallbackAffinities = { "Sword, Shield", "Dagger", "Bow, Crossbow" };
+    private static readonly string[] _fallbackAffinities = { string.Empty, string.Empty, string.Empty };
 
     private static readonly (int Strength, int Dexterity, int Vitality, int Endurance, DefensiveStyle Style)[] _fallbackClassStats =
     {
@@ -111,21 +111,18 @@ public sealed class MainMenuOverlay : IDisposable
     private readonly int[] _classEndurance = new int[ClassCount];
     private readonly DefensiveStyle[] _classStyles = new DefensiveStyle[ClassCount];
 
-    private string _titleLabel = "VAELMOOR";
-    private string _subtitleLabel = "A PLIGHT OF ASH AND EMBER";
-    private string _continueEmptyLabel = "No pilgrimage recorded";
-    private string _ashenLockedLabel = "Complete the campaign to unlock";
-    private string _hintLabel = "W/S: NAVIGATE   ENTER / A: SELECT   ESC / B: BACK";
-    private string _classTitleLabel = "CHOOSE YOUR PATH";
-    private string _classHintLabel = "A/D: SELECT   ENTER / A: BEGIN   ESC / B: BACK";
-    private string _continueSummaryTemplate = "{0}  LV {1}  NG+ {2}  {3}";
-    private const string DefaultStatsOffenseTemplate = "STR {0}  DEX {1}";
-    private const string DefaultStatsDefenseTemplate = "VIT {0}  END {1}";
-
-    private string _classStatsOffenseTemplate = DefaultStatsOffenseTemplate;
-    private string _classStatsDefenseTemplate = DefaultStatsDefenseTemplate;
-    private string _classAffinityTemplate = "Weapons: {0}";
-    private string _classStyleTemplate = "Defense: {0}";
+    private string _titleLabel = string.Empty;
+    private string _subtitleLabel = string.Empty;
+    private string _continueEmptyLabel = string.Empty;
+    private string _ashenLockedLabel = string.Empty;
+    private string _hintLabel = string.Empty;
+    private string _classTitleLabel = string.Empty;
+    private string _classHintLabel = string.Empty;
+    private string _continueSummaryTemplate = string.Empty;
+    private string _classStatsOffenseTemplate = string.Empty;
+    private string _classStatsDefenseTemplate = string.Empty;
+    private string _classAffinityTemplate = string.Empty;
+    private string _classStyleTemplate = string.Empty;
     private string _continueSummary = string.Empty;
 
     private PlayerClass _savedClass = PlayerClass.Vanguard;

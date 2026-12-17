@@ -33,13 +33,13 @@ public sealed class BestiaryOverlay : IDisposable
     private readonly string _maxKnowledgeLabel = "/" + BestiaryService.Tier3Threshold;
     private readonly SpriteBatch? _spriteBatch;
     private readonly Texture2D? _pixel;
-    private string _titleLabel = "BESTIARY";
-    private string _hintLabel = "W/S: Select  B: Close";
-    private string _unknownLabel = "Undiscovered";
-    private string _tierLabel = "Tier";
-    private string _backstabLabel = "BACKSTAB";
-    private string _guardBreakLabel = "GUARD BREAK";
-    private string _dreadLabel = "DREAD";
+    private string _titleLabel = string.Empty;
+    private string _hintLabel = string.Empty;
+    private string _unknownLabel = string.Empty;
+    private string _tierLabel = string.Empty;
+    private string _backstabLabel = string.Empty;
+    private string _guardBreakLabel = string.Empty;
+    private string _dreadLabel = string.Empty;
     private float _selectionRepeatTimer;
 
     public BestiaryOverlay(

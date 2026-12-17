@@ -207,13 +207,13 @@ public sealed class FloatingTextSystemTests
     }
 
     [Fact]
-    public void TagLabelsUseTheExpectedUpperCasedText()
+    public void TagLabelsUseTheirLocalizationKeys()
     {
-        Assert.Equal("CRIT!", FloatingTextSystem.GetTagLabel(FloatingTextKind.Crit));
-        Assert.Equal("BACKSTAB!", FloatingTextSystem.GetTagLabel(FloatingTextKind.Backstab));
-        Assert.Equal("PARRY!", FloatingTextSystem.GetTagLabel(FloatingTextKind.Parry));
-        Assert.Equal("DODGE!", FloatingTextSystem.GetTagLabel(FloatingTextKind.Dodge));
-        Assert.Equal("DREAD MAX", FloatingTextSystem.GetTagLabel(FloatingTextKind.DreadMax));
+        Assert.Equal(FloatingTextSystem.CritLocalizationKey, FloatingTextSystem.GetTagLabel(FloatingTextKind.Crit));
+        Assert.Equal(FloatingTextSystem.BackstabLocalizationKey, FloatingTextSystem.GetTagLabel(FloatingTextKind.Backstab));
+        Assert.Equal(FloatingTextSystem.ParryLocalizationKey, FloatingTextSystem.GetTagLabel(FloatingTextKind.Parry));
+        Assert.Equal(FloatingTextSystem.DodgeLocalizationKey, FloatingTextSystem.GetTagLabel(FloatingTextKind.Dodge));
+        Assert.Equal(FloatingTextSystem.DreadMaxLocalizationKey, FloatingTextSystem.GetTagLabel(FloatingTextKind.DreadMax));
         Assert.Equal(string.Empty, FloatingTextSystem.GetTagLabel(FloatingTextKind.Damage));
     }
 
@@ -269,12 +269,12 @@ public sealed class FloatingTextSystemTests
     }
 
     [Fact]
-    public void WithoutALocalizationServiceTheTagsUseTheBuiltInFallback()
+    public void WithoutALocalizationServiceTheTagsFallBackToTheirKeys()
     {
         using FloatingTextSystem system = new(_entities, _events);
 
-        Assert.Equal("CRIT!", system.GetLabel(FloatingTextKind.Crit));
-        Assert.Equal("DREAD MAX", system.GetLabel(FloatingTextKind.DreadMax));
+        Assert.Equal(FloatingTextSystem.CritLocalizationKey, system.GetLabel(FloatingTextKind.Crit));
+        Assert.Equal(FloatingTextSystem.DreadMaxLocalizationKey, system.GetLabel(FloatingTextKind.DreadMax));
     }
 
     [Fact]

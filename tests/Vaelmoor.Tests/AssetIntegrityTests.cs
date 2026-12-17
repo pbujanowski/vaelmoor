@@ -265,6 +265,31 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
+    public void DirectionalVariantsAndShadowStalkerUseThe128Standard()
+    {
+        Assert.True(Manifest.TryGet("enemy_shadowstalker", out AssetEntry shadow), "The shadow stalker sprite is missing.");
+        PngHeader shadowHeader = ReadPngHeader(ResolvePath(shadow));
+        Assert.Equal(128, shadowHeader.Width);
+        Assert.Equal(128, shadowHeader.Height);
+
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture
+                || !(entry.Key.EndsWith("_down", StringComparison.OrdinalIgnoreCase)
+                    || entry.Key.EndsWith("_up", StringComparison.OrdinalIgnoreCase)
+                    || entry.Key.EndsWith("_side", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            Assert.Equal(128, GetExpectedCanvasSize(entry.Key));
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+            Assert.Equal(128, header.Width);
+            Assert.Equal(128, header.Height);
+        }
+    }
+
+    [Fact]
     public void CutoutSpritesHaveTransparentCornersHardAlphaAndNoHalo()
     {
         foreach (AssetEntry entry in Manifest.Entries)

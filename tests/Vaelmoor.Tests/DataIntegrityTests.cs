@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 using Microsoft.Xna.Framework;
 
@@ -36,6 +37,11 @@ public sealed class DataIntegrityTests
         Assert.NotEmpty(Data.DropTables);
         Assert.NotEmpty(Data.Quests);
         Assert.NotEmpty(Data.Zones);
+        Assert.NotEmpty(Data.Bestiary);
+        Assert.NotEmpty(Data.Relics);
+        Assert.NotEmpty(Data.Shops);
+        Assert.NotEmpty(Data.Skills.Skills);
+        Assert.True(Data.Upgrades.Count > 0);
         Assert.NotEqual(0, Data.Manifest.Count);
     }
 
@@ -531,6 +537,402 @@ public sealed class DataIntegrityTests
         Assert.NotEmpty(Data.Zones["CursedWoods"].Campfires);
     }
 
+    [Fact]
+    public void EveryLocalizationKeyFieldInEveryDataJsonExistsInBothLanguages()
+    {
+        Dictionary<string, string> english = ReadLocalization("en");
+        Dictionary<string, string> polish = ReadLocalization("pl");
+
+        foreach (string file in Directory.EnumerateFiles(_dataDirectory, "*.json", SearchOption.AllDirectories))
+        {
+            if (file.StartsWith(_localizationDirectory, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string relative = Path.GetRelativePath(_dataDirectory, file);
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(file));
+            AssertKeysInJson(document.RootElement, relative, english, polish);
+        }
+    }
+
+    [Fact]
+    public void EveryJsonAssetKeyResolvesInTheManifestWithTheRightKind()
+    {
+        foreach (string file in Directory.EnumerateFiles(_dataDirectory, "*.json", SearchOption.AllDirectories))
+        {
+            if (file.StartsWith(_localizationDirectory, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(file));
+            AssertAssetKeysInJson(document.RootElement, Path.GetRelativePath(_dataDirectory, file));
+        }
+    }
+
+    [Fact]
+    public void EverySkillReferencesAKnownClass()
+    {
+        Assert.NotEmpty(Data.Skills.Skills);
+
+        foreach (SkillDefinition skill in Data.Skills.Skills.Values)
+        {
+            if (string.IsNullOrWhiteSpace(skill.ClassId))
+            {
+                continue;
+            }
+
+            Assert.True(
+                Data.Classes.ContainsKey(skill.ClassId),
+                $"Skill '{skill.Id}' requires unknown class '{skill.ClassId}'.");
+        }
+    }
+
+    [Fact]
+    public void EveryUpgradeRecipeReferencesValidItemsAndLevels()
+    {
+        Assert.True(Data.Upgrades.Count > 0);
+        string upgradesPath = Path.Combine(_dataDirectory, "Items", "upgrades.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(upgradesPath));
+
+        foreach (JsonElement upgrade in document.RootElement.GetProperty("upgrades").EnumerateArray())
+        {
+            string itemId = upgrade.GetProperty("itemId").GetString() ?? string.Empty;
+            int level = upgrade.GetProperty("level").GetInt32();
+
+            Assert.True(Data.Items.ContainsKey(itemId), $"Upgrade recipe references unknown item '{itemId}'.");
+            Assert.InRange(level, 1, UpgradeCatalog.MaxLevel);
+            Assert.True(
+                Data.Upgrades.TryGetRecipe(itemId, level, out _),
+                $"Upgrade catalog has no loaded recipe for '{itemId}' level {level}.");
+
+            foreach (JsonElement material in upgrade.GetProperty("materials").EnumerateArray())
+            {
+                string materialId = material.GetProperty("itemId").GetString() ?? string.Empty;
+                Assert.True(
+                    Data.Items.ContainsKey(materialId),
+                    $"Upgrade recipe '{itemId}' level {level} requires unknown material '{materialId}'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryShopReferencesAKnownNpcAndValidItems()
+    {
+        HashSet<string> npcIds = CollectNpcIds();
+
+        foreach (ShopDefinition shop in Data.Shops.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(shop.NpcId))
+            {
+                Assert.True(npcIds.Contains(shop.NpcId), $"Shop '{shop.Id}' is hosted by unknown NPC '{shop.NpcId}'.");
+            }
+
+            foreach (ShopStockEntry entry in shop.Stock)
+            {
+                Assert.True(
+                    Data.Items.ContainsKey(entry.ItemId),
+                    $"Shop '{shop.Id}' stocks unknown item '{entry.ItemId}'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryQuestCrossReferenceResolves()
+    {
+        HashSet<string> npcIds = CollectNpcIds();
+
+        foreach (QuestDefinition quest in Data.Quests.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(quest.PrerequisiteQuestId))
+            {
+                Assert.True(
+                    Data.Quests.ContainsKey(quest.PrerequisiteQuestId),
+                    $"Quest '{quest.Id}' requires unknown prerequisite quest '{quest.PrerequisiteQuestId}'.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(quest.SpareRewardItemId))
+            {
+                Assert.True(
+                    Data.Items.ContainsKey(quest.SpareRewardItemId),
+                    $"Quest '{quest.Id}' spares for unknown item '{quest.SpareRewardItemId}'.");
+            }
+
+            foreach (QuestBranchDefinition branch in quest.Branches)
+            {
+                Assert.True(
+                    npcIds.Contains(branch.TargetNpcId),
+                    $"Quest '{quest.Id}' branch '{branch.BranchId}' targets unknown NPC '{branch.TargetNpcId}'.");
+
+                foreach (string itemId in branch.Rewards.ItemIds)
+                {
+                    Assert.True(
+                        Data.Items.ContainsKey(itemId),
+                        $"Quest '{quest.Id}' branch '{branch.BranchId}' rewards unknown item '{itemId}'.");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryZoneCrossReferenceResolves()
+    {
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            if (!string.IsNullOrWhiteSpace(zone.BossEnemyId))
+            {
+                Assert.True(
+                    Data.Enemies.ContainsKey(zone.BossEnemyId),
+                    $"Zone '{zone.Id}' spawns unknown boss '{zone.BossEnemyId}'.");
+            }
+
+            foreach (ZonePortalDefinition portal in zone.Portals)
+            {
+                Assert.True(
+                    Data.Zones.ContainsKey(portal.TargetZoneId),
+                    $"Zone '{zone.Id}' portal targets unknown zone '{portal.TargetZoneId}'.");
+
+                if (!string.IsNullOrWhiteSpace(portal.TargetEntryTag))
+                {
+                    ZoneDefinition target = Data.Zones[portal.TargetZoneId];
+                    Assert.True(
+                        target.EntryPoints.ContainsKey(portal.TargetEntryTag),
+                        $"Zone '{zone.Id}' portal targets unknown entry tag '{portal.TargetEntryTag}' in '{portal.TargetZoneId}'.");
+                }
+            }
+
+            foreach (ZoneNpcDefinition npc in zone.Npcs)
+            {
+                if (!string.IsNullOrWhiteSpace(npc.QuestId))
+                {
+                    Assert.True(
+                        Data.Quests.ContainsKey(npc.QuestId),
+                        $"Zone '{zone.Id}' NPC '{npc.NpcId}' offers unknown quest '{npc.QuestId}'.");
+                }
+            }
+
+            foreach (ZonePropDefinition prop in zone.Props)
+            {
+                if (!string.IsNullOrWhiteSpace(prop.ArchetypeId))
+                {
+                    Assert.True(
+                        Data.Bestiary.ContainsKey(prop.ArchetypeId),
+                        $"Zone '{zone.Id}' prop teaches unknown bestiary archetype '{prop.ArchetypeId}'.");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryLocalizationKeyReferencedInUiAndSystemsExistsInBothLanguages()
+    {
+        string? sourceRoot = FindSourceRoot();
+        Assert.NotNull(sourceRoot);
+
+        Dictionary<string, string> english = ReadLocalization("en");
+        Dictionary<string, string> polish = ReadLocalization("pl");
+        Regex literal = new("\"([a-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+)\"");
+
+        foreach (string directory in new[]
+        {
+            Path.Combine(sourceRoot!, "src", "Vaelmoor", "UI"),
+            Path.Combine(sourceRoot!, "src", "Vaelmoor", "Systems"),
+        })
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            {
+                string[] lines = File.ReadAllLines(file);
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string trimmed = lines[i].TrimStart();
+
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foreach (Match match in literal.Matches(lines[i]))
+                    {
+                        string key = match.Groups[1].Value;
+
+                        if (!english.ContainsKey(key) && !polish.ContainsKey(key))
+                        {
+                            continue;
+                        }
+
+                        Assert.True(english.ContainsKey(key), $"{Path.GetFileName(file)}:{i + 1} uses key '{key}', missing from 'en'.");
+                        Assert.True(polish.ContainsKey(key), $"{Path.GetFileName(file)}:{i + 1} uses key '{key}', missing from 'pl'.");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void NoHardcodedPlayerFacingUiTextOutsideLocalizationFiles()
+    {
+        string? sourceRoot = FindSourceRoot();
+        Assert.NotNull(sourceRoot);
+
+        List<string> offenders = new();
+        Regex literal = new("\"((?:[^\"\\\\]|\\\\.)*)\"");
+        Regex prose = new("^[A-Za-z][A-Za-z' -]*[A-Za-z!?.]$");
+
+        foreach (string directory in new[]
+        {
+            Path.Combine(sourceRoot!, "src", "Vaelmoor", "UI"),
+            Path.Combine(sourceRoot!, "src", "Vaelmoor", "Systems"),
+        })
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            {
+                string[] lines = File.ReadAllLines(file);
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    string trimmed = line.TrimStart();
+
+                    if (trimmed.StartsWith("//", StringComparison.Ordinal)
+                        || line.Contains("Debug.", StringComparison.Ordinal)
+                        || line.Contains("throw ", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    foreach (Match match in literal.Matches(line))
+                    {
+                        string text = match.Groups[1].Value;
+
+                        if (text.Length >= 4
+                            && text.Contains(' ', StringComparison.Ordinal)
+                            && prose.IsMatch(text))
+                        {
+                            offenders.Add($"{Path.GetFileName(file)}:{i + 1}: \"{text}\"");
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(
+            offenders.Count == 0,
+            "Hardcoded player-facing English strings found; move them to en.json/pl.json:\n" + string.Join("\n", offenders));
+    }
+
+    private static void AssertKeysInJson(
+        JsonElement element,
+        string path,
+        Dictionary<string, string> english,
+        Dictionary<string, string> polish)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                string childPath = path + "." + property.Name;
+
+                if (property.Value.ValueKind == JsonValueKind.String
+                    && property.Name.EndsWith("Key", StringComparison.Ordinal)
+                    && !property.Name.EndsWith("TextureKey", StringComparison.Ordinal)
+                    && !property.Name.EndsWith("AudioKey", StringComparison.Ordinal))
+                {
+                    string key = property.Value.GetString() ?? string.Empty;
+                    Assert.False(string.IsNullOrWhiteSpace(key), $"{childPath} has an empty localization key.");
+                    Assert.True(english.ContainsKey(key), $"{childPath} key '{key}' is missing from 'en'.");
+                    Assert.True(polish.ContainsKey(key), $"{childPath} key '{key}' is missing from 'pl'.");
+                }
+
+                AssertKeysInJson(property.Value, childPath, english, polish);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            int index = 0;
+
+            foreach (JsonElement item in element.EnumerateArray())
+            {
+                AssertKeysInJson(item, $"{path}[{index}]", english, polish);
+                index++;
+            }
+        }
+    }
+
+    private static void AssertAssetKeysInJson(JsonElement element, string path)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty property in element.EnumerateObject())
+            {
+                string childPath = path + "." + property.Name;
+
+                if (property.Value.ValueKind == JsonValueKind.String
+                    && (property.Name.EndsWith("TextureKey", StringComparison.Ordinal)
+                        || property.Name.EndsWith("AudioKey", StringComparison.Ordinal)))
+                {
+                    string key = property.Value.GetString() ?? string.Empty;
+                    Assert.False(string.IsNullOrWhiteSpace(key), $"{childPath} has an empty asset key.");
+                    Assert.True(Data.Manifest.TryGet(key, out AssetEntry entry), $"{childPath} key '{key}' is missing from the manifest.");
+
+                    if (property.Name.EndsWith("TextureKey", StringComparison.Ordinal))
+                    {
+                        Assert.Equal(AssetKind.Texture, entry.Kind);
+                    }
+                    else
+                    {
+                        Assert.NotEqual(AssetKind.Texture, entry.Kind);
+                    }
+                }
+
+                AssertAssetKeysInJson(property.Value, childPath);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            int index = 0;
+
+            foreach (JsonElement item in element.EnumerateArray())
+            {
+                AssertAssetKeysInJson(item, $"{path}[{index}]");
+                index++;
+            }
+        }
+    }
+
+    private static HashSet<string> CollectNpcIds()
+    {
+        HashSet<string> npcIds = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (ZoneDefinition zone in Data.Zones.Values)
+        {
+            foreach (ZoneNpcDefinition npc in zone.Npcs)
+            {
+                npcIds.Add(npc.NpcId);
+            }
+        }
+
+        return npcIds;
+    }
+
+    private static string? FindSourceRoot()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+
+        while (directory is not null)
+        {
+            if (Directory.Exists(Path.Combine(directory.FullName, "src", "Vaelmoor", "UI")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        return null;
+    }
+
     private static ZoneMapLayout LoadLayout(ZoneDefinition zone)
     {
         string path = ResolveMapPath(zone.MapPath);
@@ -605,6 +1007,16 @@ public sealed class DataIntegrityTests
 
         public required IReadOnlyDictionary<string, ZoneDefinition> Zones { get; init; }
 
+        public required IReadOnlyDictionary<string, BestiaryDefinition> Bestiary { get; init; }
+
+        public required IReadOnlyDictionary<string, RelicDefinition> Relics { get; init; }
+
+        public required UpgradeCatalog Upgrades { get; init; }
+
+        public required IReadOnlyDictionary<string, ShopDefinition> Shops { get; init; }
+
+        public required SkillCatalog Skills { get; init; }
+
         public required AssetManifest Manifest { get; init; }
 
         public required List<string> Warnings { get; init; }
@@ -621,6 +1033,11 @@ public sealed class DataIntegrityTests
                 DropTables = DropTableLoader.LoadDropTables(warnings.Add),
                 Quests = QuestLoader.LoadQuests(warnings.Add),
                 Zones = ZoneLoaderService.LoadZones(warnings.Add),
+                Bestiary = BestiaryLoader.LoadBestiary(warnings.Add),
+                Relics = RelicLoader.LoadRelics(warnings.Add),
+                Upgrades = UpgradeCatalog.Load(warnings.Add),
+                Shops = ShopService.LoadShops(warnings.Add),
+                Skills = SkillLoader.LoadSkills(warnings.Add),
                 Manifest = AssetManifest.LoadFromDirectory(
                     Path.Combine(_dataDirectory, AssetManifest.AssetsFolderName),
                     warnings.Add),
