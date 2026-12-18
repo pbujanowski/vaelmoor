@@ -1544,13 +1544,24 @@ public sealed class HudRenderer : IDisposable
         return x + GlyphAdvance;
     }
 
+    /// <summary>Returns whether the bitmap font has a dedicated or case-folded glyph for <paramref name="glyph"/>.</summary>
+    public static bool HasGlyph(char glyph)
+    {
+        return _glyphs.ContainsKey(char.ToUpperInvariant(glyph));
+    }
+
     /// <summary>
-    /// Maps a character to the uppercase ASCII font cell. Lowercase letters share the uppercase glyph and Nordic
-    /// diacritics fold to their base letter, so Polish localization draws correctly. Unknown characters become '?'.
+    /// Maps a character to the uppercase font cell. Lowercase letters share the uppercase glyph and any diacritic
+    /// without a dedicated glyph folds to its base letter. Unknown characters become '?'.
     /// </summary>
     private static char NormalizeGlyph(char glyph)
     {
         char upper = char.ToUpperInvariant(glyph);
+
+        if (_glyphs.ContainsKey(upper))
+        {
+            return upper;
+        }
 
         return upper switch
         {
@@ -1623,6 +1634,29 @@ public sealed class HudRenderer : IDisposable
         Add(glyphs, '=', ".....", ".....", "#####", ".....", "#####", ".....", ".....");
         Add(glyphs, '<', "...#.", "..#..", ".#...", "#....", ".#...", "..#..", "...#.");
         Add(glyphs, '>', ".#...", "..#..", "...#.", "....#", "...#.", "..#..", ".#...");
+        Add(glyphs, '[', ".##..", ".#...", ".#...", ".#...", ".#...", ".#...", ".##..");
+        Add(glyphs, ']', ".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".##..");
+        Add(glyphs, ';', ".....", "..#..", "..#..", ".....", ".##..", "..#..", ".#...");
+        Add(glyphs, '{', "...#.", "..#..", "..#..", ".#...", "..#..", "..#..", "...#.");
+        Add(glyphs, '}', ".#...", "..#..", "..#..", "...#.", "..#..", "..#..", ".#...");
+        Add(glyphs, 'Ą', ".###.", "#...#", "#...#", "#####", "#...#", "#...#", "..#..");
+        Add(glyphs, 'Ć', "...#.", ".###.", "#...#", "#....", "#....", "#...#", ".###.");
+        Add(glyphs, 'Ę', "#####", "#....", "####.", "#....", "#....", "#####", "..#..");
+        Add(glyphs, 'Ł', "#....", "#..#.", "#.#..", "##...", "#....", "#....", "#####");
+        Add(glyphs, 'Ń', "...#.", "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#");
+        Add(glyphs, 'Ó', "...#.", ".###.", "#...#", "#...#", "#...#", "#...#", ".###.");
+        Add(glyphs, 'Ś', "...#.", ".####", "#....", ".###.", "....#", "....#", "####.");
+        Add(glyphs, 'Ź', "...#.", "#####", "....#", "...#.", "..#..", ".#...", "#####");
+        Add(glyphs, 'Ż', "..#..", "#####", "....#", "...#.", "..#..", ".#...", "#####");
+        Add(glyphs, 'ą', glyphs['Ą']);
+        Add(glyphs, 'ć', glyphs['Ć']);
+        Add(glyphs, 'ę', glyphs['Ę']);
+        Add(glyphs, 'ł', glyphs['Ł']);
+        Add(glyphs, 'ń', glyphs['Ń']);
+        Add(glyphs, 'ó', glyphs['Ó']);
+        Add(glyphs, 'ś', glyphs['Ś']);
+        Add(glyphs, 'ź', glyphs['Ź']);
+        Add(glyphs, 'ż', glyphs['Ż']);
         return glyphs;
     }
 

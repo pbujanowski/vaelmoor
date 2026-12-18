@@ -338,7 +338,25 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// </summary>
     public static bool CanRender(char glyph)
     {
-        return _glyphs.ContainsKey(char.ToUpperInvariant(glyph));
+        return _glyphs.ContainsKey(NormalizeGlyph(glyph));
+    }
+
+    private static char NormalizeGlyph(char glyph)
+    {
+        char upper = char.ToUpperInvariant(glyph);
+
+        return upper switch
+        {
+            'Ą' => 'A',
+            'Ć' => 'C',
+            'Ę' => 'E',
+            'Ł' => 'L',
+            'Ń' => 'N',
+            'Ó' => 'O',
+            'Ś' => 'S',
+            'Ź' or 'Ż' => 'Z',
+            _ => upper,
+        };
     }
 
     /// <summary>Base color of a popup kind.</summary>
@@ -653,7 +671,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
 
     private void DrawGlyph(char glyph, float x, float y, Color color)
     {
-        if (_spriteBatch is null || _pixel is null || !_glyphs.TryGetValue(char.ToUpperInvariant(glyph), out string[]? rows))
+        if (_spriteBatch is null || _pixel is null || !_glyphs.TryGetValue(NormalizeGlyph(glyph), out string[]? rows))
         {
             return;
         }
