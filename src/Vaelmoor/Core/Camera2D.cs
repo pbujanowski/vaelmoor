@@ -130,17 +130,30 @@ public sealed class Camera2D
         _shakeOffset = new Vector2(NextSignedRandom(), NextSignedRandom()) * _shakeIntensity * fade;
     }
 
+    /// <summary>
+    /// Snaps a continuous world position to the screen-pixel grid of the given zoom without touching the
+    /// simulation: <c>Round(p * zoom) / zoom</c> lands exactly on a whole screen pixel after scaling.
+    /// </summary>
+    public static Vector2 SnapToPixelGrid(Vector2 worldPosition, float zoom)
+    {
+        float safeZoom = zoom > 0.01f ? zoom : 0.01f;
+
+        return new Vector2(
+            MathF.Round(worldPosition.X * safeZoom) / safeZoom,
+            MathF.Round(worldPosition.Y * safeZoom) / safeZoom);
+    }
+
     /// <summary>World-to-screen matrix that centers <see cref="Position"/> on the viewport.</summary>
     public Matrix GetViewMatrix()
     {
-        Vector2 shake = _shakeOffset;
-        Vector2 offset = Position + shake;
+        // Snap the camera translation to the virtual pixel grid; Position itself stays sub-pixel smooth.
+        float zoom = Zoom > 0.01f ? Zoom : 0.01f;
+        Vector2 snapped = SnapToPixelGrid(Position + _shakeOffset, zoom);
 
-        // Snap the final screen-space translation to whole pixels so 128x128 tiles never shimmer.
-        float translationX = MathF.Round((-offset.X * Zoom) + (ViewportWidth * 0.5f));
-        float translationY = MathF.Round((-offset.Y * Zoom) + (ViewportHeight * 0.5f));
+        float translationX = (-snapped.X * zoom) + (ViewportWidth * 0.5f);
+        float translationY = (-snapped.Y * zoom) + (ViewportHeight * 0.5f);
 
-        return Matrix.CreateScale(Zoom, Zoom, 1f)
+        return Matrix.CreateScale(zoom, zoom, 1f)
             * Matrix.CreateTranslation(translationX, translationY, 0f);
     }
 

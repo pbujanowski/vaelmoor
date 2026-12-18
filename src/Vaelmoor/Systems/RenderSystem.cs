@@ -27,6 +27,9 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Detached weapon/shield raw texture size in pixels (T7.1).</summary>
     public const int WeaponTexturePixelSize = 64;
 
+    /// <summary>World-space size of one source texel at the standard 128px texture density (T10.4).</summary>
+    public const float TexelWorldSize = WorldTileSize / TexturePixelSize;
+
     /// <summary>World-space length of a detached weapon overlay (T7.1b).</summary>
     public const float WeaponWorldSize = 26f;
 
@@ -255,6 +258,26 @@ public sealed class RenderSystem : IDisposable
 
         texture.SetData(pixels);
         return texture;
+    }
+
+    /// <summary>
+    /// Snaps an entity's final draw position (physics position plus visual offset) to the screen-pixel grid of
+    /// the active zoom. Only the draw argument changes; the transform keeps its continuous floating-point value.
+    /// </summary>
+    public static Vector2 GetSnappedDrawPosition(Vector2 position, Vector2 visualOffset, float zoom)
+    {
+        return Camera2D.SnapToPixelGrid(position + visualOffset, zoom);
+    }
+
+    /// <summary>
+    /// Snaps a world position to source-texel increments (<see cref="TexelWorldSize"/> = 0.5u at 128px density).
+    /// Used for floor tiles, whose integer 64u grid always lands on an exact texel boundary.
+    /// </summary>
+    public static Vector2 SnapToTexelGrid(Vector2 position)
+    {
+        return new Vector2(
+            MathF.Round(position.X / TexelWorldSize) * TexelWorldSize,
+            MathF.Round(position.Y / TexelWorldSize) * TexelWorldSize);
     }
 
     /// <summary>Centered screen rectangle of a sprite: position minus half the size.</summary>
@@ -571,7 +594,9 @@ public sealed class RenderSystem : IDisposable
                 tint = ApplyFlashTint(tint, visual.FlashTint, visual.FlashAlpha);
             }
 
-            Vector2 visualPosition = hasVisual ? transform.Position + visual.VisualOffset : transform.Position;
+            Vector2 visualPosition = hasVisual
+                ? GetSnappedDrawPosition(transform.Position, visual.VisualOffset, _camera.Zoom)
+                : Camera2D.SnapToPixelGrid(transform.Position, _camera.Zoom);
             Vector2 visualScale = hasVisual ? visual.Scale : Vector2.One;
             float rotation = hasVisual ? visual.RotationRadians : 0f;
             Texture2D? texture = ResolveTexture(sprite.TextureKey);
@@ -807,7 +832,8 @@ public sealed class RenderSystem : IDisposable
                     continue;
                 }
 
-                Rectangle destination = new(x * tileSize, y * tileSize, tileSize, tileSize);
+                Vector2 tileOrigin = SnapToTexelGrid(new Vector2(x * tileSize, y * tileSize));
+                Rectangle destination = new((int)MathF.Round(tileOrigin.X), (int)MathF.Round(tileOrigin.Y), tileSize, tileSize);
 
                 if (texture is not null)
                 {
@@ -947,7 +973,7 @@ public sealed class RenderSystem : IDisposable
             return;
         }
 
-        Vector2 anchor = basePosition + visual.VisualOffset;
+        Vector2 anchor = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
 
         if (visual.ShieldTextureKey.Length > 0)
         {
@@ -989,6 +1015,7 @@ public sealed class RenderSystem : IDisposable
 
     private void DrawGearOverlay(string textureKey, Vector2 position, float angle, float worldSize, Color tint)
     {
+        position = Camera2D.SnapToPixelGrid(position, _camera.Zoom);
         Texture2D? texture = ResolveTexture(textureKey);
 
         if (texture is null)
