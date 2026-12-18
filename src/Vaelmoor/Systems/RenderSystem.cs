@@ -54,11 +54,31 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Windup flash toggles per second.</summary>
     public const float WindupFlashRate = 8f;
 
+    /// <summary>Radius in world units of the subtle ground reticle under the player (T10.5).</summary>
+    public const float GroundReticleRadius = 36f;
+
+    /// <summary>Alpha strength of the ground reticle (T10.5).</summary>
+    public const float GroundReticleAlpha = 0.30f;
+
+    /// <summary>Distance in world units from the entity center down to the sprite foot anchor (T10.5).</summary>
+    public const float GroundReticleFeetOffset = 22f;
+
+    /// <summary>Angular half-sweep of the ground reticle arc, in radians.</summary>
+    public const float GroundReticleHalfSweep = MathF.PI / 3f;
+
+    /// <summary>Number of line segments that approximate the ground reticle arc.</summary>
+    public const int GroundReticleSegments = 12;
+
+    /// <summary>Thickness of the ground reticle and facing-pointer helper lines in world units.</summary>
+    public const float GroundReticleThickness = 2f;
+
     /// <summary>Initial size of the reusable Y-sort buffer; it only grows when the sprite count exceeds it.</summary>
     public const int InitialSortCapacity = 64;
 
     private static readonly Color _flashColor = new(228, 44, 44);
-    private static readonly Color _facingPointerColor = new(250, 238, 200);
+    private static readonly Color _groundReticleColor =
+        new Color(0xCF, 0xC6, 0xB4) * GroundReticleAlpha;
+    private static readonly Color _lanternLitTint = new(255, 210, 122);
     private static readonly Color _neutralGrey = new(140, 138, 148);
     private static readonly Color _wallCampColor = new(126, 82, 46);
     private static readonly Color _wallWoodsColor = new(34, 58, 40);
@@ -89,6 +109,7 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<VisualTransformComponent> _visuals;
+    private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly EventBus? _events;
     private readonly Camera2D _camera;
     private readonly SpriteBatch _spriteBatch;
@@ -97,6 +118,23 @@ public sealed class RenderSystem : IDisposable
     private readonly Texture2D _glowTexture;
     private readonly Func<string, Texture2D?>? _textureLookup;
     private readonly Action<string> _warningSink;
+
+    // Pre-cached per-direction hand anchor offsets (T10.5), indexed by FacingCardinal.
+    private static readonly Vector2[] _mainHandAnchors =
+    {
+        new(15f, 2f),
+        new(-15f, 2f),
+        new(17f, 1f),
+        new(-17f, 1f),
+    };
+
+    private static readonly Vector2[] _offHandAnchors =
+    {
+        new(-15f, 2f),
+        new(15f, 2f),
+        new(11f, 3f),
+        new(-11f, 3f),
+    };
 
     // Pre-allocated, reused every frame so Draw() never allocates in steady state.
     private RenderEntry[] _sortBuffer = new RenderEntry[InitialSortCapacity];
@@ -143,6 +181,7 @@ public sealed class RenderSystem : IDisposable
         _stats = entities.GetPool<StatsComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _visuals = entities.GetPool<VisualTransformComponent>();
+        _equipment = entities.GetPool<EquipmentComponent>();
         _events = events;
         _camera = camera;
         _textureLookup = textureLookup;
@@ -380,6 +419,58 @@ public sealed class RenderSystem : IDisposable
         return anchor + (direction * length);
     }
 
+    /// <summary>Tint of the subtle ground reticle under the player (<c>#CFC6B4</c> at <c>0.30</c> alpha, T10.5).</summary>
+    public static Color GetGroundReticleColor()
+    {
+        return _groundReticleColor;
+    }
+
+    /// <summary>True when equipped gear must render behind the character body (facing up, T10.5).</summary>
+    public static bool ShouldDrawGearBehindBody(FacingCardinal cardinal)
+    {
+        return DirectionalSpriteRules.IsBehindBody(cardinal);
+    }
+
+    /// <summary>Cardinal profile sprite is mirrored horizontally only when the actor faces left (T10.5).</summary>
+    public static SpriteEffects GetCardinalSpriteEffects(FacingCardinal cardinal, bool flipX)
+    {
+        bool flip = DirectionalSpriteRules.IsMirrored(cardinal) ^ flipX;
+        return flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+    }
+
+    /// <summary>Equipped gear overlays mirror together with the left-facing character profile (T10.5).</summary>
+    public static SpriteEffects GetGearSpriteEffects(FacingCardinal cardinal)
+    {
+        return DirectionalSpriteRules.IsMirrored(cardinal)
+            ? SpriteEffects.FlipHorizontally
+            : SpriteEffects.None;
+    }
+
+    /// <summary>Tints a lit lantern overlay bright amber; other gear and the unlit lantern keep the base tint.</summary>
+    public static Color GetGearTint(string? textureKey, bool isLanternLit, Color baseTint)
+    {
+        if (!isLanternLit || !string.Equals(textureKey, "wpn_lantern", StringComparison.OrdinalIgnoreCase))
+        {
+            return baseTint;
+        }
+
+        return MultiplyTint(baseTint, _lanternLitTint);
+    }
+
+    /// <summary>Pre-cached main-hand anchor offset relative to the entity center for a cardinal facing (T10.5).</summary>
+    public static Vector2 GetMainHandAnchor(FacingCardinal cardinal)
+    {
+        int index = (int)cardinal;
+        return (uint)index < (uint)_mainHandAnchors.Length ? _mainHandAnchors[index] : _mainHandAnchors[0];
+    }
+
+    /// <summary>Pre-cached off-hand anchor offset relative to the entity center for a cardinal facing (T10.5).</summary>
+    public static Vector2 GetOffHandAnchor(FacingCardinal cardinal)
+    {
+        int index = (int)cardinal;
+        return (uint)index < (uint)_offHandAnchors.Length ? _offHandAnchors[index] : _offHandAnchors[0];
+    }
+
     /// <summary>
     /// Stable greybox color derived from the texture key. The same key always gives the same color,
     /// so entities stay recognizable without an asset. Biome walls and portals use hand-picked colors that
@@ -571,6 +662,7 @@ public sealed class RenderSystem : IDisposable
         _spriteBatch.Begin(transformMatrix: _camera.GetViewMatrix(), samplerState: SamplerState.PointClamp);
 
         DrawFloor();
+        DrawGroundReticle();
 
         ReadOnlySpan<int> spriteEntities = _sprites.Entities;
         EnsureSortCapacity(spriteEntities.Length);
@@ -599,18 +691,28 @@ public sealed class RenderSystem : IDisposable
                 : Camera2D.SnapToPixelGrid(transform.Position, _camera.Zoom);
             Vector2 visualScale = hasVisual ? visual.Scale : Vector2.One;
             float rotation = hasVisual ? visual.RotationRadians : 0f;
-            Texture2D? texture = ResolveTexture(sprite.TextureKey);
+            FacingCardinal cardinal = hasVisual ? visual.FacingCardinal : FacingCardinal.Down;
+            string textureKey = hasVisual
+                ? DirectionalSpriteRules.GetTextureKey(sprite.TextureKey, cardinal)
+                : sprite.TextureKey;
+            Texture2D? texture = ResolveTexture(textureKey);
             Point worldFrame = texture is not null
-                ? GetWorldFrameSize(sprite.TextureKey, texture.Width, texture.Height, sprite.FrameSize)
+                ? GetWorldFrameSize(textureKey, texture.Width, texture.Height, sprite.FrameSize)
                 : (sprite.FrameSize.X > 0 && sprite.FrameSize.Y > 0 ? sprite.FrameSize : SpriteComponent.DefaultFrameSize);
             Rectangle destination = GetDestinationRectangle(visualPosition, worldFrame);
+            bool drawGearBehind = hasVisual && ShouldDrawGearBehindBody(cardinal);
+
+            if (drawGearBehind)
+            {
+                DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
+            }
 
             if (texture is not null)
             {
                 int frameIndex = _animations.TryGet(entity, out SpriteAnimationComponent animation) ? animation.FrameIndex : 0;
                 Point textureFrameSize = GetTextureFrameSize(texture.Width, texture.Height);
                 Rectangle source = GetSourceRectangle(texture.Width, texture.Height, textureFrameSize, frameIndex);
-                SpriteEffects effects = sprite.FlipX ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+                SpriteEffects effects = GetCardinalSpriteEffects(cardinal, sprite.FlipX);
                 Vector2 origin = new(source.Width * 0.5f, source.Height * 0.5f);
                 Vector2 drawScale = new(
                     worldFrame.X / (float)Math.Max(source.Width, 1),
@@ -623,7 +725,7 @@ public sealed class RenderSystem : IDisposable
                     _pixel,
                     visualPosition,
                     null,
-                    MultiplyTint(GetGreyboxColor(sprite.TextureKey), tint),
+                    MultiplyTint(GetGreyboxColor(textureKey), tint),
                     rotation,
                     new Vector2(0.5f),
                     new Vector2(worldFrame.X, worldFrame.Y) * visualScale,
@@ -631,14 +733,15 @@ public sealed class RenderSystem : IDisposable
                     0f);
             }
 
-            DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
+            if (!drawGearBehind)
+            {
+                DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
+            }
 
             if (hasAction && hasVisual && action.CurrentState == ActionState.Attacking && action.CurrentPhase == ActionPhase.Active)
             {
                 DrawSlashArc(visualPosition, transform.FacingDirection, KinematicsRules.GetGlintColor(visual.WeaponTextureKey));
             }
-
-            DrawFacingPointer(entity, transform, visualPosition, worldFrame);
         }
 
         DrawSparks();
@@ -908,25 +1011,44 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
-    /// Draws the facing pointer, but only for active actors. Static obstacles have no velocity, so their
-    /// transforms carry no meaningful facing and they get no pointer line.
+    /// Draws the low-alpha ground reticle arc at the feet of every living player, oriented along
+    /// <see cref="TransformComponent.FacingDirection"/> (T10.5). Drawn before Y-sorted entities so it sits on the
+    /// floor underneath the body, with no chest-origin pointer line.
     /// </summary>
-    private void DrawFacingPointer(int entity, in TransformComponent transform, Vector2 position, Point worldFrame)
+    private void DrawGroundReticle()
     {
-        if (!_velocities.Contains(entity))
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
         {
-            return;
+            int player = players[i];
+
+            if (!_transforms.TryGet(player, out TransformComponent transform) || _statsContainsDead(player))
+            {
+                continue;
+            }
+
+            Vector2 feet = transform.Position + new Vector2(0f, GroundReticleFeetOffset);
+            Vector2 direction = transform.FacingDirection.LengthSquared() > 0f
+                ? Vector2.Normalize(transform.FacingDirection)
+                : new Vector2(0f, 1f);
+            float centerAngle = MathF.Atan2(direction.Y, direction.X);
+            Vector2 previous = default;
+
+            for (int segment = 0; segment <= GroundReticleSegments; segment++)
+            {
+                float angle = centerAngle - GroundReticleHalfSweep
+                    + ((2f * GroundReticleHalfSweep) * (segment / (float)GroundReticleSegments));
+                Vector2 point = feet + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * GroundReticleRadius);
+
+                if (segment > 0)
+                {
+                    DrawLine(previous, point, _groundReticleColor, GroundReticleThickness);
+                }
+
+                previous = point;
+            }
         }
-
-        float length = MathF.Min(worldFrame.X, worldFrame.Y) * 0.5f;
-
-        if (length <= 0f)
-        {
-            return;
-        }
-
-        Vector2 end = GetFacingPointerEnd(position, transform.FacingDirection, length);
-        DrawLine(position, end, _facingPointerColor, 2f);
     }
 
     private void DrawLine(Vector2 start, Vector2 end, Color color, float thickness)
@@ -963,8 +1085,9 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
-    /// Draws the detached weapon and shield overlays of an entity at its hand and shoulder sockets (T7.1b). A missing
-    /// overlay falls back to a greybox line, so the pose stays readable without an asset.
+    /// Draws the detached weapon and shield overlays of an entity at its pre-cached per-direction hand anchors
+    /// (T7.1b, T10.5). A lit lantern is tinted bright amber. A missing overlay falls back to a greybox line, so the
+    /// pose stays readable without an asset.
     /// </summary>
     private void DrawDetachedGear(int entity, ref VisualTransformComponent visual, bool hasVisual, Vector2 basePosition, Color tint)
     {
@@ -973,16 +1096,39 @@ public sealed class RenderSystem : IDisposable
             return;
         }
 
-        Vector2 anchor = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
+        string weaponKey = visual.WeaponTextureKey;
+        string shieldKey = visual.ShieldTextureKey;
 
-        if (visual.ShieldTextureKey.Length > 0)
+        if (_equipment.TryGet(entity, out EquipmentComponent equipment))
         {
-            DrawGearOverlay(visual.ShieldTextureKey, anchor + visual.ShieldSocket, visual.ShieldAngle, ShieldWorldSize, tint);
+            weaponKey = EquipmentVisualRules.ResolveMainHandTextureKey(equipment.MainHandItemId);
+            shieldKey = EquipmentVisualRules.ResolveOffHandTextureKey(equipment.OffHandItemId);
         }
 
-        if (visual.WeaponTextureKey.Length > 0)
+        bool isLanternLit = _stealths.TryGet(entity, out StealthComponent stealth) && stealth.IsLanternLit;
+        FacingCardinal cardinal = visual.FacingCardinal;
+        Vector2 anchor = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
+
+        if (shieldKey.Length > 0)
         {
-            DrawGearOverlay(visual.WeaponTextureKey, anchor + visual.WeaponSocket, visual.WeaponAngle, WeaponWorldSize, tint);
+            DrawGearOverlay(
+                shieldKey,
+                anchor + GetOffHandAnchor(cardinal),
+                visual.ShieldAngle,
+                ShieldWorldSize,
+                GetGearTint(shieldKey, isLanternLit, tint),
+                cardinal);
+        }
+
+        if (weaponKey.Length > 0)
+        {
+            DrawGearOverlay(
+                weaponKey,
+                anchor + GetMainHandAnchor(cardinal),
+                visual.WeaponAngle,
+                WeaponWorldSize,
+                GetGearTint(weaponKey, isLanternLit, tint),
+                cardinal);
         }
     }
 
@@ -1013,10 +1159,17 @@ public sealed class RenderSystem : IDisposable
         }
     }
 
-    private void DrawGearOverlay(string textureKey, Vector2 position, float angle, float worldSize, Color tint)
+    private void DrawGearOverlay(
+        string textureKey,
+        Vector2 position,
+        float angle,
+        float worldSize,
+        Color tint,
+        FacingCardinal cardinal)
     {
         position = Camera2D.SnapToPixelGrid(position, _camera.Zoom);
         Texture2D? texture = ResolveTexture(textureKey);
+        SpriteEffects effects = GetGearSpriteEffects(cardinal);
 
         if (texture is null)
         {
@@ -1028,14 +1181,14 @@ public sealed class RenderSystem : IDisposable
                 angle,
                 new Vector2(0.5f),
                 new Vector2(worldSize, GearGreyboxThickness),
-                SpriteEffects.None,
+                effects,
                 0f);
             return;
         }
 
         float scale = worldSize / texture.Width;
         Vector2 origin = new(texture.Width * 0.5f, texture.Height * 0.5f);
-        _spriteBatch.Draw(texture, position, null, tint, angle, origin, scale, SpriteEffects.None, 0f);
+        _spriteBatch.Draw(texture, position, null, tint, angle, origin, scale, effects, 0f);
     }
 
     /// <summary>Queues a metallic spark burst at the guard of the defender (T7.1b). Runs inside the event handler.</summary>
