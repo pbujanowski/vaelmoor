@@ -34,6 +34,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Entry tag used when a zone is loaded without a specific arrival point.</summary>
     private const string DefaultEntryTag = "default";
 
+    /// <summary>Ambient loop that backs the main menu campfire diorama (T10.3).</summary>
+    private const string MainMenuAmbientKey = "ambient_camp";
+
     private static readonly Color _backgroundColor = new(18, 16, 22);
     private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
 
@@ -273,7 +276,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<ZoneChangedEvent>(OnZoneChanged);
         _debugRenderer = new DebugRenderSystem(_world.Entities, GraphicsDevice, _camera);
         _audio = new AudioService(_world.Entities, _world.Events, new SoundEffectOutput(_assets, Warn));
-        _audio.SetZone(_zoneTransitions.ActiveZone?.AmbientAudioKey);
         _settingsService = new SettingsService(
             _settings,
             SettingsFilePath,
@@ -285,6 +287,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             displayApplier: _ => ApplyDisplaySettings(),
             warningSink: Warn);
         _settingsService.ApplyAll(applyDisplay: false);
+        EnsureMenuAmbient();
         _states = new GameStateManager(this, _input)
         {
             PauseToggleGuard = () => _pauseMenu is null || !_pauseMenu.IsSubPanelOpen,
@@ -498,6 +501,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         if (state == GameState.MainMenu)
         {
+            if (enteredState)
+            {
+                EnsureMenuAmbient();
+            }
+
             _audio.Update(dt);
             _world.Update(dt);
             _renderer.Update(dt);
@@ -510,6 +518,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         {
             if (enteredState)
             {
+                EnsureMenuAmbient();
                 _mainMenu.OpenClassSelect();
             }
 
@@ -810,12 +819,19 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         FocusMainMenuCamera();
-        _audio.SetZone(_zoneTransitions.ActiveZone?.AmbientAudioKey);
+        EnsureMenuAmbient();
         _states.SetCanContinue(_save.HasSave);
         _mainMenu.ResetToMain();
         _mainMenu.RefreshSaveState();
         _pauseMenu.SetLastRestZone(_lastCampfireZoneId);
         _states.SetState(GameState.MainMenu);
+    }
+
+    /// <summary>Starts the campfire ambience for the main menu and class picker overlay (T8.6, T10.3).</summary>
+    private void EnsureMenuAmbient()
+    {
+        string ambientKey = _zoneTransitions.ActiveZone?.AmbientAudioKey ?? string.Empty;
+        _audio.SetZone(string.IsNullOrWhiteSpace(ambientKey) ? MainMenuAmbientKey : ambientKey);
     }
 
     /// <summary>Frames the VaelmoorCamp campfire as the live main-menu diorama background (T8.6).</summary>

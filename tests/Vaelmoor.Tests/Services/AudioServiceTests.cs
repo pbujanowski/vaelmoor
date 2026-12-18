@@ -195,6 +195,33 @@ public sealed class AudioServiceTests : IDisposable
     }
 
     [Fact]
+    public void FootstepCuesGetSmallRandomPitchVariation()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        for (int i = 0; i < 64; i++)
+        {
+            _events.Publish(new FootstepEvent(player, Vector2.Zero, "sfx_step_camp"));
+        }
+
+        Assert.Equal(64, _output.Plays.Count);
+        bool sawLow = false;
+        bool sawHigh = false;
+
+        foreach (PlayCall call in _output.Plays)
+        {
+            Assert.Equal("sfx_step_camp", call.Key);
+            Assert.Equal(1f, call.Volume, precision: 3);
+            Assert.InRange(call.Pitch, -AudioService.FootstepPitchVariation - 0.0001f, AudioService.FootstepPitchVariation + 0.0001f);
+            sawLow |= call.Pitch < 0f;
+            sawHigh |= call.Pitch > 0f;
+        }
+
+        Assert.True(sawLow && sawHigh, "Footstep pitch variation should span both sides of zero.");
+    }
+
+    [Fact]
     public void DisposeUnsubscribesAndStopsLoops()
     {
         CreatePlayer(Vector2.Zero);

@@ -1709,56 +1709,90 @@ def _sfx_telegraph_glint() -> list[float]:
     return samples
 
 
+def _soft_footstep_noise(rng: random.Random, length: int, cutoff: float, brown_mix: float) -> list[float]:
+    """Low-pass filtered brown/pink noise bed for soft organic footsteps (T10.3)."""
+    white = []
+    brown = []
+    integrator = 0.0
+
+    for _ in range(length):
+        sample = (rng.random() * 2.0) - 1.0
+        white.append(sample)
+        integrator = (integrator * 0.996) + (sample * 0.08)
+        brown.append(integrator * 0.35)
+
+    alpha = 1.0 - math.exp(-TAU * cutoff / AUDIO_RATE)
+    filtered = []
+    low_a = 0.0
+    low_b = 0.0
+
+    for index in range(length):
+        mixed = (white[index] * (1.0 - brown_mix)) + (brown[index] * brown_mix)
+        low_a += alpha * (mixed - low_a)
+        low_b += alpha * (low_a - low_b)
+        filtered.append(low_b)
+
+    peak = max(1e-9, max(abs(value) for value in filtered))
+    return [value / peak for value in filtered]
+
+
+def _soft_footstep_envelope(time: float, length_seconds: float, attack: float, decay: float) -> float:
+    attack_gain = min(1.0, time / attack)
+    release = min(1.0, (length_seconds - time) / 0.012)
+    return attack_gain * math.exp(-decay * time) * max(0.0, release)
+
+
 def _sfx_step_camp() -> list[float]:
-    """Footstep on the camp gravel (T7.2): short gritty crunch."""
+    """Soft packed-dirt thud on the camp ground (T10.3): low filtered noise, no metallic ping."""
     rng = random.Random(0x57C0)
-    length = int(0.16 * AUDIO_RATE)
+    length = int(0.095 * AUDIO_RATE)
+    duration = length / AUDIO_RATE
+    texture = _soft_footstep_noise(rng, length, cutoff=320.0, brown_mix=0.72)
     samples = []
-    noise = 0.0
 
     for index in range(length):
         time = index / AUDIO_RATE
-        noise += 0.55 * ((rng.random() * 2.0 - 1.0) - noise)
-        crunch = noise * math.exp(-58.0 * time)
-        thud = math.sin(TAU * 120.0 * time) * math.exp(-46.0 * time) * 0.3
-        grain = math.sin(TAU * 2310.0 * time) * math.exp(-90.0 * time) * 0.08
-        samples.append((crunch * 0.9) + thud + grain)
+        progress = index / length
+        envelope = _soft_footstep_envelope(time, duration, attack=0.006, decay=30.0)
+        body = math.sin(TAU * (92.0 - 24.0 * progress) * time) * math.exp(-44.0 * time) * 0.34
+        samples.append(((texture[index] * 0.72) + body) * envelope)
 
     return samples
 
 
 def _sfx_step_woods() -> list[float]:
-    """Footstep on the forest floor (T7.2): soft leafy thud with a rustle."""
+    """Dry leaf crunch on the forest floor (T10.3): soft low rustle with a muted body."""
     rng = random.Random(0x570D)
-    length = int(0.18 * AUDIO_RATE)
+    length = int(0.105 * AUDIO_RATE)
+    duration = length / AUDIO_RATE
+    texture = _soft_footstep_noise(rng, length, cutoff=400.0, brown_mix=0.55)
     samples = []
-    noise = 0.0
 
     for index in range(length):
         time = index / AUDIO_RATE
-        noise += 0.22 * ((rng.random() * 2.0 - 1.0) - noise)
-        rustle = noise * math.exp(-34.0 * time) * 0.9
-        thud = math.sin(TAU * 92.0 * time) * math.exp(-36.0 * time) * 0.4
-        samples.append(rustle + thud)
+        envelope = _soft_footstep_envelope(time, duration, attack=0.005, decay=32.0)
+        flutter = 0.78 + (0.22 * math.sin(TAU * 86.0 * time + 0.7))
+        body = math.sin(TAU * 68.0 * time) * math.exp(-38.0 * time) * 0.30
+        samples.append(((texture[index] * flutter * 0.68) + body) * envelope)
 
     return samples
 
 
 def _sfx_step_swamp() -> list[float]:
-    """Footstep in the mire (T7.2): wet squelch with a rising bubble."""
+    """Wet mud squelch in the mire (T10.3): slow low squelch with no rising bubble tone."""
     rng = random.Random(0x57A5)
-    length = int(0.2 * AUDIO_RATE)
+    length = int(0.110 * AUDIO_RATE)
+    duration = length / AUDIO_RATE
+    texture = _soft_footstep_noise(rng, length, cutoff=280.0, brown_mix=0.82)
     samples = []
-    noise = 0.0
 
     for index in range(length):
         time = index / AUDIO_RATE
         progress = index / length
-        noise += 0.14 * ((rng.random() * 2.0 - 1.0) - noise)
-        squelch = noise * math.exp(-42.0 * time) * 1.1
-        suction = math.sin(TAU * (260.0 + 340.0 * progress) * time) * math.exp(-24.0 * time) * 0.18
-        thud = math.sin(TAU * 74.0 * time) * math.exp(-30.0 * time) * 0.32
-        samples.append(squelch + suction + thud)
+        envelope = _soft_footstep_envelope(time, duration, attack=0.008, decay=26.0)
+        squelch = 0.70 + (0.30 * math.sin(TAU * (104.0 - 38.0 * progress) * time))
+        body = math.sin(TAU * (58.0 + 10.0 * progress) * time) * math.exp(-34.0 * time) * 0.26
+        samples.append(((texture[index] * squelch * 0.74) + body) * envelope)
 
     return samples
 
@@ -2035,7 +2069,10 @@ def build_audio() -> None:
     }
 
     for name, factory in effects.items():
-        _write_wav(AUDIO_DIR / f"{name}.wav", factory(), AUDIO_RATE)
+        # Footsteps sit subtly beneath ambience at -14 dBFS instead of competing with combat cues (T10.3).
+        # _write_wav normalizes its reference peak to 0.89 (about -1 dBFS), so -13 dB of extra gain lands at -14 dBFS.
+        gain_db = -13.0 if name.startswith("sfx_step_") else 0.0
+        _write_wav(AUDIO_DIR / f"{name}.wav", factory(), AUDIO_RATE, gain_db=gain_db)
 
     length = int(AMBIENT_SECONDS * AMBIENT_RATE)
 
