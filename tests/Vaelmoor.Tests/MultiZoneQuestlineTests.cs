@@ -5,6 +5,7 @@ using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
+using Vaelmoor.UI;
 
 using Xunit;
 
@@ -201,13 +202,18 @@ public sealed class MultiZoneQuestlineTests
         entities.AddComponent(npc, new NPCComponent("Quartermaster", "npc.quartermaster.name", "BreakTheBandits"));
 
         PressInteract(source, input, interaction);
+        Assert.Equal(DialogueKind.Intro, interaction.Dialogue.Kind);
+        Assert.True(interaction.ConfirmDialogue());
         Assert.Equal(QuestState.InProgress, questService.GetState("BreakTheBandits"));
 
         Kill(entities, events, player, "DeserterBandit", 3);
         PressInteract(source, input, interaction);
+        Assert.True(interaction.ConfirmDialogue());
         Assert.Equal(QuestState.Completed, questService.GetState("BreakTheBandits"));
 
         PressInteract(source, input, interaction);
+        Assert.Equal(DialogueKind.Intro, interaction.Dialogue.Kind);
+        Assert.True(interaction.ConfirmDialogue());
         Assert.Equal(QuestState.InProgress, questService.GetState("CutOffTheCult"));
         Assert.Equal("CutOffTheCult", interaction.LastTransitionedQuestId);
     }

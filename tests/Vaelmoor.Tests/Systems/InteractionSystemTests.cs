@@ -5,6 +5,7 @@ using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
+using Vaelmoor.UI;
 
 using Xunit;
 
@@ -96,6 +97,14 @@ public sealed class InteractionSystemTests : IDisposable
         PressInteract();
 
         Assert.Equal(npc, _system.LastInteractedNpc);
+        Assert.Equal(DialogueKind.Intro, _system.Dialogue.Kind);
+        Assert.True(_system.Dialogue.IsVisible);
+        Assert.Equal(QuestState.Available, _quests.GetState("Hunt"));
+        Assert.Empty(_quests.ActiveQuests);
+        Assert.Equal(string.Empty, _system.LastTransitionedQuestId);
+
+        Assert.True(_system.ConfirmDialogue());
+
         Assert.Equal("Hunt", _system.LastTransitionedQuestId);
         Assert.Equal(QuestState.InProgress, _system.LastTransitionState);
         Assert.Equal(QuestState.InProgress, _quests.GetState("Hunt"));
@@ -148,6 +157,7 @@ public sealed class InteractionSystemTests : IDisposable
         PressInteract();
 
         Assert.Equal(npc, _system.LastInteractedNpc);
+        Assert.True(_system.ConfirmDialogue());
         Assert.Equal(QuestState.InProgress, _quests.GetState("Hunt"));
     }
 
@@ -161,6 +171,7 @@ public sealed class InteractionSystemTests : IDisposable
         PressInteract();
 
         Assert.Equal(near, _system.LastInteractedNpc);
+        Assert.True(_system.ConfirmDialogue());
         Assert.Equal(QuestState.InProgress, _quests.GetState("Near"));
         Assert.Equal(QuestState.Available, _quests.GetState("Far"));
     }
@@ -172,8 +183,11 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         PressInteract();
 
+        Assert.Equal(DialogueKind.InProgress, _system.Dialogue.Kind);
+        Assert.False(_system.ConfirmDialogue());
         Assert.Equal(QuestState.InProgress, _quests.GetState("Hunt"));
         Assert.Equal(string.Empty, _system.LastTransitionedQuestId);
     }
@@ -185,12 +199,15 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
 
         Assert.Equal(QuestState.ReadyToTurnIn, _quests.GetState("Hunt"));
 
         PressInteract();
+        Assert.Equal(DialogueKind.ReadyToTurnIn, _system.Dialogue.Kind);
+        Assert.True(_system.ConfirmDialogue());
 
         Assert.Equal(QuestState.Completed, _quests.GetState("Hunt"));
         Assert.Equal("Hunt", _system.LastTransitionedQuestId);
@@ -215,13 +232,16 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
 
         Assert.Empty(published);
 
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         PressInteract();
+        Assert.False(_system.ConfirmDialogue());
 
         QuestCompletedEvent completed = Assert.Single(published);
         Assert.Equal(player, completed.PlayerId);
@@ -237,11 +257,15 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         PressInteract();
+        Assert.False(_system.ConfirmDialogue());
         PressInteract();
+        Assert.False(_system.ConfirmDialogue());
 
         Assert.Equal(QuestXp, GetStats(player).CurrentXP);
         Assert.Equal(1, Assert.Single(GetInventory(player).Items).Quantity);
@@ -256,9 +280,11 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
 
         InventorySlot slot = Assert.Single(GetInventory(player).Items);
         Assert.Equal(3, slot.Quantity);
@@ -278,9 +304,11 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract(system);
+        Assert.True(system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract(system);
+        Assert.True(system.ConfirmDialogue());
 
         Assert.Equal(QuestXp, GetStats(player).CurrentXP);
         Assert.Equal(2, Assert.Single(GetInventory(player).Items).Quantity);
@@ -293,9 +321,11 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
 
         Assert.Equal(QuestXp, GetStats(player).CurrentXP);
         Assert.Empty(GetInventory(player).Items);
@@ -357,9 +387,11 @@ public sealed class InteractionSystemTests : IDisposable
         CreateNpc(new Vector2(30f, 0f), "Hunt");
 
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
         Kill("DireWolf", player);
         Kill("DireWolf", player);
         PressInteract();
+        Assert.True(_system.ConfirmDialogue());
 
         Assert.Equal(QuestState.Completed, _quests.GetState("Hunt"));
         Assert.Equal(QuestXp, GetStats(player).CurrentXP);

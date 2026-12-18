@@ -1,7 +1,12 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Models;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
+using Vaelmoor.UI;
 
 using Xunit;
 
@@ -23,6 +28,10 @@ public sealed class BranchingQuestTests : IDisposable
             Id = "BreakTheBandits",
             TitleKey = "quest.breakTheBandits.title",
             DescriptionKey = "quest.breakTheBandits.description",
+            IntroDialogueKey = "quest.breakTheBandits.intro",
+            InProgressDialogueKey = "quest.breakTheBandits.inProgress",
+            TurnInDialogueKey = "quest.breakTheBandits.turnIn",
+            IdleChatterKey = "quest.breakTheBandits.idle",
             Objectives = new[]
             {
                 new QuestObjectiveDefinition { Type = QuestObjectiveType.KillArchetype, TargetId = "Human", RequiredCount = 1 },
@@ -36,12 +45,18 @@ public sealed class BranchingQuestTests : IDisposable
                 new QuestBranchDefinition
                 {
                     BranchId = "A",
+                    TargetNpcId = "Quartermaster",
+                    TitleKey = "quest.breakTheBandits.branch.quartermaster.title",
+                    ChoicePromptKey = "quest.breakTheBandits.branch.quartermaster.prompt",
                     Rewards = new QuestRewardDefinition { XP = 160, ItemIds = new[] { "WardenChainmail" }, Gold = 120 },
                     WorldFlagSet = new[] { "quartermaster_loyal" },
                 },
                 new QuestBranchDefinition
                 {
                     BranchId = "B",
+                    TargetNpcId = "Warden",
+                    TitleKey = "quest.breakTheBandits.branch.warden.title",
+                    ChoicePromptKey = "quest.breakTheBandits.branch.warden.prompt",
                     Rewards = new QuestRewardDefinition { XP = 160 },
                     WorldFlagSet = new[] { "warden_trusted" },
                     Modifiers = new QuestBranchModifiers { SkillPoints = 2, CampUpgradeCostMultiplier = 0.8f },
@@ -151,6 +166,87 @@ public sealed class BranchingQuestTests : IDisposable
         StatsComponent stats = _entities.GetPool<StatsComponent>().Get(player);
         Assert.Equal(0.75f, stats.DreadAccumulationMultiplier, 3);
         Assert.Equal(1.35f, stats.LanternFuelEfficiencyMultiplier, 3);
+    }
+
+    [Fact]
+    public void InteractingWithAvailableQuestOpensIntroWithoutAccepting()
+    {
+        int player = CreatePlayer();
+        int npc = CreateNpc(new Vector2(30f, 0f), "Quartermaster", "BreakTheBandits");
+        using ProgressionSystem progression = new(_entities, _events, _enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(_entities, _events, input, _service, progression);
+
+        PressInteract(source, input, interaction);
+
+        Assert.Equal(npc, interaction.LastInteractedNpc);
+        Assert.Equal(DialogueKind.Intro, interaction.Dialogue.Kind);
+        Assert.True(interaction.Dialogue.IsVisible);
+        Assert.Equal("BreakTheBandits", interaction.Dialogue.QuestId);
+        Assert.Equal("npc.quartermaster.name", interaction.Dialogue.NpcNameKey);
+        Assert.Equal("Quartermaster", interaction.Dialogue.PortraitKey);
+        Assert.Equal("quest.breakTheBandits.intro", interaction.Dialogue.TextKey);
+        Assert.Equal(2, interaction.Dialogue.Options.Count);
+        Assert.Equal(DialogueOverlay.AcceptOptionId, interaction.Dialogue.Options[0].OptionId);
+        Assert.Equal(DialogueOverlay.DeclineOptionId, interaction.Dialogue.Options[1].OptionId);
+        Assert.Equal(QuestState.Available, _service.GetState("BreakTheBandits"));
+        Assert.Empty(_service.ActiveQuests);
+        Assert.Equal(string.Empty, interaction.LastTransitionedQuestId);
+
+        Assert.True(interaction.ConfirmDialogue());
+
+        Assert.Equal(QuestState.InProgress, _service.GetState("BreakTheBandits"));
+        Assert.Equal("BreakTheBandits", interaction.LastTransitionedQuestId);
+        Assert.Equal(QuestState.InProgress, interaction.LastTransitionState);
+        Assert.False(interaction.Dialogue.IsVisible);
+    }
+
+    [Fact]
+    public void DecliningIntroLeavesQuestAvailable()
+    {
+        CreatePlayer();
+        CreateNpc(new Vector2(30f, 0f), "Quartermaster", "BreakTheBandits");
+        using ProgressionSystem progression = new(_entities, _events, _enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(_entities, _events, input, _service, progression);
+
+        PressInteract(source, input, interaction);
+        Assert.True(interaction.Dialogue.Select(1));
+
+        Assert.False(interaction.ConfirmDialogue());
+        Assert.Equal(QuestState.Available, _service.GetState("BreakTheBandits"));
+        Assert.Empty(_service.ActiveQuests);
+        Assert.Equal(string.Empty, interaction.LastTransitionedQuestId);
+        Assert.False(interaction.Dialogue.IsVisible);
+    }
+
+    [Fact]
+    public void BranchTurnInThroughDialogueGrantsBranchRewards()
+    {
+        int player = CreatePlayer();
+        CreateNpc(new Vector2(30f, 0f), "Quartermaster", "BreakTheBandits");
+        using ProgressionSystem progression = new(_entities, _events, _enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(_entities, _events, input, _service, progression);
+
+        PressInteract(source, input, interaction);
+        Assert.True(interaction.ConfirmDialogue());
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), player));
+
+        PressInteract(source, input, interaction);
+        Assert.Equal(DialogueKind.BranchChoice, interaction.Dialogue.Kind);
+        Assert.Equal("quest.breakTheBandits.turnIn", interaction.Dialogue.TextKey);
+        Assert.Single(interaction.Dialogue.Choices);
+        Assert.Equal("A", interaction.Dialogue.Choices[0].BranchId);
+
+        Assert.True(interaction.ConfirmDialogue());
+        Assert.Equal(QuestState.Completed, _service.GetState("BreakTheBandits"));
+        Assert.True(_service.HasWorldFlag("quartermaster_loyal"));
+        Assert.Equal(120, _entities.GetPool<InventoryComponent>().Get(player).Gold);
+        Assert.Contains(_entities.GetPool<InventoryComponent>().Get(player).Items, slot => slot.ItemId == "WardenChainmail");
     }
 
     [Fact]
@@ -266,10 +362,27 @@ public sealed class BranchingQuestTests : IDisposable
         }
     }
 
+    private int CreateNpc(Vector2 position, string npcId, string questId)
+    {
+        int npc = _entities.CreateEntity();
+        _entities.AddComponent(npc, new TransformComponent(position));
+        _entities.AddComponent(npc, new NPCComponent(npcId, "npc." + npcId.ToLowerInvariant() + ".name", questId));
+        return npc;
+    }
+
+    private static void PressInteract(FakeInputSource source, InputService input, InteractionSystem interaction)
+    {
+        source.Keyboard = new KeyboardState(Keys.E);
+        input.Update();
+        interaction.Update(0f);
+        source.Keyboard = new KeyboardState();
+        input.Update();
+    }
+
     private int CreatePlayer()
     {
         int player = _entities.CreateEntity();
-        _entities.AddComponent(player, new TransformComponent(Microsoft.Xna.Framework.Vector2.Zero));
+        _entities.AddComponent(player, new TransformComponent(Vector2.Zero, Vector2.UnitX));
         _entities.AddComponent(player, new PlayerTagComponent());
         _entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
         {
@@ -297,5 +410,24 @@ public sealed class BranchingQuestTests : IDisposable
     private static EnemyDefinition Enemy(string id, EnemyArchetype archetype)
     {
         return new EnemyDefinition { Id = id, Archetype = archetype, XPReward = 0 };
+    }
+
+    private sealed class FakeInputSource : IInputSource
+    {
+        public KeyboardState Keyboard { get; set; }
+
+        public MouseState Mouse { get; set; }
+
+        public GamePadState GamePad { get; set; }
+
+        public InputSnapshot Poll()
+        {
+            return new InputSnapshot
+            {
+                Keyboard = Keyboard,
+                Mouse = Mouse,
+                GamePad = GamePad,
+            };
+        }
     }
 }

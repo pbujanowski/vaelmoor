@@ -268,6 +268,14 @@ public sealed class QuestLoaderTests : IDisposable
         {
             Assert.True(document.RootElement.TryGetProperty(quest.TitleKey, out _), $"Missing localization key '{quest.TitleKey}' in {language}.json.");
             Assert.True(document.RootElement.TryGetProperty(quest.DescriptionKey, out _), $"Missing localization key '{quest.DescriptionKey}' in {language}.json.");
+            Assert.False(string.IsNullOrWhiteSpace(quest.IntroDialogueKey), $"Quest '{quest.Id}' is missing an intro dialogue key.");
+            Assert.False(string.IsNullOrWhiteSpace(quest.InProgressDialogueKey), $"Quest '{quest.Id}' is missing an in-progress dialogue key.");
+            Assert.False(string.IsNullOrWhiteSpace(quest.TurnInDialogueKey), $"Quest '{quest.Id}' is missing a turn-in dialogue key.");
+            Assert.False(string.IsNullOrWhiteSpace(quest.IdleChatterKey), $"Quest '{quest.Id}' is missing an idle chatter key.");
+            Assert.True(document.RootElement.TryGetProperty(quest.IntroDialogueKey, out _), $"Missing localization key '{quest.IntroDialogueKey}' in {language}.json.");
+            Assert.True(document.RootElement.TryGetProperty(quest.InProgressDialogueKey, out _), $"Missing localization key '{quest.InProgressDialogueKey}' in {language}.json.");
+            Assert.True(document.RootElement.TryGetProperty(quest.TurnInDialogueKey, out _), $"Missing localization key '{quest.TurnInDialogueKey}' in {language}.json.");
+            Assert.True(document.RootElement.TryGetProperty(quest.IdleChatterKey, out _), $"Missing localization key '{quest.IdleChatterKey}' in {language}.json.");
         }
     }
 

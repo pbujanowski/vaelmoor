@@ -532,6 +532,8 @@ public sealed class EndToEndAuditTests
         Assert.NotEqual(EntityManager.InvalidEntity, quartermaster);
         Vector2 npcPosition = world.PositionOf(quartermaster);
         world.SetPlayerTransform(npcPosition + new Vector2(40f, 0f), -Vector2.UnitX);
+        // First interact opens the intro dialogue; the second confirms [Accept Quest] (T10.8).
+        world.PressKey(Keys.E);
         world.PressKey(Keys.E);
         Assert.Equal(QuestState.InProgress, world.Quests.GetState("BreakTheBandits"));
 
