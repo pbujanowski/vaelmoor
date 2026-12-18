@@ -391,6 +391,77 @@ public sealed class RenderSystemTests
         Assert.Equal(0, after - before);
     }
 
+    [Fact]
+    public void SnappedDrawPositionLandsOnExactScreenPixels()
+    {
+        TransformComponent transform = new(new Vector2(100.37f, 50.81f));
+        Vector2 visualOffset = new(0.23f, -0.41f);
+        float zoom = Camera2D.DefaultZoom;
+
+        Vector2 snapped = RenderSystem.GetSnappedDrawPosition(transform.Position, visualOffset, zoom);
+
+        Assert.Equal(0f, (snapped.X * zoom) - MathF.Round(snapped.X * zoom), 3);
+        Assert.Equal(0f, (snapped.Y * zoom) - MathF.Round(snapped.Y * zoom), 3);
+        Assert.Equal(new Vector2(100.37f, 50.81f), transform.Position);
+    }
+
+    [Fact]
+    public void SnappedDrawPositionIsDeterministicForTheSameInput()
+    {
+        Vector2 position = new(12.123f, -7.777f);
+        Vector2 offset = new(0.05f, 0.09f);
+
+        Vector2 first = RenderSystem.GetSnappedDrawPosition(position, offset, 1.5f);
+        Vector2 second = RenderSystem.GetSnappedDrawPosition(position, offset, 1.5f);
+        Vector2 again = RenderSystem.GetSnappedDrawPosition(position, offset, 1.5f);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first, again);
+    }
+
+    [Fact]
+    public void CameraViewMatrixSnapsTranslationButKeepsSubPixelPosition()
+    {
+        Camera2D camera = new(1920, 1080);
+        camera.SnapTo(new Vector2(10.37f, -4.81f));
+
+        Matrix view = camera.GetViewMatrix();
+
+        Assert.Equal(MathF.Round(view.M41), view.M41, 3);
+        Assert.Equal(MathF.Round(view.M42), view.M42, 3);
+        Assert.Equal(10.37f, camera.Position.X, 3);
+        Assert.Equal(-4.81f, camera.Position.Y, 3);
+    }
+
+    [Fact]
+    public void SnappingAndViewMatrixDoNotAllocate()
+    {
+        Camera2D camera = new(1920, 1080);
+        camera.SnapTo(new Vector2(3.333f, 7.777f));
+        Vector2 position = new(42.123f, 19.987f);
+
+        // Warm up JIT and the matrix math before measuring.
+        _ = RenderSystem.GetSnappedDrawPosition(position, Vector2.One, camera.Zoom);
+        _ = camera.GetViewMatrix();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        _ = RenderSystem.GetSnappedDrawPosition(position, Vector2.One, camera.Zoom);
+        _ = camera.GetViewMatrix();
+        long after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+    }
+
+    [Fact]
+    public void FloorTileCoordinatesSnapToTheTexelGrid()
+    {
+        Vector2 origin = RenderSystem.SnapToTexelGrid(new Vector2(128f, 192f));
+
+        Assert.Equal(new Vector2(128f, 192f), origin);
+        Assert.Equal(0f, origin.X % RenderSystem.TexelWorldSize, 3);
+        Assert.Equal(0f, origin.Y % RenderSystem.TexelWorldSize, 3);
+    }
+
     private static int AddSprite(EntityManager entities, Vector2 position)
     {
         int entity = entities.CreateEntity();
