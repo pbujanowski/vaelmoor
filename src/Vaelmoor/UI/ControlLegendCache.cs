@@ -41,8 +41,8 @@ public sealed class ControlLegendCache : IDisposable
     /// <summary>Alpha of the legend in a safe zone.</summary>
     public const float SafeZoneAlpha = 1f;
 
-    /// <summary>Badge text per slot for the keyboard and mouse, without brackets (the font has no bracket glyphs).</summary>
-    private static readonly string[] _keyboardBadges = { "J / LMB", "K / RMB", "SPACE", "F", "E" };
+    /// <summary>Badge text per slot for the keyboard, without brackets (the font has no bracket glyphs).</summary>
+    private static readonly string[] _keyboardBadges = { "J", "K", "SPACE", "F", "E" };
 
     /// <summary>Badge text per slot for the gamepad.</summary>
     private static readonly string[] _gamePadBadges = { "X", "LB", "A / B", "RB", "A" };

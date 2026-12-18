@@ -27,7 +27,7 @@ public enum PauseMenuCommand
 /// <summary>
 /// Functional pause menu (T8.6): a last-saved indicator warning the player before quitting, Resume, a full
 /// keyboard/gamepad controls reference, the shared settings panel and Save &amp; Quit to Menu. The world is frozen by
-/// the state router while this overlay is active. Keyboard, mouse and gamepad navigation share one selection model;
+/// the state router while this overlay is active. Keyboard and gamepad navigation share one selection model;
 /// every label is cached, so Update and Draw never format strings.
 /// </summary>
 public sealed class PauseMenuOverlay : IDisposable
@@ -210,7 +210,7 @@ public sealed class PauseMenuOverlay : IDisposable
             return PauseMenuCommand.Resume;
         }
 
-        return HandleMouse(input, effectiveViewport, effectiveGraphics);
+        return PauseMenuCommand.None;
     }
 
     /// <summary>Draws the active pause screen into the game's render target.</summary>
@@ -285,45 +285,6 @@ public sealed class PauseMenuOverlay : IDisposable
             default:
                 return PauseMenuCommand.None;
         }
-    }
-
-    private PauseMenuCommand HandleMouse(InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice)
-    {
-        if (!input.IsMouseMoved && !input.IsLeftMousePressed)
-        {
-            return PauseMenuCommand.None;
-        }
-
-        OverlayLayout.ResolveViewport(graphicsDevice, viewportManager, out Point viewport, out float scale);
-        Rectangle panel = GetMainPanelRect(viewport);
-        Vector2 mouse = OverlayLayout.ScreenToLayout(input, viewportManager, graphicsDevice, scale);
-
-        if (!OverlayLayout.Contains(panel, mouse))
-        {
-            return PauseMenuCommand.None;
-        }
-
-        for (int i = 0; i < OptionCount; i++)
-        {
-            Rectangle row = GetOptionRect(panel, i);
-
-            if (!OverlayLayout.Contains(row, mouse))
-            {
-                continue;
-            }
-
-            _selectedOption = i;
-            _selectionRepeatTimer = 0f;
-
-            if (input.IsLeftMousePressed)
-            {
-                return ActivateSelected();
-            }
-
-            return PauseMenuCommand.None;
-        }
-
-        return PauseMenuCommand.None;
     }
 
     private void DrawMain(Point viewport)

@@ -11,7 +11,7 @@ namespace Vaelmoor.Tests.Services;
 
 public sealed class InputDeviceHudTests
 {
-    private static readonly string[] _keyboardPrompts = { "J / LMB", "K / RMB", "SPACE", "F", "C" };
+    private static readonly string[] _keyboardPrompts = { "J", "K", "SPACE", "F", "C" };
     private static readonly string[] _gamePadPrompts = { "X", "LB", "A / B", "RB", "RS" };
 
     private readonly FakeInputSource _source = new();
@@ -52,34 +52,6 @@ public sealed class InputDeviceHudTests
     }
 
     [Fact]
-    public void MouseButtonSwitchesToKeyboard()
-    {
-        _source.GamePad = GamePad(thumbStick: new Vector2(1f, 0f));
-        _service.Update();
-        Assert.Equal(InputDeviceType.GamePad, _service.ActiveDevice);
-
-        _source.GamePad = default;
-        _source.Mouse = new MouseState(0, 0, 0, ButtonState.Pressed, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
-        _service.Update();
-
-        Assert.Equal(InputDeviceType.Keyboard, _service.ActiveDevice);
-    }
-
-    [Fact]
-    public void RightMouseButtonSwitchesToKeyboard()
-    {
-        _source.GamePad = GamePad(thumbStick: new Vector2(1f, 0f));
-        _service.Update();
-        Assert.Equal(InputDeviceType.GamePad, _service.ActiveDevice);
-
-        _source.GamePad = default;
-        _source.Mouse = new MouseState(0, 0, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
-        _service.Update();
-
-        Assert.Equal(InputDeviceType.Keyboard, _service.ActiveDevice);
-    }
-
-    [Fact]
     public void RightStickDeflectionSwitchesToTheGamePad()
     {
         _source.GamePad = GamePad(rightStick: new Vector2(0f, -1f));
@@ -99,6 +71,40 @@ public sealed class InputDeviceHudTests
 
         Assert.Equal(InputDeviceType.Keyboard, _service.ActiveDevice);
         Assert.Empty(_deviceChanges);
+    }
+
+    [Fact]
+    public void SwitchingBetweenKeyboardAndGamePadAllocatesNothing()
+    {
+        InputService service = new(_source);
+        KeyboardState keyboard = new(Keys.W);
+        GamePadState gamePad = GamePad(buttons: Buttons.X);
+        _source.Keyboard = keyboard;
+        service.Update();
+        _source.Keyboard = default;
+        _source.GamePad = gamePad;
+        service.Update();
+        _source.GamePad = default;
+        service.Update();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            _source.GamePad = gamePad;
+            service.Update();
+
+            _source.GamePad = default;
+            _source.Keyboard = keyboard;
+            service.Update();
+
+            _source.Keyboard = default;
+            service.Update();
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(InputDeviceType.Keyboard, service.ActiveDevice);
     }
 
     [Fact]

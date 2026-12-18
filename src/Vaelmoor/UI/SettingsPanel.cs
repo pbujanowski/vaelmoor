@@ -175,8 +175,6 @@ public sealed class SettingsPanel : IDisposable
             AdjustRow(SelectedIndex, 1);
         }
 
-        HandleMouse(input, viewportManager, graphicsDevice);
-
         return input.IsBackPressed || input.IsPausePressed;
     }
 
@@ -297,43 +295,6 @@ public sealed class SettingsPanel : IDisposable
         if (_localization is not null)
         {
             _localization.Changed -= OnLocalizationChanged;
-        }
-    }
-
-    private void HandleMouse(InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice)
-    {
-        if (!input.IsMouseMoved && !input.IsLeftMousePressed)
-        {
-            return;
-        }
-
-        OverlayLayout.ResolveViewport(graphicsDevice, viewportManager, out Point viewport, out float scale);
-        Rectangle panel = GetPanelRect(viewport);
-        Vector2 mouse = OverlayLayout.ScreenToLayout(input, viewportManager, graphicsDevice, scale);
-
-        if (!OverlayLayout.Contains(panel, mouse))
-        {
-            return;
-        }
-
-        for (int i = 0; i < RowCount; i++)
-        {
-            Rectangle row = GetRowRect(panel, i);
-
-            if (!OverlayLayout.Contains(row, mouse))
-            {
-                continue;
-            }
-
-            if (SelectedIndex == i && input.IsLeftMousePressed)
-            {
-                AdjustRow(i, mouse.X >= row.X + (row.Width / 2) ? 1 : -1);
-            }
-
-            SelectedIndex = i;
-            _selectionRepeatTimer = 0f;
-            _adjustRepeatTimer = 0f;
-            return;
         }
     }
 

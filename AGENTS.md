@@ -19,6 +19,12 @@
 - Implement ONLY the active task (`T#.#`) from `TASKS.md`—no premature scaffolding.
 - Every task MUST pass `dotnet build` and `dotnet test` (covering core logic & edge cases in `Vaelmoor.Tests`).
 
+## Token & Cost Optimization
+- **Surgical Context:** Read ONLY files listed in the active task's `Context Files` section unless a compile error requires inspecting a referenced type. NEVER read historical `docs/tasks/T*.md` files or scan unrelated folders.
+- **250-Line Cap (Global):** NEVER read any file over 250 lines in full (especially `.json` files, `HudRenderer.cs`, `VaelmoorGame.cs`, `RenderSystem.cs`, `generate_assets.py`, or large test files). Always locate symbols with `grep` first and read 80–120 line slices around matches.
+- **Quiet CLI Output:** Run `dotnet build -v q` and `dotnet test --nologo -v q` to avoid flooding context with verbose logs.
+- **Batch Tool Calls:** Issue parallel file reads/edits in a single turn whenever possible to minimize agent turns.
+
 ## Response Style
 - **Be terse:** NO conversational filler, intros, outros, or unsolicited explanations.
 - **Tool-first:** Edit files directly using tools; NEVER paste full file contents in chat.
