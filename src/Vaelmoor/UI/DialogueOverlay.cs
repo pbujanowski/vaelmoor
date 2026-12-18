@@ -9,6 +9,7 @@ namespace Vaelmoor.UI;
 public sealed class DialogueOverlay
 {
     private IReadOnlyList<QuestBranchDefinition> _choices = Array.Empty<QuestBranchDefinition>();
+    private MenuNavigationHelper _navigation;
 
     /// <summary>True while a choice prompt is on screen.</summary>
     public bool IsVisible { get; private set; }
@@ -33,6 +34,28 @@ public sealed class DialogueOverlay
         SelectedIndex = _choices.Count > 0 ? 0 : -1;
         ConfirmedBranchId = string.Empty;
         IsVisible = _choices.Count > 0;
+        _navigation.Reset();
+    }
+
+    /// <summary>
+    /// Reads discrete vertical navigation from <paramref name="input"/> and moves the highlight one step at a time
+    /// while the prompt is visible.
+    /// </summary>
+    public void Update(float dt, InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, dt);
+
+        if (vertical != 0)
+        {
+            MoveSelection(vertical);
+        }
     }
 
     /// <summary>Moves the highlight up or down, wrapping around the list.</summary>
@@ -76,5 +99,6 @@ public sealed class DialogueOverlay
         IsVisible = false;
         SelectedIndex = -1;
         ConfirmedBranchId = string.Empty;
+        _navigation.Reset();
     }
 }

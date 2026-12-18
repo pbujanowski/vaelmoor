@@ -52,10 +52,10 @@ public sealed class MainMenuOverlay : IDisposable
     public const int ClassCount = GameStateManager.ClassCount;
 
     /// <summary>Repeat delay while a navigation axis stays pushed.</summary>
-    public const float RepeatDelay = 0.25f;
+    public const float RepeatDelay = MenuNavigationHelper.InitialRepeatDelay;
 
     /// <summary>Axis magnitude below which navigation does not move.</summary>
-    public const float DeadZone = 0.5f;
+    public const float DeadZone = MenuNavigationHelper.DeadZone;
 
     private const int PanelPadding = 16;
     private const int BorderThickness = 2;
@@ -132,8 +132,7 @@ public sealed class MainMenuOverlay : IDisposable
     private bool _hasSavedSummary;
     private int _selectedOption;
     private int _selectedClass;
-    private float _selectionRepeatTimer;
-    private float _classRepeatTimer;
+    private MenuNavigationHelper _navigation;
     private bool _disposed;
 
     public MainMenuOverlay(
@@ -264,8 +263,7 @@ public sealed class MainMenuOverlay : IDisposable
     {
         _settingsPanel.Close();
         Screen = MainMenuScreen.Main;
-        _selectionRepeatTimer = 0f;
-        _classRepeatTimer = 0f;
+        _navigation.Reset();
         _selectedOption = 0;
         EnsureSelectionEnabled();
     }
@@ -282,7 +280,7 @@ public sealed class MainMenuOverlay : IDisposable
     {
         Screen = MainMenuScreen.ClassSelect;
         _selectedClass = Math.Clamp((int)SelectedClass - 1, 0, ClassCount - 1);
-        _classRepeatTimer = 0f;
+        _navigation.ResetHorizontal();
     }
 
     /// <summary>Highlights one class card (0..ClassCount-1).</summary>
@@ -310,7 +308,7 @@ public sealed class MainMenuOverlay : IDisposable
             {
                 _settingsPanel.Close();
                 Screen = MainMenuScreen.Main;
-                _selectionRepeatTimer = 0f;
+                _navigation.Reset();
             }
 
             return MainMenuCommand.None;
@@ -321,7 +319,7 @@ public sealed class MainMenuOverlay : IDisposable
             return UpdateClassSelect(step, input);
         }
 
-        int vertical = ReadRepeat(input.MoveDirection.Y, step, ref _selectionRepeatTimer);
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
 
         if (vertical != 0)
         {
@@ -389,7 +387,7 @@ public sealed class MainMenuOverlay : IDisposable
             return MainMenuCommand.StartNewRun;
         }
 
-        int horizontal = ReadRepeat(input.MoveDirection.X, step, ref _classRepeatTimer);
+        int horizontal = _navigation.ReadHorizontal(input.MoveDirection.X, step);
 
         if (horizontal != 0)
         {
@@ -404,7 +402,7 @@ public sealed class MainMenuOverlay : IDisposable
         if (input.IsBackPressed)
         {
             Screen = MainMenuScreen.Main;
-            _selectionRepeatTimer = 0f;
+            _navigation.Reset();
         }
 
         return MainMenuCommand.None;
@@ -846,28 +844,6 @@ public sealed class MainMenuOverlay : IDisposable
 
         playerClass = PlayerClass.Vanguard;
         return false;
-    }
-
-    private static int ReadRepeat(float axis, float dt, ref float timer)
-    {
-        if (MathF.Abs(axis) < DeadZone)
-        {
-            timer = 0f;
-            return 0;
-        }
-
-        if (timer > 0f)
-        {
-            timer -= dt;
-
-            if (timer > 0f)
-            {
-                return 0;
-            }
-        }
-
-        timer = RepeatDelay;
-        return axis > 0f ? 1 : -1;
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)

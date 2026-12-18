@@ -42,6 +42,7 @@ public sealed class ShopOverlay : IDisposable
     private readonly InventoryService? _inventoryService;
     private readonly EventBus? _events;
     private readonly InputService? _input;
+    private MenuNavigationHelper _navigation;
 
     private readonly SpriteBatch? _spriteBatch;
     private readonly Texture2D? _pixel;
@@ -120,6 +121,7 @@ public sealed class ShopOverlay : IDisposable
         IsOpen = true;
         ActiveTab = Tab.TalkQuest;
         SelectedStockIndex = 0;
+        _navigation.Reset();
         return true;
     }
 
@@ -135,6 +137,7 @@ public sealed class ShopOverlay : IDisposable
         IsOpen = true;
         ActiveTab = Tab.TalkQuest;
         SelectedStockIndex = 0;
+        _navigation.Reset();
         return true;
     }
 
@@ -144,6 +147,7 @@ public sealed class ShopOverlay : IDisposable
         IsOpen = false;
         CurrentShopId = string.Empty;
         SelectedStockIndex = 0;
+        _navigation.Reset();
     }
 
     /// <summary>Switches the active tab between Talk/Quest and Trade/Forge.</summary>
@@ -208,15 +212,25 @@ public sealed class ShopOverlay : IDisposable
             ToggleTab();
         }
 
+        float step = MathF.Max(dt, 0f);
+        int horizontal = _navigation.ReadHorizontal(_input.MoveDirection.X, step);
+
+        if (horizontal > 0 && ActiveTab != Tab.TradeForge)
+        {
+            SetTab(Tab.TradeForge);
+        }
+        else if (horizontal < 0 && ActiveTab != Tab.TalkQuest)
+        {
+            SetTab(Tab.TalkQuest);
+        }
+
+        int vertical = _navigation.ReadVertical(_input.MoveDirection.Y, step);
+
         if (ActiveTab == Tab.TradeForge)
         {
-            if (_input.MoveDirection.Y > 0.5f)
+            if (vertical != 0)
             {
-                MoveSelection(1);
-            }
-            else if (_input.MoveDirection.Y < -0.5f)
-            {
-                MoveSelection(-1);
+                MoveSelection(vertical);
             }
 
             if (_input.IsInteractPressed)
