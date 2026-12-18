@@ -361,6 +361,22 @@ public sealed class DataIntegrityTests
     }
 
     [Fact]
+    public void EveryPolishLocalizationCharacterHasABitmapGlyph()
+    {
+        Dictionary<string, string> polish = ReadLocalization("pl");
+
+        foreach (KeyValuePair<string, string> pair in polish)
+        {
+            foreach (char glyph in pair.Value)
+            {
+                Assert.True(
+                    HudRenderer.HasGlyph(glyph),
+                    $"Localization key '{pair.Key}' uses '{glyph}', which the bitmap font cannot draw.");
+            }
+        }
+    }
+
+    [Fact]
     public void EveryCombatTextTagIsLocalizedAndRenderable()
     {
         Dictionary<string, string> english = ReadLocalization("en");

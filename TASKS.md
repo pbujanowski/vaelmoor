@@ -71,7 +71,7 @@
 
 ## Phase 10: Polish, Immersion, Audio & Character Identity
 - [x] **T10.1:** Token-Optimized AI Workflow & Mouse Input Removal
-- [ ] **T10.2:** Polish Diacritics (`ą, ć, ę, ł, ń, ó, ś, ź, ż`) & Complete Weapon Localization
+- [x] **T10.2:** Polish Diacritics (`ą, ć, ę, ł, ń, ó, ś, ź, ż`) & Complete Weapon Localization
 - [ ] **T10.3:** Audio Playback Fix (Main Menu & Ambient) & Organic Footstep Synthesis
 - [ ] **T10.4:** Pixel-Perfect Entity & Camera Snapping (Fix Texture Shimmer)
 - [ ] **T10.5:** 4-Directional Sprites (`Down`, `Up`, `Side`), Visible Equipment & Ground Reticle
