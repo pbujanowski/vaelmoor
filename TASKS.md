@@ -74,7 +74,8 @@
 - [x] **T10.2:** Polish Diacritics (`ą, ć, ę, ł, ń, ó, ś, ź, ż`) & Complete Weapon Localization
 - [x] **T10.3:** Audio Playback Fix (Main Menu & Ambient) & Organic Footstep Synthesis
 - [x] **T10.4:** Pixel-Perfect Entity & Camera Snapping (Fix Texture Shimmer)
-- [ ] **T10.5:** 4-Directional Sprites (`Down`, `Up`, `Side`), Visible Equipment & Ground Reticle
+- [x] **T10.5:** 4-Directional Sprites (`Down`, `Up`, `Side`), Visible Equipment & Ground Reticle
 - [ ] **T10.6:** Discrete Step-by-Step Navigation in Shop & Menus
 - [ ] **T10.7:** Character Creator (Name, Gender, Appearance) & Diverse NPCs
 - [ ] **T10.8:** NPC Quest Dialogues, Rumors & Conversational Flow
+- [ ] **T10.9:** External Asset Ingestion Pipeline & Palette Harmonizer

@@ -27,6 +27,22 @@ public enum WeaponPose
     Staggered,
 }
 
+/// <summary>Four directional sprite facings (T10.5). <see cref="Left"/> mirrors the right-facing profile.</summary>
+public enum FacingCardinal
+{
+    /// <summary>Facing the camera; the <c>_down</c> sprite variant.</summary>
+    Down,
+
+    /// <summary>Facing away from the camera; the <c>_up</c> back view.</summary>
+    Up,
+
+    /// <summary>Facing right; the <c>_side</c> profile.</summary>
+    Right,
+
+    /// <summary>Facing left; the <c>_side</c> profile flipped horizontally.</summary>
+    Left,
+}
+
 /// <summary>
 /// Detached weapon and shield layer plus procedural kinematics of an entity (T7.1b, T7.2).
 /// <see cref="Systems.AnimationSystem"/> writes the pose, the hand sockets and the kinematics every frame from the
@@ -37,6 +53,9 @@ public enum WeaponPose
 /// </summary>
 public struct VisualTransformComponent
 {
+    /// <summary>Cardinal sprite facing resolved with diagonal hysteresis (T10.5).</summary>
+    public FacingCardinal FacingCardinal;
+
     /// <summary>Pose that the animation system resolved for this frame.</summary>
     public WeaponPose CurrentWeaponPose;
 
@@ -83,6 +102,7 @@ public struct VisualTransformComponent
     public VisualTransformComponent(string? weaponTextureKey, string? shieldTextureKey = null)
     {
         this = default;
+        FacingCardinal = FacingCardinal.Down;
         WeaponTextureKey = weaponTextureKey ?? string.Empty;
         ShieldTextureKey = shieldTextureKey ?? string.Empty;
         CurrentWeaponPose = WeaponPose.Idle;

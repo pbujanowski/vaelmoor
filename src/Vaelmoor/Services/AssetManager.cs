@@ -391,42 +391,91 @@ public sealed class AssetManager : IDisposable
             return WarnMissing(cacheKey, key, "no graphics device is available");
         }
 
-        if (!_manifest.TryGet(key, out AssetEntry entry))
+        List<string> candidates = BuildTextureCandidates(cacheKey);
+        string reason = "the manifest has no such asset";
+
+        for (int i = 0; i < candidates.Count; i++)
         {
-            return WarnMissing(cacheKey, key, "the manifest has no such asset");
+            string candidate = candidates[i];
+
+            if (!_manifest.TryGet(candidate, out AssetEntry entry))
+            {
+                continue;
+            }
+
+            if (entry.Kind != AssetKind.Texture)
+            {
+                reason = $"'{entry.Path}' is not a PNG texture";
+                continue;
+            }
+
+            if (!_manifest.TryResolvePath(_rawContentDirectory, candidate, out string path))
+            {
+                reason = $"the raw file is missing at '{path}'";
+                continue;
+            }
+
+            try
+            {
+                using FileStream stream = File.OpenRead(path);
+                Texture2D texture = Texture2D.FromStream(_graphicsDevice, stream);
+
+                Color[] pixels = new Color[texture.Width * texture.Height];
+                texture.GetData(pixels);
+                PremultiplyAlpha(pixels);
+                texture.SetData(pixels);
+
+                _textures[cacheKey] = texture;
+                return texture;
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or InvalidOperationException
+                or ArgumentException
+                or NotSupportedException)
+            {
+                reason = $"the raw file could not be read ({exception.Message})";
+            }
         }
 
-        if (entry.Kind != AssetKind.Texture)
+        return WarnMissing(cacheKey, key, reason);
+    }
+
+    /// <summary>
+    /// Lookup order for textures: the exact key first, then for <c>_up</c>/<c>_side</c>/<c>_down</c> directional
+    /// variants a silent fallback to <c>{base}_down</c> and finally the base sprite key (T10.5).
+    /// </summary>
+    private static List<string> BuildTextureCandidates(string cacheKey)
+    {
+        List<string> candidates = new(3) { cacheKey };
+        string suffix;
+
+        if (cacheKey.EndsWith("_down", StringComparison.Ordinal))
         {
-            return WarnMissing(cacheKey, key, $"'{entry.Path}' is not a PNG texture");
+            suffix = "_down";
+        }
+        else if (cacheKey.EndsWith("_up", StringComparison.Ordinal))
+        {
+            suffix = "_up";
+        }
+        else if (cacheKey.EndsWith("_side", StringComparison.Ordinal))
+        {
+            suffix = "_side";
+        }
+        else
+        {
+            return candidates;
         }
 
-        if (!_manifest.TryResolvePath(_rawContentDirectory, key, out string path))
+        string baseKey = cacheKey[..^suffix.Length];
+
+        if (suffix != "_down")
         {
-            return WarnMissing(cacheKey, key, $"the raw file is missing at '{path}'");
+            candidates.Add(baseKey + "_down");
         }
 
-        try
-        {
-            using FileStream stream = File.OpenRead(path);
-            Texture2D texture = Texture2D.FromStream(_graphicsDevice, stream);
-
-            Color[] pixels = new Color[texture.Width * texture.Height];
-            texture.GetData(pixels);
-            PremultiplyAlpha(pixels);
-            texture.SetData(pixels);
-
-            _textures[cacheKey] = texture;
-            return texture;
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or InvalidOperationException
-            or ArgumentException
-            or NotSupportedException)
-        {
-            return WarnMissing(cacheKey, key, $"the raw file could not be read ({exception.Message})");
-        }
+        candidates.Add(baseKey);
+        return candidates;
     }
 
     /// <summary>

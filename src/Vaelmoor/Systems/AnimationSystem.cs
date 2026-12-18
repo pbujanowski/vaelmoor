@@ -440,6 +440,205 @@ public static class KinematicsRules
 }
 
 /// <summary>
+/// Four-directional sprite selection rules (T10.5): resolves a cardinal facing from the 8-directional
+/// <see cref="TransformComponent.FacingDirection"/> with a ±5° diagonal hysteresis band, and maps base sprite keys to
+/// their pre-cached <c>_down</c> / <c>_up</c> / <c>_side</c> asset keys without allocating per frame.
+/// </summary>
+public static class DirectionalSpriteRules
+{
+    /// <summary>Half-width of the diagonal hysteresis band in degrees (T10.5).</summary>
+    public const float DiagonalHysteresisDegrees = 5f;
+
+    private static readonly string[] _knownBases =
+    {
+        "player_vanguard",
+        "player_stalker",
+        "player_witchhunter",
+        "enemy_direwolf",
+        "enemy_deserterbandit",
+        "enemy_banditarcher",
+        "enemy_mireghoul",
+        "enemy_cursedstag",
+        "enemy_cultistacolyte",
+        "enemy_swamplurker",
+        "enemy_shadowstalker",
+        "npc_warden",
+        "npc_quartermaster",
+        "npc_mosswitch",
+    };
+
+    private static readonly Dictionary<string, string[]> _directionalKeys = BuildDirectionalKeys();
+
+    private static Dictionary<string, string[]> BuildDirectionalKeys()
+    {
+        Dictionary<string, string[]> map = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string baseKey in _knownBases)
+        {
+            string downKey = baseKey + "_down";
+            string[] variants = { downKey, baseKey + "_up", baseKey + "_side", baseKey + "_side" };
+            string slashForm = baseKey.Replace('_', '/');
+            map[baseKey] = variants;
+            map[downKey] = variants;
+            map[variants[1]] = variants;
+            map[variants[2]] = variants;
+            map[slashForm] = variants;
+            map[slashForm + "_down"] = variants;
+            map[slashForm + "_up"] = variants;
+            map[slashForm + "_side"] = variants;
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Resolves the cardinal facing from a direction vector. Inside the ±5° diagonal band the previous cardinal is
+    /// kept, so a player walking along a diagonal does not flicker between two sprite profiles.
+    /// </summary>
+    public static FacingCardinal ResolveCardinal(Vector2 facing, FacingCardinal previous)
+    {
+        Vector2 direction = facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : new Vector2(0f, 1f);
+        float degrees = MathF.Atan2(direction.Y, direction.X) * (180f / MathF.PI);
+        FacingCardinal nearest = GetNearestCardinal(degrees);
+
+        if (IsWithinHysteresis(degrees, 45f) && (previous == FacingCardinal.Right || previous == FacingCardinal.Down))
+        {
+            return previous;
+        }
+
+        if (IsWithinHysteresis(degrees, 135f) && (previous == FacingCardinal.Down || previous == FacingCardinal.Left))
+        {
+            return previous;
+        }
+
+        if (IsWithinHysteresis(degrees, -135f) && (previous == FacingCardinal.Left || previous == FacingCardinal.Up))
+        {
+            return previous;
+        }
+
+        if (IsWithinHysteresis(degrees, -45f) && (previous == FacingCardinal.Up || previous == FacingCardinal.Right))
+        {
+            return previous;
+        }
+
+        return nearest;
+    }
+
+    /// <summary>True when the cardinal is the back view, whose equipped items draw behind the body (T10.5).</summary>
+    public static bool IsBehindBody(FacingCardinal cardinal)
+    {
+        return cardinal == FacingCardinal.Up;
+    }
+
+    /// <summary>True when the right-facing side profile must be flipped horizontally (T10.5).</summary>
+    public static bool IsMirrored(FacingCardinal cardinal)
+    {
+        return cardinal == FacingCardinal.Left;
+    }
+
+    /// <summary>
+    /// Maps a base sprite key to its pre-cached directional asset key. Unknown keys keep the original key, which
+    /// lets the asset manager fall back to the base texture without allocating a suffixed string per frame.
+    /// </summary>
+    public static string GetTextureKey(string? baseKey, FacingCardinal cardinal)
+    {
+        if (string.IsNullOrEmpty(baseKey))
+        {
+            return string.Empty;
+        }
+
+        if (_directionalKeys.TryGetValue(baseKey!, out string[]? variants))
+        {
+            return variants[(int)cardinal];
+        }
+
+        return baseKey!;
+    }
+
+    private static FacingCardinal GetNearestCardinal(float degrees)
+    {
+        if (degrees >= 45f && degrees < 135f)
+        {
+            return FacingCardinal.Down;
+        }
+
+        if (degrees >= 135f || degrees < -135f)
+        {
+            return FacingCardinal.Left;
+        }
+
+        if (degrees >= -135f && degrees < -45f)
+        {
+            return FacingCardinal.Up;
+        }
+
+        return FacingCardinal.Right;
+    }
+
+    private static bool IsWithinHysteresis(float degrees, float boundaryDegrees)
+    {
+        float delta = degrees - boundaryDegrees;
+
+        while (delta > 180f)
+        {
+            delta -= 360f;
+        }
+
+        while (delta < -180f)
+        {
+            delta += 360f;
+        }
+
+        return MathF.Abs(delta) <= DiagonalHysteresisDegrees;
+    }
+}
+
+/// <summary>
+/// Maps equipped item ids to the detached <c>wpn_*</c> / <c>shd_*</c> texture keys drawn by the renderer (T10.5).
+/// Pure presentation lookup; returns static literals so the hot path never allocates.
+/// </summary>
+public static class EquipmentVisualRules
+{
+    /// <summary>Texture key of the equipped main-hand weapon, or empty when the hand is free.</summary>
+    public static string ResolveMainHandTextureKey(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId))
+        {
+            return string.Empty;
+        }
+
+        return itemId switch
+        {
+            "RustyBlade" or "VanguardSword" => "wpn_sword",
+            "WatchmanHalberd" => "wpn_halberd",
+            "StalkerDagger" or "ShadowfangKris" => "wpn_dagger",
+            "HunterLongbow" => "wpn_bow",
+            "WitchHunterCrossbow" or "BlessedRepeater" => "wpn_crossbow",
+            _ when itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
+            _ => "wpn_sword",
+        };
+    }
+
+    /// <summary>Texture key of the equipped off-hand shield or lantern, or empty when the hand is free.</summary>
+    public static string ResolveOffHandTextureKey(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId))
+        {
+            return string.Empty;
+        }
+
+        return itemId switch
+        {
+            "IronShield" => "shd_iron",
+            "Lantern" => "wpn_lantern",
+            _ when itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
+                || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
+            _ => string.Empty,
+        };
+    }
+}
+
+/// <summary>
 /// Advances the sprite sheet frames of every entity from its <see cref="ActionStateComponent"/>, resolves the
 /// detached weapon and shield layer of every entity that has a <see cref="VisualTransformComponent"/> (T7.1b) and
 /// computes the procedural kinematics of T7.2 (walk bob, windup pull-back, active lunge, one-frame glint and
@@ -455,6 +654,7 @@ public sealed class AnimationSystem : ISystem
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly EventBus? _events;
 
     public AnimationSystem(EntityManager entities, EventBus? events = null)
@@ -468,6 +668,7 @@ public sealed class AnimationSystem : ISystem
         _transforms = entities.GetPool<TransformComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _equipment = entities.GetPool<EquipmentComponent>();
         _events = events;
     }
 
@@ -514,12 +715,19 @@ public sealed class AnimationSystem : ISystem
                 ? action
                 : new ActionStateComponent(ActionPhase.None);
 
+            if (_equipment.TryGet(entity, out EquipmentComponent equipment))
+            {
+                visual.WeaponTextureKey = EquipmentVisualRules.ResolveMainHandTextureKey(equipment.MainHandItemId);
+                visual.ShieldTextureKey = EquipmentVisualRules.ResolveOffHandTextureKey(equipment.OffHandItemId);
+            }
+
             bool isGuarding = _defenses.TryGet(entity, out DefenseComponent defense) && defense.IsGuarding;
             visual.CurrentWeaponPose = WeaponPoseRules.ResolvePose(in state, isGuarding, visual.WeaponTextureKey);
 
             Vector2 facing = _transforms.TryGet(entity, out TransformComponent transform)
                 ? transform.FacingDirection
                 : Vector2.Zero;
+            visual.FacingCardinal = DirectionalSpriteRules.ResolveCardinal(facing, visual.FacingCardinal);
 
             visual.WeaponAngle = WeaponPoseRules.ResolveWeaponAngle(facing, visual.CurrentWeaponPose);
             visual.WeaponSocket = WeaponPoseRules.ResolveWeaponSocket(facing, visual.CurrentWeaponPose);

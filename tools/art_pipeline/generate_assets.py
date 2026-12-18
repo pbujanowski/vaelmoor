@@ -395,7 +395,45 @@ def draw_humanoid(
     backpack: bool = False,
     staff: bool = False,
     face: tuple[int, int, int] = SKIN,
+    direction: str = "down",
 ) -> Canvas:
+    if direction == "up":
+        return _draw_humanoid_up(
+            cloak=cloak,
+            body=body,
+            trim=trim,
+            leg=leg,
+            boot=boot,
+            head=head,
+            accent=accent,
+            hood=hood,
+            helmet=helmet,
+            hat=hat,
+            weapon=weapon,
+            shield=shield,
+            backpack=backpack,
+            staff=staff,
+        )
+
+    if direction == "side":
+        return _draw_humanoid_side(
+            cloak=cloak,
+            body=body,
+            trim=trim,
+            leg=leg,
+            boot=boot,
+            head=head,
+            accent=accent,
+            hood=hood,
+            helmet=helmet,
+            hat=hat,
+            weapon=weapon,
+            shield=shield,
+            backpack=backpack,
+            staff=staff,
+            face=face,
+        )
+
     c = Canvas(STANDARD_SIZE)
 
     # Flowing cloak / coat behind the body with draped folds.
@@ -543,7 +581,314 @@ def draw_humanoid(
     return c
 
 
-def draw_direwolf() -> Canvas:
+def _draw_humanoid_up(
+    *,
+    cloak: tuple[int, int, int],
+    body: tuple[int, int, int],
+    trim: tuple[int, int, int],
+    leg: tuple[int, int, int],
+    boot: tuple[int, int, int],
+    head: tuple[int, int, int],
+    accent: tuple[int, int, int],
+    hood: bool,
+    helmet: bool,
+    hat: bool | tuple[int, int, int],
+    weapon: str,
+    shield: bool,
+    backpack: bool,
+    staff: bool,
+) -> Canvas:
+    """Back view: cloak drape, pack, rear helmet/hat and no face."""
+    c = Canvas(STANDARD_SIZE)
+
+    # Flowing cloak covering the back with a central seam.
+    c.poly(
+        [
+            (46, 40),
+            (82, 40),
+            (90, 76),
+            (84, 100),
+            (72, 94),
+            (64, 100),
+            (56, 94),
+            (44, 100),
+            (38, 76),
+        ],
+        cloak,
+    )
+    c.rect(48, 82, 80, 90, cloak)
+    c.line(52, 46, 48, 94, DARK, 1)
+    c.line(76, 46, 80, 94, DARK, 1)
+    c.line(64, 48, 64, 92, DARK, 1)
+
+    if backpack:
+        c.rect(44, 44, 84, 72, LEATHER)
+        c.rect(48, 40, 60, 48, LEATHER_LIGHT)
+        c.rect(68, 40, 80, 48, LEATHER_LIGHT)
+        c.rect(46, 54, 82, 58, WOOD_DARK)
+        c.rect(52, 48, 56, 68, LEATHER_LIGHT)
+        c.rect(72, 48, 76, 68, LEATHER_LIGHT)
+        c.rect(58, 60, 70, 68, LEATHER)
+        c.rect(60, 62, 68, 66, AMBER)
+
+    # Legs and boots anchored at y=108.
+    c.rect(49, 76, 60, 104, leg)
+    c.rect(68, 76, 79, 104, leg)
+    c.rect(50, 84, 59, 89, trim)
+    c.rect(69, 84, 78, 89, trim)
+    c.rect(47, 98, 61, 108, boot)
+    c.rect(67, 98, 81, 108, boot)
+    c.rect(47, 98, 61, 100, LEATHER_LIGHT)
+    c.rect(67, 98, 81, 100, LEATHER_LIGHT)
+
+    # Rear torso and harness.
+    c.rect(48, 40, 80, 80, body)
+    c.rect(48, 40, 80, 48, trim)
+    c.rect(52, 56, 76, 62, trim)
+    c.rect(50, 72, 78, 78, LEATHER)
+    c.rect(60, 72, 68, 78, STEEL_LIGHT)
+
+    # Shoulders and arms seen from behind.
+    c.ellipse(45, 47, 8, 6, trim)
+    c.ellipse(83, 47, 8, 6, trim)
+    c.rect(40, 48, 49, 80, body)
+    c.rect(79, 48, 88, 80, body)
+    c.rect(39, 74, 49, 84, head if helmet else LEATHER_LIGHT)
+    c.rect(79, 74, 89, 84, head if helmet else LEATHER_LIGHT)
+
+    if shield:
+        c.ellipse(64, 60, 17, 22, WOOD)
+        c.ellipse(64, 60, 13, 18, STEEL_DARK)
+        c.ellipse(64, 60, 9, 14, STEEL)
+        c.rect(62, 44, 66, 76, STEEL_LIGHT)
+        c.ellipse(64, 60, 4, 5, AMBER)
+
+    # Rear head and headgear.
+    if hood:
+        c.ellipse(64, 32, 16, 17, cloak)
+        c.poly([(50, 26), (64, 14), (78, 26)], cloak)
+        c.ellipse(64, 30, 12, 13, cloak)
+        c.rect(53, 40, 75, 46, cloak)
+        c.rect(56, 22, 72, 25, trim)
+    elif helmet:
+        c.ellipse(64, 30, 14, 15, head)
+        c.rect(51, 26, 77, 36, head)
+        c.rect(54, 30, 74, 33, (0x16, 0x18, 0x1E))
+        c.rect(62, 28, 66, 38, STEEL_DARK)
+        c.rect(61, 15, 67, 23, trim)
+        c.rect(52, 38, 76, 43, STEEL_DARK)
+    elif hat:
+        hat_color = hat if isinstance(hat, tuple) else head
+        c.ellipse(64, 32, 14, 13, head)
+        c.poly([(40, 27), (88, 27), (78, 19), (64, 14), (50, 19)], hat_color)
+        c.rect(42, 26, 86, 29, trim)
+        c.ellipse(64, 34, 12, 12, hat_color)
+    else:
+        c.ellipse(64, 31, 14, 16, head)
+        c.ellipse(64, 28, 13, 13, head)
+        c.rect(52, 38, 76, 44, trim)
+
+    # Weapon held at the right side, seen from behind.
+    if weapon == "sword":
+        c.line(88, 80, 102, 38, STEEL_LIGHT, 4)
+        c.line(90, 80, 102, 42, STEEL, 2)
+        c.rect(83, 76, 95, 80, WOOD_DARK)
+        c.rect(86, 80, 90, 85, LEATHER)
+        c.rect(86, 85, 90, 87, AMBER)
+    elif weapon == "dagger":
+        c.line(87, 76, 97, 56, STEEL_LIGHT, 3)
+        c.line(89, 76, 97, 58, STEEL, 1)
+        c.rect(83, 74, 92, 77, LEATHER)
+    elif weapon == "crossbow":
+        c.line(42, 62, 86, 62, WOOD, 4)
+        c.line(48, 51, 48, 73, WOOD_DARK, 3)
+        c.line(80, 51, 80, 73, WOOD_DARK, 3)
+        c.line(48, 51, 80, 73, BONE_DARK, 1)
+        c.line(48, 73, 80, 51, BONE_DARK, 1)
+        c.line(72, 62, 95, 62, STEEL_LIGHT, 2)
+    elif weapon == "bow":
+        for offset, dx in (
+            (-16, 4), (-14, 3), (-11, 2), (-7, 1), (-3, 0),
+            (0, 0), (3, 0), (7, 1), (11, 2), (14, 3), (16, 4),
+        ):
+            c.rect(88 + dx, 66 + offset, 90 + dx, 67 + offset, WOOD_LIGHT)
+        c.line(88, 50, 88, 82, BONE_DARK, 1)
+
+    if staff:
+        c.rect(90, 38, 95, 108, WOOD)
+        c.rect(91, 40, 92, 107, WOOD_LIGHT)
+        c.ellipse(92, 34, 8, 8, TEAL_DARK)
+        c.ellipse(92, 34, 5, 5, TEAL)
+        c.ellipse(92, 34, 3, 3, TEAL_LIGHT)
+
+    # Lantern hanging at the rear belt.
+    c.rect(56, 70, 71, 85, STEEL_DARK)
+    c.rect(60, 67, 67, 70, STEEL)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    c.rect(58, 72, 69, 83, accent)
+    c.rect(60, 74, 65, 80, AMBER_LIGHT)
+    c.rect(61, 75, 63, 78, EMBER_CORE)
+    return c
+
+
+def _draw_humanoid_side(
+    *,
+    cloak: tuple[int, int, int],
+    body: tuple[int, int, int],
+    trim: tuple[int, int, int],
+    leg: tuple[int, int, int],
+    boot: tuple[int, int, int],
+    head: tuple[int, int, int],
+    accent: tuple[int, int, int],
+    hood: bool,
+    helmet: bool,
+    hat: bool | tuple[int, int, int],
+    weapon: str,
+    shield: bool,
+    backpack: bool,
+    staff: bool,
+    face: tuple[int, int, int],
+) -> Canvas:
+    """Right-facing profile with one eye, trailing cloak and forward gear."""
+    c = Canvas(STANDARD_SIZE)
+
+    # Cloak trailing behind the profile (to the left).
+    c.poly(
+        [
+            (58, 40),
+            (48, 54),
+            (38, 76),
+            (44, 98),
+            (58, 92),
+            (72, 88),
+            (76, 54),
+        ],
+        cloak,
+    )
+    c.rect(54, 82, 74, 90, cloak)
+    c.line(48, 54, 44, 94, DARK, 1)
+    c.line(60, 48, 50, 92, DARK, 1)
+
+    # Legs in profile with boots anchored at y=108.
+    c.rect(54, 76, 63, 104, leg)
+    c.rect(66, 76, 75, 104, leg)
+    c.rect(55, 84, 62, 89, trim)
+    c.rect(67, 84, 74, 89, trim)
+    c.rect(51, 98, 63, 108, boot)
+    c.rect(66, 98, 79, 108, boot)
+    c.rect(51, 98, 63, 100, LEATHER_LIGHT)
+    c.rect(66, 98, 79, 100, LEATHER_LIGHT)
+
+    # Profile torso and belt.
+    c.rect(54, 40, 76, 80, body)
+    c.rect(54, 40, 76, 48, trim)
+    c.rect(58, 56, 74, 62, trim)
+    c.rect(56, 72, 76, 78, LEATHER)
+    c.rect(66, 72, 74, 78, STEEL_LIGHT)
+
+    # Near arm reaching forward.
+    c.ellipse(70, 47, 8, 6, trim)
+    c.rect(68, 48, 78, 74, body)
+    c.rect(68, 72, 78, 82, head if helmet else LEATHER_LIGHT)
+
+    if backpack:
+        c.rect(42, 46, 58, 72, LEATHER)
+        c.rect(44, 42, 54, 50, LEATHER_LIGHT)
+        c.rect(42, 54, 58, 58, WOOD_DARK)
+        c.rect(50, 58, 56, 66, AMBER)
+
+    if shield:
+        c.ellipse(74, 64, 10, 17, WOOD)
+        c.ellipse(74, 64, 7, 14, STEEL_DARK)
+        c.ellipse(74, 64, 5, 10, STEEL_LIGHT)
+        c.ellipse(74, 64, 2, 3, AMBER)
+
+    # Profile head with a single visible eye and nose.
+    if hood:
+        c.ellipse(64, 32, 15, 17, cloak)
+        c.poly([(52, 28), (64, 14), (79, 28)], cloak)
+        c.ellipse(68, 35, 10, 12, (0x1C, 0x1F, 0x22))
+        c.poly([(70, 27), (84, 34), (70, 41)], face)
+        c.rect(54, 38, 76, 45, cloak)
+    elif helmet:
+        c.ellipse(64, 30, 14, 15, head)
+        c.rect(52, 26, 78, 36, head)
+        c.rect(68, 30, 83, 33, (0x16, 0x18, 0x1E))
+        c.rect(62, 28, 65, 38, STEEL_DARK)
+        c.rect(61, 15, 67, 23, trim)
+        c.rect(53, 38, 77, 43, STEEL_DARK)
+    elif hat:
+        hat_color = hat if isinstance(hat, tuple) else head
+        c.ellipse(65, 33, 14, 13, head)
+        c.poly([(42, 27), (88, 25), (78, 18), (64, 14), (52, 19)], hat_color)
+        c.rect(44, 26, 88, 29, trim)
+        c.rect(66, 25, 72, 30, AMBER)
+        c.poly([(70, 28), (84, 35), (70, 42)], face)
+    else:
+        c.ellipse(63, 31, 14, 16, head)
+        c.poly([(69, 25), (84, 34), (69, 42)], face)
+        c.rect(60, 30, 64, 36, head)
+
+    # Forward weapon silhouette.
+    if weapon == "sword":
+        c.line(78, 78, 98, 38, STEEL_LIGHT, 4)
+        c.line(80, 78, 98, 42, STEEL, 2)
+        c.rect(73, 74, 85, 78, WOOD_DARK)
+        c.rect(76, 78, 80, 83, LEATHER)
+        c.rect(76, 83, 80, 85, AMBER)
+    elif weapon == "dagger":
+        c.line(78, 74, 92, 54, STEEL_LIGHT, 3)
+        c.line(80, 74, 92, 56, STEEL, 1)
+        c.rect(74, 72, 83, 75, LEATHER)
+    elif weapon == "crossbow":
+        c.line(58, 62, 96, 62, WOOD, 4)
+        c.line(66, 51, 66, 73, WOOD_DARK, 3)
+        c.line(86, 51, 86, 73, WOOD_DARK, 3)
+        c.line(66, 51, 86, 73, BONE_DARK, 1)
+        c.line(66, 73, 86, 51, BONE_DARK, 1)
+        c.line(86, 62, 103, 62, STEEL_LIGHT, 2)
+    elif weapon == "bow":
+        for offset, dx in (
+            (-16, 4), (-14, 3), (-11, 2), (-7, 1), (-3, 0),
+            (0, 0), (3, 0), (7, 1), (11, 2), (14, 3), (16, 4),
+        ):
+            c.rect(88 + dx, 60 + offset, 90 + dx, 61 + offset, WOOD_LIGHT)
+        c.line(88, 44, 88, 76, BONE_DARK, 1)
+
+    if staff:
+        c.rect(84, 38, 89, 108, WOOD)
+        c.rect(85, 40, 86, 107, WOOD_LIGHT)
+        c.ellipse(86, 34, 8, 8, TEAL_DARK)
+        c.ellipse(86, 34, 5, 5, TEAL)
+        c.ellipse(86, 34, 3, 3, TEAL_LIGHT)
+
+    # Side lantern at the belt.
+    c.rect(52, 70, 65, 84, STEEL_DARK)
+    c.rect(56, 67, 62, 70, STEEL)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    if hood:
+        c.rect(74, 34, 77, 36, accent)
+    elif not helmet and not hat:
+        c.rect(74, 34, 77, 36, DARK)
+
+    c.rect(54, 72, 63, 82, accent)
+    c.rect(56, 74, 61, 80, AMBER_LIGHT)
+    c.rect(57, 75, 59, 78, EMBER_CORE)
+    return c
+
+
+def draw_direwolf(direction: str = "down") -> Canvas:
+    if direction == "up":
+        return _draw_direwolf_up()
+    if direction == "side":
+        return _draw_direwolf_side()
+
     c = Canvas(STANDARD_SIZE)
 
     # Tail sweeping to the upper left.
@@ -590,7 +935,88 @@ def draw_direwolf() -> Canvas:
     return c
 
 
-def draw_mireghoul() -> Canvas:
+def _draw_direwolf_up() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Tail draping to the upper left.
+    c.poly([(44, 62), (51, 54), (32, 34), (27, 38), (38, 60)], ASH)
+    c.poly([(36, 52), (44, 55), (30, 36)], ASH_LIGHT)
+
+    # Muscular back and shoulder ruff seen from behind.
+    c.ellipse(64, 62, 28, 26, ASH)
+    c.ellipse(64, 54, 24, 20, ASH_LIGHT)
+    c.ellipse(64, 72, 20, 16, ASH_DARK)
+    for index, x in enumerate((46, 55, 64, 73, 82)):
+        top = 30 + (index % 2) * 3
+        c.poly([(x - 5, 46), (x, top), (x + 5, 46)], BONE_DARK)
+        c.poly([(x - 2, 44), (x, top + 2), (x + 2, 44)], BONE)
+
+    # Four legs with paws anchored at y=108.
+    for x, shade in ((38, ASH), (50, ASH_LIGHT), (72, ASH_LIGHT), (84, ASH)):
+        c.poly([(x, 76), (x + 10, 76), (x + 12, 104), (x - 2, 104)], shade)
+        c.rect(x - 4, 102, x + 12, 108, ASH_DARK)
+        c.rect(x + 8, 100, x + 11, 103, BONE_DARK)
+
+    # Back of the shaggy head and ears, no face.
+    c.ellipse(64, 44, 20, 17, ASH_DARK)
+    c.ellipse(64, 30, 16, 14, ASH_LIGHT)
+    c.poly([(49, 30), (40, 16), (58, 24)], ASH)
+    c.poly([(79, 30), (88, 16), (70, 24)], ASH)
+    c.poly([(44, 20), (39, 16), (52, 24)], ASH_DARK)
+    c.poly([(84, 20), (89, 16), (76, 24)], ASH_DARK)
+    c.ellipse(64, 38, 11, 9, ASH)
+
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def _draw_direwolf_side() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Tail streaming behind to the left.
+    c.poly([(44, 60), (36, 46), (22, 38), (28, 54), (40, 68)], ASH)
+    c.poly([(34, 52), (42, 58), (26, 40)], ASH_LIGHT)
+
+    # Elongated torso profile.
+    c.ellipse(60, 58, 32, 22, ASH)
+    c.ellipse(58, 50, 26, 16, ASH_LIGHT)
+    c.ellipse(60, 66, 24, 14, ASH_DARK)
+
+    # Bone ridge along the top of the back.
+    for x in (40, 50, 60, 70):
+        c.poly([(x - 5, 42), (x, 30), (x + 5, 42)], BONE_DARK)
+        c.poly([(x - 2, 40), (x, 32), (x + 2, 40)], BONE)
+
+    # Four legs in profile with paws at y=108.
+    for x, shade in ((36, ASH), (48, ASH_LIGHT), (70, ASH_LIGHT), (82, ASH)):
+        c.poly([(x, 72), (x + 10, 72), (x + 11, 102), (x - 2, 102)], shade)
+        c.rect(x - 3, 102, x + 11, 108, ASH_DARK)
+        c.rect(x + 7, 100, x + 10, 103, BONE_DARK)
+
+    # Forward head, ears, snout and fangs.
+    c.ellipse(84, 50, 16, 16, ASH_DARK)
+    c.ellipse(90, 42, 16, 13, ASH_LIGHT)
+    c.poly([(82, 32), (78, 16), (94, 29)], ASH)
+    c.poly([(96, 32), (102, 16), (88, 29)], ASH)
+    c.poly([(100, 42), (116, 50), (100, 54), (94, 48)], BONE_DARK)
+    c.rect(112, 48, 116, 51, DARK)
+    c.rect(98, 53, 100, 57, BONE)
+    c.rect(104, 53, 106, 56, BONE)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    c.rect(96, 39, 99, 41, FERAL_RED)
+    return c
+
+
+def draw_mireghoul(direction: str = "down") -> Canvas:
+    if direction == "up":
+        return _draw_mireghoul_up()
+    if direction == "side":
+        return _draw_mireghoul_side()
+
     c = Canvas(STANDARD_SIZE)
 
     # Hunched corpse-grey back and tattered grave cloth.
@@ -634,8 +1060,91 @@ def draw_mireghoul() -> Canvas:
     return c
 
 
-def draw_shadowstalker() -> Canvas:
+def _draw_mireghoul_up() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Hunched back draped in tattered grave cloth.
+    c.ellipse(64, 58, 24, 28, GHOUL_DARK)
+    c.poly([(42, 60), (86, 60), (80, 94), (68, 82), (60, 96), (48, 86)], (0x3D, 0x44, 0x3E))
+
+    # Both long arms and claws seen from behind.
+    c.rect(36, 48, 46, 98, GHOUL)
+    c.rect(82, 48, 92, 98, GHOUL)
+    c.rect(34, 94, 46, 104, GHOUL_DARK)
+    c.rect(84, 94, 96, 104, GHOUL_DARK)
+    for x in (35, 40, 86, 91):
+        c.rect(x, 102, x + 2, 106, BONE_DARK)
+
+    # Legs and feet anchored at y=108.
+    c.rect(52, 84, 60, 104, GHOUL_DARK)
+    c.rect(68, 84, 76, 104, GHOUL_DARK)
+    c.rect(48, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 80, 108, GHOUL)
+
+    # Back of the skull and bony crest.
+    c.ellipse(64, 32, 16, 18, GHOUL)
+    c.ellipse(64, 32, 11, 13, GHOUL_DARK)
+    c.rect(54, 15, 58, 22, BONE_DARK)
+    c.rect(70, 15, 74, 22, BONE_DARK)
+    c.line(64, 20, 64, 54, BONE_DARK, 2)
+    for y in (50, 58, 66):
+        c.rect(54, y, 74, y + 3, BONE_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def _draw_mireghoul_side() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Tattered shroud trailing behind the hunched profile.
+    c.poly([(42, 58), (72, 54), (78, 92), (66, 84), (54, 100), (44, 88)], (0x3D, 0x44, 0x3E))
+    c.ellipse(58, 58, 24, 26, GHOUL_DARK)
+
+    # Rear arm and reaching forward arm with claws.
+    c.rect(36, 54, 46, 98, GHOUL)
+    c.rect(34, 96, 46, 104, GHOUL_DARK)
+    c.rect(72, 52, 84, 98, GHOUL)
+    c.rect(74, 96, 86, 104, GHOUL_DARK)
+    c.rect(35, 102, 37, 106, BONE_DARK)
+    c.rect(40, 102, 42, 106, BONE_DARK)
+    c.rect(76, 102, 78, 106, BONE_DARK)
+    c.rect(81, 102, 83, 106, BONE_DARK)
+
+    # Legs anchored at y=108.
+    c.rect(52, 82, 60, 104, GHOUL_DARK)
+    c.rect(68, 82, 76, 104, GHOUL_DARK)
+    c.rect(48, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 80, 108, GHOUL)
+
+    # Exposed ribs along the profile torso.
+    for y in (54, 62, 70):
+        c.rect(60, y, 74, y + 3, BONE_DARK)
+        c.rect(62, y, 72, y + 1, BONE)
+
+    # Skull-like profile head facing right.
+    c.ellipse(78, 34, 15, 17, GHOUL)
+    c.ellipse(84, 38, 9, 10, GHOUL_DARK)
+    c.poly([(86, 34), (98, 42), (84, 48)], GHOUL_DARK)
+    c.rect(72, 16, 76, 24, BONE_DARK)
+    c.rect(80, 16, 84, 24, BONE_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    c.rect(83, 31, 86, 33, TEAL_LIGHT)
+    c.rect(88, 43, 92, 45, TEAL)
+    return c
+
+
+def draw_shadowstalker(direction: str = "down") -> Canvas:
     """Tattered hooded wraith: a light-dissolving shadow stalker hallucination (T7.4)."""
+    if direction == "up":
+        return _draw_shadowstalker_up()
+    if direction == "side":
+        return _draw_shadowstalker_side()
+
     c = Canvas(STANDARD_SIZE)
 
     cloak = (0x1C, 0x1F, 0x22)  # Cowl shadow
@@ -695,7 +1204,85 @@ def draw_shadowstalker() -> Canvas:
     return c
 
 
-def draw_cursedstag() -> Canvas:
+def _draw_shadowstalker_up() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+    cloak = (0x1C, 0x1F, 0x22)
+    body = (0x2B, 0x2A, 0x26)
+    tatter = (0x16, 0x18, 0x1E)
+
+    # Same ragged cloak outline, seen from behind.
+    c.poly(
+        [
+            (45, 40), (52, 28), (64, 14), (76, 28), (83, 40), (88, 74),
+            (82, 90), (86, 100), (78, 96), (74, 108), (68, 97), (64, 108),
+            (60, 97), (54, 108), (50, 96), (42, 100), (46, 90), (40, 74),
+        ],
+        cloak,
+    )
+    c.rect(50, 42, 78, 92, body)
+    c.poly([(50, 88), (78, 88), (74, 104), (64, 98), (56, 104)], body)
+    c.line(64, 46, 64, 92, DARK, 1)
+    c.ellipse(48, 44, 9, 7, cloak)
+    c.ellipse(80, 44, 9, 7, cloak)
+    c.line(46, 50, 36, 78, cloak, 5)
+    c.line(82, 50, 92, 78, cloak, 5)
+    c.line(36, 78, 32, 88, tatter, 2)
+    c.line(92, 78, 96, 88, tatter, 2)
+    c.rect(33, 86, 35, 92, TEAL)
+    c.rect(93, 86, 95, 92, TEAL)
+
+    # Solid hood back without the void or eyes.
+    c.ellipse(64, 33, 16, 17, cloak)
+    c.ellipse(64, 32, 11, 13, body)
+    c.rect(50, 40, 78, 46, cloak)
+    c.rect(52, 44, 76, 47, TEAL_DARK)
+
+    c.outline(thickness=1)
+    return c
+
+
+def _draw_shadowstalker_side() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+    cloak = (0x1C, 0x1F, 0x22)
+    body = (0x2B, 0x2A, 0x26)
+    tatter = (0x16, 0x18, 0x1E)
+
+    # Profile cloak with tattered trailing hem, top y=14 and bottom y=108.
+    c.poly(
+        [
+            (58, 38), (64, 14), (74, 28), (80, 42), (82, 74), (78, 92),
+            (82, 100), (74, 96), (70, 108), (66, 98), (60, 108), (56, 96),
+            (48, 100), (52, 90), (42, 92), (44, 74), (48, 54),
+        ],
+        cloak,
+    )
+    c.rect(56, 42, 76, 90, body)
+    c.poly([(56, 86), (76, 86), (72, 102), (64, 96), (58, 102)], body)
+    c.ellipse(72, 44, 9, 7, cloak)
+    c.line(74, 50, 94, 76, cloak, 5)
+    c.line(94, 76, 98, 86, tatter, 2)
+    c.rect(95, 84, 97, 90, TEAL)
+    c.line(54, 50, 40, 80, cloak, 5)
+    c.line(40, 80, 36, 90, tatter, 2)
+
+    # Hooded profile with a single teal eye.
+    c.ellipse(68, 32, 15, 17, cloak)
+    c.ellipse(74, 35, 8, 11, DARK)
+    c.rect(52, 40, 78, 47, cloak)
+    c.rect(54, 44, 76, 47, TEAL_DARK)
+
+    c.outline(thickness=1)
+
+    c.rect(76, 33, 79, 35, TEAL_LIGHT)
+    return c
+
+
+def draw_cursedstag(direction: str = "down") -> Canvas:
+    if direction == "up":
+        return _draw_cursedstag_up()
+    if direction == "side":
+        return _draw_cursedstag_side()
+
     c = Canvas(STANDARD_SIZE)
 
     # Lean cursed body with hunched shoulder hump.
@@ -729,7 +1316,82 @@ def draw_cursedstag() -> Canvas:
     return c
 
 
-def draw_swamplurker() -> Canvas:
+def _draw_cursedstag_up() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Hunched back seen from behind.
+    c.ellipse(64, 60, 26, 24, ASH)
+    c.ellipse(64, 50, 20, 18, ASH_LIGHT)
+    c.ellipse(64, 66, 18, 18, ASH_DARK)
+
+    # Twisted branching antlers, top reaches y=16.
+    for side in (-1, 1):
+        bx = 64 + (side * 18)
+        c.line(bx, 36, bx + (side * 8), 23, BONE_DARK, 4)
+        c.line(bx + (side * 8), 23, bx + (side * 14), 16, BONE, 3)
+        c.line(bx + (side * 4), 29, bx + (side * 17), 29, BONE, 3)
+        c.line(bx, 36, bx + (side * 20), 38, BONE_DARK, 3)
+
+    # Four legs and rump tuft with hooves on y=108.
+    for x, shade in ((40, ASH), (52, ASH_LIGHT), (72, ASH_LIGHT), (84, ASH)):
+        c.poly([(x, 76), (x + 10, 76), (x + 10, 104), (x - 2, 104)], shade)
+        c.rect(x - 4, 102, x + 10, 108, ASH_DARK)
+    c.ellipse(64, 80, 9, 11, ASH_DARK)
+
+    # Rear head and pale crest, no face.
+    c.ellipse(64, 38, 16, 14, ASH_LIGHT)
+    c.ellipse(64, 35, 10, 8, BONE_DARK)
+    c.rect(58, 26, 70, 32, ASH_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def _draw_cursedstag_side() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Antlers sweeping up and back from the forward head, top y=16.
+    c.line(86, 38, 82, 26, BONE_DARK, 4)
+    c.line(82, 26, 86, 16, BONE, 3)
+    c.line(84, 28, 70, 22, BONE, 3)
+    c.line(88, 38, 100, 22, BONE_DARK, 4)
+    c.line(100, 22, 105, 16, BONE, 3)
+    c.line(94, 28, 107, 28, BONE, 3)
+
+    # Tail tuft behind to the left.
+    c.poly([(34, 54), (24, 46), (20, 58), (32, 64)], ASH_DARK)
+    c.poly([(30, 56), (24, 50), (22, 58)], ASH_LIGHT)
+
+    # Lean profile body.
+    c.ellipse(58, 58, 30, 22, ASH)
+    c.ellipse(56, 50, 24, 16, ASH_LIGHT)
+    c.ellipse(58, 66, 22, 14, ASH_DARK)
+
+    # Four profile legs with hooves on y=108.
+    for x, shade in ((36, ASH), (48, ASH_LIGHT), (68, ASH_LIGHT), (80, ASH)):
+        c.poly([(x, 72), (x + 10, 72), (x + 10, 104), (x - 2, 104)], shade)
+        c.rect(x - 4, 102, x + 10, 108, ASH_DARK)
+
+    # Forward head, pale muzzle and snout.
+    c.ellipse(82, 48, 15, 14, ASH_DARK)
+    c.ellipse(88, 42, 15, 13, ASH_LIGHT)
+    c.poly([(98, 41), (112, 50), (98, 54), (90, 48)], BONE_DARK)
+    c.rect(108, 48, 112, 51, DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    c.rect(91, 39, 94, 41, FERAL_RED)
+    return c
+
+
+def draw_swamplurker(direction: str = "down") -> Canvas:
+    if direction == "up":
+        return _draw_swamplurker_up()
+    if direction == "side":
+        return _draw_swamplurker_side()
+
     c = Canvas(STANDARD_SIZE)
 
     # Massive hunched back draped in rotting mire cloth.
@@ -765,6 +1427,80 @@ def draw_swamplurker() -> Canvas:
     c.rect(57, 35, 60, 37, TEAL_LIGHT)
     c.rect(68, 35, 71, 37, TEAL_LIGHT)
     c.rect(62, 47, 66, 49, TEAL)
+    return c
+
+
+def _draw_swamplurker_up() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Massive back draped in rotting mire cloth.
+    c.ellipse(64, 60, 30, 28, GHOUL_DARK)
+    c.poly([(36, 58), (92, 58), (84, 92), (72, 80), (64, 96), (54, 80), (44, 92)], (0x3D, 0x44, 0x3E))
+
+    # Long arms and claws seen from behind.
+    c.rect(28, 52, 38, 100, GHOUL)
+    c.rect(90, 52, 100, 100, GHOUL)
+    c.rect(26, 96, 38, 106, GHOUL_DARK)
+    c.rect(90, 96, 102, 106, GHOUL_DARK)
+
+    # Heavy legs anchored at y=108.
+    c.rect(50, 84, 60, 104, GHOUL_DARK)
+    c.rect(68, 84, 78, 104, GHOUL_DARK)
+    c.rect(46, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 82, 108, GHOUL)
+
+    # Back of the low skull with bony crest, top reaches y=16.
+    c.ellipse(64, 36, 16, 18, GHOUL)
+    c.ellipse(64, 36, 10, 12, GHOUL_DARK)
+    c.rect(54, 18, 58, 28, BONE_DARK)
+    c.rect(70, 18, 74, 28, BONE_DARK)
+    c.rect(62, 16, 66, 26, BONE)
+    c.line(64, 42, 64, 72, BONE_DARK, 2)
+
+    for y in (54, 62, 70):
+        c.rect(52, y, 76, y + 3, BONE_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def _draw_swamplurker_side() -> Canvas:
+    c = Canvas(STANDARD_SIZE)
+
+    # Hunched profile with mire cloth trailing left.
+    c.poly([(34, 58), (68, 54), (80, 90), (66, 82), (52, 98), (40, 86)], (0x3D, 0x44, 0x3E))
+    c.ellipse(56, 60, 28, 26, GHOUL_DARK)
+
+    # Rear arm and long forward reaching arm.
+    c.rect(30, 54, 40, 98, GHOUL)
+    c.rect(28, 96, 40, 104, GHOUL_DARK)
+    c.rect(76, 52, 88, 98, GHOUL)
+    c.rect(78, 96, 90, 104, GHOUL_DARK)
+
+    # Legs anchored at y=108.
+    c.rect(50, 84, 60, 104, GHOUL_DARK)
+    c.rect(68, 84, 78, 104, GHOUL_DARK)
+    c.rect(46, 102, 60, 108, GHOUL)
+    c.rect(68, 102, 82, 108, GHOUL)
+
+    # Exposed ribs on the profile torso.
+    for y in (56, 64, 72):
+        c.rect(58, y, 76, y + 3, BONE_DARK)
+        c.rect(60, y, 74, y + 1, BONE)
+
+    # Low skull profile facing right with bony crest, top y=16.
+    c.ellipse(80, 36, 15, 17, GHOUL)
+    c.ellipse(86, 40, 9, 10, GHOUL_DARK)
+    c.poly([(88, 36), (100, 44), (86, 50)], GHOUL_DARK)
+    c.rect(80, 16, 84, 26, BONE)
+    c.rect(72, 18, 76, 28, BONE_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+
+    c.rect(85, 33, 88, 35, TEAL_LIGHT)
+    c.rect(90, 45, 94, 47, TEAL)
     return c
 
 
@@ -943,6 +1679,35 @@ def draw_shd_iron() -> Canvas:
     c.ellipse(32, 32, 5, 5, AMBER)
     c.shade()
     c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_lantern() -> Canvas:
+    """Iron-framed hand lantern with a warm amber core, centered on grip pivot (32, 32) (T10.5)."""
+    c = Canvas(WEAPON_SIZE)
+    # Handle hoop.
+    c.rect(30, 8, 34, 20, STEEL_DARK)
+    c.rect(24, 12, 40, 16, STEEL_DARK)
+    # Top cap.
+    c.poly([(22, 20), (42, 20), (38, 26), (26, 26)], STEEL)
+    c.rect(24, 21, 40, 24, STEEL_LIGHT)
+    # Iron frame box and glass.
+    c.rect(20, 24, 44, 52, STEEL_DARK)
+    c.rect(22, 26, 42, 50, STEEL)
+    c.rect(25, 29, 39, 47, AMBER)
+    c.rect(27, 31, 37, 45, AMBER_LIGHT)
+    c.ellipse(32, 38, 5, 6, EMBER_CORE)
+    # Frame bars.
+    c.rect(31, 26, 33, 50, STEEL_DARK)
+    c.rect(24, 37, 40, 39, STEEL_DARK)
+    # Base.
+    c.rect(20, 52, 44, 58, STEEL_DARK)
+    c.rect(24, 54, 40, 56, STEEL)
+    c.shade()
+    c.outline(thickness=1)
+    # Warm core survives the outline.
+    c.ellipse(32, 38, 4, 5, AMBER_LIGHT)
+    c.ellipse(32, 38, 2, 3, EMBER_CORE)
     return c
 
 
@@ -1214,10 +1979,67 @@ def validate_floor_seams(name: str, canvas: Canvas) -> None:
 # ---------------------------------------------------------------------------
 
 
+def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canvas:
+    """Normalizes a directional character variant to the HD proportions (T10.5).
+
+    Nearest-neighbour rescaling only, so palette values and strict binary alpha are preserved.
+    The body height becomes ``target_height`` px, feet land on y≈108 and the pixel centroid
+    is centered on x≈64, matching ``AssetIntegrityTests``.
+    """
+    box = canvas.bbox()
+
+    if box is None:
+        return canvas
+
+    left, top, right, bottom = box
+    width = right - left + 1
+    height = bottom - top + 1
+    new_width = max(1, min(canvas.size - 2, int(round(width * (target_height / height)))))
+    new_height = target_height
+    placed: list[tuple[int, int, tuple[int, int, int, int]]] = []
+    sum_x = 0
+
+    for ny in range(new_height):
+        sy = top + min(height - 1, int((ny + 0.5) * height / new_height))
+        for nx in range(new_width):
+            sx = left + min(width - 1, int((nx + 0.5) * width / new_width))
+            pixel = canvas.px[sy][sx]
+
+            if pixel is not None and pixel[3] > 0:
+                placed.append((nx, ny, pixel))
+                sum_x += nx
+
+    if not placed:
+        return canvas
+
+    centroid_x = sum_x / len(placed)
+    min_nx = min(p[0] for p in placed)
+    max_nx = max(p[0] for p in placed)
+    offset_x = int(round((canvas.size / 2) - centroid_x))
+    offset_x = max(-min_nx, min(canvas.size - 1 - max_nx, offset_x))
+    offset_y = max(0, 108 - new_height)
+    result = Canvas(canvas.size)
+
+    for nx, ny, pixel in placed:
+        result.px[ny + offset_y][nx + offset_x] = pixel
+
+    return result
+
+
 def build_sprites() -> dict[str, Canvas]:
     sprites: dict[str, Canvas] = {}
 
-    sprites["player_vanguard"] = draw_humanoid(
+    def add_character(key: str, draw) -> None:
+        sprites[key] = draw("down")
+
+        for direction in ("down", "up", "side"):
+            sprites[f"{key}_{direction}"] = normalize_character_canvas(draw(direction))
+
+    def add_humanoid(key: str, **kwargs) -> None:
+        add_character(key, lambda direction: draw_humanoid(direction=direction, **kwargs))
+
+    add_humanoid(
+        "player_vanguard",
         cloak=CRIMSON_DARK,
         body=STEEL,
         trim=CRIMSON,
@@ -1227,7 +2049,8 @@ def build_sprites() -> dict[str, Canvas]:
         helmet=True,
         shield=True,
     )
-    sprites["player_stalker"] = draw_humanoid(
+    add_humanoid(
+        "player_stalker",
         cloak=MOSS_DARK,
         body=LEATHER,
         trim=CRIMSON_DARK,
@@ -1238,7 +2061,8 @@ def build_sprites() -> dict[str, Canvas]:
         weapon="dagger",
         face=SKIN_DARK,
     )
-    sprites["player_witchhunter"] = draw_humanoid(
+    add_humanoid(
+        "player_witchhunter",
         cloak=(0x3A, 0x33, 0x39),
         body=(0x4B, 0x40, 0x42),
         trim=CRIMSON,
@@ -1249,8 +2073,9 @@ def build_sprites() -> dict[str, Canvas]:
         weapon="crossbow",
         face=SKIN,
     )
-    sprites["enemy_direwolf"] = draw_direwolf()
-    sprites["enemy_deserterbandit"] = draw_humanoid(
+    add_character("enemy_direwolf", draw_direwolf)
+    add_humanoid(
+        "enemy_deserterbandit",
         cloak=RUST_DARK,
         body=RUST,
         trim=LEATHER,
@@ -1260,7 +2085,8 @@ def build_sprites() -> dict[str, Canvas]:
         hood=True,
         face=SKIN_DARK,
     )
-    sprites["enemy_banditarcher"] = draw_humanoid(
+    add_humanoid(
+        "enemy_banditarcher",
         cloak=(0x4A, 0x2C, 0x28),
         body=RUST,
         trim=LEATHER_LIGHT,
@@ -1271,10 +2097,11 @@ def build_sprites() -> dict[str, Canvas]:
         weapon="bow",
         face=SKIN_DARK,
     )
-    sprites["enemy_mireghoul"] = draw_mireghoul()
-    sprites["enemy_shadowstalker"] = draw_shadowstalker()
-    sprites["enemy_cursedstag"] = draw_cursedstag()
-    sprites["enemy_cultistacolyte"] = draw_humanoid(
+    add_character("enemy_mireghoul", draw_mireghoul)
+    add_character("enemy_shadowstalker", draw_shadowstalker)
+    add_character("enemy_cursedstag", draw_cursedstag)
+    add_humanoid(
+        "enemy_cultistacolyte",
         cloak=(0x2E, 0x24, 0x3A),
         body=(0x3E, 0x30, 0x4E),
         trim=CRIMSON,
@@ -1286,9 +2113,10 @@ def build_sprites() -> dict[str, Canvas]:
         accent=TEAL_LIGHT,
         face=GHOUL,
     )
-    sprites["enemy_swamplurker"] = draw_swamplurker()
+    add_character("enemy_swamplurker", draw_swamplurker)
     sprites["boss_mire_sovereign"] = draw_boss_mire_sovereign()
-    sprites["npc_warden"] = draw_humanoid(
+    add_humanoid(
+        "npc_warden",
         cloak=SLATE,
         body=(0x3F, 0x5A, 0x7A),
         trim=(0xB0, 0x8A, 0x3E),
@@ -1298,7 +2126,8 @@ def build_sprites() -> dict[str, Canvas]:
         helmet=True,
         shield=True,
     )
-    sprites["npc_quartermaster"] = draw_humanoid(
+    add_humanoid(
+        "npc_quartermaster",
         cloak=(0x4A, 0x3B, 0x2C),
         body=(0x5E, 0x4A, 0x35),
         trim=(0x8A, 0x6A, 0x3E),
@@ -1309,7 +2138,8 @@ def build_sprites() -> dict[str, Canvas]:
         weapon="",
         face=SKIN,
     )
-    sprites["npc_mosswitch"] = draw_humanoid(
+    add_humanoid(
+        "npc_mosswitch",
         cloak=MOSS_DARK,
         body=MOSS,
         trim=MOSS_LIGHT,
@@ -1329,6 +2159,7 @@ def build_sprites() -> dict[str, Canvas]:
     sprites["wpn_crossbow"] = draw_wpn_crossbow()
     sprites["wpn_halberd"] = draw_wpn_halberd()
     sprites["wpn_staff"] = draw_wpn_staff()
+    sprites["wpn_lantern"] = draw_wpn_lantern()
     sprites["shd_iron"] = draw_shd_iron()
 
     # World props (128x128).
