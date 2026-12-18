@@ -39,10 +39,10 @@ public sealed class PauseMenuOverlay : IDisposable
     public const int ControlRowCount = 13;
 
     /// <summary>Repeat delay while a navigation axis stays pushed.</summary>
-    public const float RepeatDelay = 0.25f;
+    public const float RepeatDelay = MenuNavigationHelper.InitialRepeatDelay;
 
     /// <summary>Axis magnitude below which navigation does not move.</summary>
-    public const float DeadZone = 0.5f;
+    public const float DeadZone = MenuNavigationHelper.DeadZone;
 
     private const int PanelPadding = 16;
     private const int BorderThickness = 2;
@@ -94,7 +94,7 @@ public sealed class PauseMenuOverlay : IDisposable
     private string _controlsHintLabel = string.Empty;
 
     private int _selectedOption;
-    private float _selectionRepeatTimer;
+    private MenuNavigationHelper _navigation;
     private bool _disposed;
 
     public PauseMenuOverlay(
@@ -151,7 +151,7 @@ public sealed class PauseMenuOverlay : IDisposable
         IsSettingsOpen = false;
         _settingsPanel.Close();
         _selectedOption = 0;
-        _selectionRepeatTimer = 0f;
+        _navigation.Reset();
     }
 
     /// <summary>Updates the zone shown by the last-saved indicator (the last rested campfire zone).</summary>
@@ -176,7 +176,7 @@ public sealed class PauseMenuOverlay : IDisposable
             {
                 _settingsPanel.Close();
                 IsSettingsOpen = false;
-                _selectionRepeatTimer = 0f;
+                _navigation.Reset();
             }
 
             return PauseMenuCommand.None;
@@ -187,13 +187,13 @@ public sealed class PauseMenuOverlay : IDisposable
             if (input.IsBackPressed || input.IsPausePressed)
             {
                 IsControlsOpen = false;
-                _selectionRepeatTimer = 0f;
+                _navigation.Reset();
             }
 
             return PauseMenuCommand.None;
         }
 
-        int vertical = ReadRepeat(input.MoveDirection.Y, step, ref _selectionRepeatTimer);
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
 
         if (vertical != 0)
         {
@@ -270,13 +270,13 @@ public sealed class PauseMenuOverlay : IDisposable
 
             case PauseMenuOption.Controls:
                 IsControlsOpen = true;
-                _selectionRepeatTimer = 0f;
+                _navigation.Reset();
                 return PauseMenuCommand.None;
 
             case PauseMenuOption.Settings:
                 IsSettingsOpen = true;
                 _settingsPanel.Open();
-                _selectionRepeatTimer = 0f;
+                _navigation.Reset();
                 return PauseMenuCommand.None;
 
             case PauseMenuOption.SaveQuit:
@@ -451,28 +451,6 @@ public sealed class PauseMenuOverlay : IDisposable
         }
 
         _lastSavedLabel = string.Format(CultureInfo.InvariantCulture, _lastSavedTemplate, zoneLabel);
-    }
-
-    private static int ReadRepeat(float axis, float dt, ref float timer)
-    {
-        if (MathF.Abs(axis) < DeadZone)
-        {
-            timer = 0f;
-            return 0;
-        }
-
-        if (timer > 0f)
-        {
-            timer -= dt;
-
-            if (timer > 0f)
-            {
-                return 0;
-            }
-        }
-
-        timer = RepeatDelay;
-        return axis > 0f ? 1 : -1;
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)

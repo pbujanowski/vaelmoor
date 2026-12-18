@@ -1,6 +1,7 @@
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
+using Vaelmoor.UI;
 
 using Xunit;
 
@@ -176,5 +177,74 @@ public sealed class ShopServiceTests
         Assert.Equal(50, inventory.Gold);
         Assert.Equal(0, inventory.Items[0].UpgradeLevel);
         Assert.Equal(0, _entities.GetPool<EquipmentComponent>().Get(player).MainHandUpgradeLevel);
+    }
+
+    [Fact]
+    public void MenuNavigationPressDownAdvancesShopCursorByOne()
+    {
+        MenuNavigationHelper navigation = default;
+        int cursor = 0;
+
+        int step = navigation.ReadVertical(1f, 0.016f);
+        cursor += step;
+
+        Assert.Equal(1, step);
+        Assert.Equal(1, cursor);
+    }
+
+    [Fact]
+    public void MenuNavigationHeldDownStaysAtOneBeforeInitialDelay()
+    {
+        MenuNavigationHelper navigation = default;
+        int cursor = 0;
+
+        cursor += navigation.ReadVertical(1f, 0.016f);
+
+        float held = 0f;
+        while (held + 0.06f < MenuNavigationHelper.InitialRepeatDelay - 0.0001f)
+        {
+            cursor += navigation.ReadVertical(1f, 0.06f);
+            held += 0.06f;
+        }
+
+        Assert.Equal(1, cursor);
+    }
+
+    [Fact]
+    public void MenuNavigationHeldDownRepeatsEveryRepeatIntervalAfterDelay()
+    {
+        MenuNavigationHelper navigation = default;
+        int cursor = 0;
+
+        cursor += navigation.ReadVertical(1f, 0.016f);
+        Assert.Equal(1, cursor);
+
+        // Consume the initial repeat delay (0.35s) in one frame.
+        int firstRepeat = navigation.ReadVertical(1f, MenuNavigationHelper.InitialRepeatDelay);
+        Assert.Equal(1, firstRepeat);
+        cursor += firstRepeat;
+        Assert.Equal(2, cursor);
+
+        // Just under RepeatInterval: no step yet.
+        Assert.Equal(0, navigation.ReadVertical(1f, MenuNavigationHelper.RepeatInterval * 0.5f));
+        Assert.Equal(2, cursor);
+
+        // Remaining RepeatInterval: steps exactly once.
+        int nextRepeat = navigation.ReadVertical(1f, MenuNavigationHelper.RepeatInterval * 0.5f);
+        Assert.Equal(1, nextRepeat);
+        cursor += nextRepeat;
+        Assert.Equal(3, cursor);
+    }
+
+    [Fact]
+    public void MenuNavigationReleaseResetsTimerImmediately()
+    {
+        MenuNavigationHelper navigation = default;
+
+        Assert.Equal(1, navigation.ReadVertical(1f, 0.016f));
+        Assert.Equal(0, navigation.ReadVertical(0f, 0.016f));
+
+        // A new press after release steps immediately, without waiting for the initial delay.
+        Assert.Equal(1, navigation.ReadVertical(1f, 0.016f));
     }
 }
