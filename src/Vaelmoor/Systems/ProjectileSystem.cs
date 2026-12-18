@@ -78,6 +78,7 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<BurnComponent> _burns;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<BossComponent> _bosses;
+    private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
 
@@ -103,6 +104,7 @@ public sealed class ProjectileSystem : ISystem
         _burns = entities.GetPool<BurnComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _bosses = entities.GetPool<BossComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
         _items = items;
         _events = events;
 
@@ -454,6 +456,11 @@ public sealed class ProjectileSystem : ISystem
             }
 
             _events.Publish(new DamageDealtEvent(data.OwnerId, target, damage, isCrit: false, hitDirection));
+
+            if (_players.Contains(target))
+            {
+                _events.Publish(new PlayerDamagedEvent(target, damage, hitDirection));
+            }
 
             if (stats.CurrentHealth <= 0f)
             {

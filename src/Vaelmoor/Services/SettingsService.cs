@@ -224,6 +224,13 @@ public sealed class SettingsService
         Save();
     }
 
+    /// <summary>Enables or disables GamePad haptic vibration and persists it (T10.10).</summary>
+    public void SetVibrationEnabled(bool enabled)
+    {
+        Settings.VibrationEnabled = enabled;
+        Save();
+    }
+
     /// <summary>Writes the current preferences to <see cref="SettingsPath"/>; persistence is best-effort.</summary>
     public void Save()
     {
