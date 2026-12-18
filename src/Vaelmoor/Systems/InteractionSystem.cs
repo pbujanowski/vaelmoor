@@ -3,25 +3,25 @@ using Microsoft.Xna.Framework;
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
+using Vaelmoor.UI;
 
 namespace Vaelmoor.Systems;
 
 /// <summary>
-/// NPC interaction and quest dialogue (T4.3).
+/// NPC interaction and quest conversations (T4.3, T10.8).
 /// <para>
 /// When the player presses the interact key, the system looks for the nearest <see cref="NPCComponent"/> that is
 /// inside its own <see cref="NPCComponent.InteractRange"/> and in front of the player's
-/// <see cref="TransformComponent.FacingDirection"/> (8-directional aiming, no mouse). Interacting with a quest
-/// giver advances the <see cref="QuestState"/> machine: <see cref="QuestState.Available"/> is accepted
-/// (<see cref="QuestState.InProgress"/>), and a <see cref="QuestState.ReadyToTurnIn"/> quest is handed in
-/// (<see cref="QuestState.Completed"/>) and pays its rewards. A quest turns ready automatically through
-/// <see cref="QuestService"/> events, so no NPC visit is needed for that step.
+/// <see cref="TransformComponent.FacingDirection"/> (8-directional aiming, no mouse). Talking to an NPC opens a
+/// <see cref="DialogueOverlay"/> conversation: available quests show the intro pitch with accept/decline choices,
+/// active quests show the in-progress reminder, ready quests show the turn-in reaction (or branch picker), and NPCs
+/// with nothing to offer speak idle rumors. The quest state only changes after the player confirms a choice.
 /// </para>
 /// <para>
 /// Rewards are data-driven: XP goes through the public <see cref="ProgressionSystem.AwardExperience"/> entry point
 /// and item ids are stacked into the player's <see cref="InventoryComponent"/>, capped by
 /// <see cref="ItemDefinition.MaxStack"/> when an item catalogue is supplied (T6.4). The update only iterates the
-/// sparse-set pools and rewards are granted on a key press, so resting frames allocate nothing.
+/// sparse-set pools and rewards are granted on a confirmed key press, so resting frames allocate nothing.
 /// </para>
 /// </summary>
 public sealed class InteractionSystem : ISystem
@@ -32,6 +32,25 @@ public sealed class InteractionSystem : ISystem
     /// <summary>Maximum follow-up steps when an NPC walks its quest chain (T6.5).</summary>
     public const int MaxChainSteps = 16;
 
+    public const string GenericIdleChatterKey = "dialogue.idle.generic";
+
+    private static readonly DialogueOption[] _introOptions =
+    {
+        new(DialogueOverlay.AcceptOptionId, DialogueOverlay.AcceptLabelKey),
+        new(DialogueOverlay.DeclineOptionId, DialogueOverlay.DeclineLabelKey),
+    };
+
+    private static readonly DialogueOption[] _confirmOptions =
+    {
+        new(DialogueOverlay.ConfirmOptionId, DialogueOverlay.ConfirmLabelKey),
+        new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
+    };
+
+    private static readonly DialogueOption[] _leaveOptions =
+    {
+        new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
+    };
+
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<NPCComponent> _npcs;
@@ -41,6 +60,8 @@ public sealed class InteractionSystem : ISystem
     private readonly QuestService _quests;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
+    private readonly DialogueOverlay _dialogue;
+    private int _dialoguePlayer = EntityManager.InvalidEntity;
 
     public InteractionSystem(
         EntityManager entities,
@@ -48,7 +69,8 @@ public sealed class InteractionSystem : ISystem
         InputService input,
         QuestService quests,
         ProgressionSystem progression,
-        IReadOnlyDictionary<string, ItemDefinition>? items = null)
+        IReadOnlyDictionary<string, ItemDefinition>? items = null,
+        DialogueOverlay? dialogue = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -60,6 +82,7 @@ public sealed class InteractionSystem : ISystem
         _input = input;
         _quests = quests;
         _items = items;
+        _dialogue = dialogue ?? new DialogueOverlay();
 
         _transforms = entities.GetPool<TransformComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
@@ -71,18 +94,34 @@ public sealed class InteractionSystem : ISystem
     /// <summary>NPC entity the player talked to on the last interact press; <see cref="EntityManager.InvalidEntity"/> when none.</summary>
     public int LastInteractedNpc { get; private set; } = EntityManager.InvalidEntity;
 
-    /// <summary>Quest id that changed state on the last interact press; empty when the press changed nothing.</summary>
+    /// <summary>Quest id that changed state on the last confirmed dialogue; empty when nothing changed.</summary>
     public string LastTransitionedQuestId { get; private set; } = string.Empty;
 
-    /// <summary>State the quest moved to on the last interact press; only meaningful when <see cref="LastTransitionedQuestId"/> is set.</summary>
+    /// <summary>State the quest moved to on the last confirmed dialogue; only meaningful when <see cref="LastTransitionedQuestId"/> is set.</summary>
     public QuestState LastTransitionState { get; private set; }
 
+    /// <summary>Dialogue overlay currently driven by the interaction system (T10.8).</summary>
+    public DialogueOverlay Dialogue => _dialogue;
+
     /// <summary>
-    /// Acts only on the edge-triggered interact press. The first living player that faces an NPC in range starts
-    /// the conversation; the rest of the frame is left untouched.
+    /// Acts on the edge-triggered interact press. While a conversation is open, movement navigates its options and
+    /// interact confirms the highlighted one; otherwise the first living player that faces an NPC in range opens
+    /// that NPC's conversation.
     /// </summary>
     public void Update(float dt)
     {
+        if (_dialogue.IsVisible)
+        {
+            _dialogue.Update(dt, _input);
+
+            if (_input.IsInteractPressed)
+            {
+                ConfirmDialogue();
+            }
+
+            return;
+        }
+
         if (!_input.IsInteractPressed)
         {
             return;
@@ -106,23 +145,100 @@ public sealed class InteractionSystem : ISystem
                 continue;
             }
 
-            Interact(player, npc);
+            OpenDialogue(player, npc);
             return;
         }
     }
 
-    /// <summary>Runs the quest state transition that the NPC offers, then pays the rewards on a hand-in.</summary>
-    private void Interact(int player, int npcEntity)
+    /// <summary>
+    /// Confirms the highlighted dialogue option and applies its result. Quest acceptance and turn-in only happen
+    /// here, after the player explicitly confirmed the choice. Returns true when the quest state changed.
+    /// </summary>
+    public bool ConfirmDialogue()
+    {
+        if (!_dialogue.IsVisible)
+        {
+            return false;
+        }
+
+        DialogueKind kind = _dialogue.Kind;
+        string questId = _dialogue.QuestId;
+        int player = _dialoguePlayer;
+
+        if (!_dialogue.Confirm())
+        {
+            return false;
+        }
+
+        string optionId = _dialogue.ConfirmedOptionId;
+        string branchId = _dialogue.ConfirmedBranchId;
+        bool changed = false;
+
+        switch (kind)
+        {
+            case DialogueKind.Intro:
+                if (string.Equals(optionId, DialogueOverlay.AcceptOptionId, StringComparison.OrdinalIgnoreCase)
+                    && _quests.AcceptQuest(questId))
+                {
+                    RecordTransition(questId, QuestState.InProgress);
+                    changed = true;
+                }
+
+                break;
+
+            case DialogueKind.ReadyToTurnIn:
+            case DialogueKind.BranchChoice:
+                if (!string.IsNullOrWhiteSpace(branchId))
+                {
+                    if (_quests.TryResolveBranch(player, questId, branchId, out QuestDefinition branchDefinition, out QuestBranchDefinition branch))
+                    {
+                        RecordTransition(branchDefinition.Id, QuestState.Completed);
+                        GrantRewards(player, branch.Rewards);
+
+                        // The auto-save (T5.3) and other side effects hear about the hand-in through the bus.
+                        _events.Publish(new QuestCompletedEvent(player, branchDefinition.Id));
+                        changed = true;
+                    }
+                }
+                else if (string.Equals(optionId, DialogueOverlay.ConfirmOptionId, StringComparison.OrdinalIgnoreCase)
+                    && _quests.TryTurnIn(questId, out QuestDefinition definition))
+                {
+                    RecordTransition(definition.Id, QuestState.Completed);
+                    GrantRewards(player, definition.Rewards);
+
+                    // The auto-save (T5.3) and other side effects hear about the hand-in through the bus.
+                    _events.Publish(new QuestCompletedEvent(player, definition.Id));
+                    changed = true;
+                }
+
+                break;
+
+            default:
+                // InProgress, IdleChatter and declined Intro only close the conversation.
+                break;
+        }
+
+        _dialogue.Hide();
+        _dialoguePlayer = EntityManager.InvalidEntity;
+        return changed;
+    }
+
+    /// <summary>Opens the conversation matching the NPC's current quest state (T10.8).</summary>
+    private void OpenDialogue(int player, int npcEntity)
     {
         NPCComponent npc = _npcs.Get(npcEntity);
         LastInteractedNpc = npcEntity;
         LastTransitionedQuestId = string.Empty;
+        _dialoguePlayer = player;
 
         // The game listens for this event to open the shop overlay of a merchant NPC (T7.5).
         _events.Publish(new NpcInteractedEvent(player, npcEntity, npc.NpcId));
 
+        string portraitKey = npc.NpcId;
+
         if (string.IsNullOrWhiteSpace(npc.QuestId))
         {
+            ShowIdle(npc, string.Empty, GenericIdleChatterKey, portraitKey);
             return;
         }
 
@@ -131,29 +247,128 @@ public sealed class InteractionSystem : ISystem
         switch (_quests.GetState(questId))
         {
             case QuestState.Available:
-                if (_quests.AcceptQuest(questId))
+                if (_quests.TryGetDefinition(questId, out QuestDefinition available))
                 {
-                    RecordTransition(questId, QuestState.InProgress);
+                    _dialogue.ShowDialogue(
+                        DialogueKind.Intro,
+                        npc.NpcId,
+                        npc.NameKey,
+                        portraitKey,
+                        questId,
+                        available.IntroDialogueKey,
+                        _introOptions);
+                }
+                else
+                {
+                    ShowIdle(npc, questId, GenericIdleChatterKey, portraitKey);
                 }
 
+                break;
+
+            case QuestState.InProgress:
+                ShowInProgress(npc, questId, portraitKey);
                 break;
 
             case QuestState.ReadyToTurnIn:
-                if (_quests.TryTurnIn(questId, out QuestDefinition definition))
-                {
-                    RecordTransition(definition.Id, QuestState.Completed);
-                    GrantRewards(player, definition.Rewards);
-
-                    // The auto-save (T5.3) and other side effects hear about the hand-in through the bus.
-                    _events.Publish(new QuestCompletedEvent(player, definition.Id));
-                }
-
+                ShowTurnIn(npc, questId, portraitKey);
                 break;
 
             default:
-                // InProgress, Locked and Completed quests only talk; the state machine moves on its own.
+                ShowIdle(npc, questId, ResolveIdleChatterKey(npc.QuestId), portraitKey);
                 break;
         }
+    }
+
+    private void ShowInProgress(NPCComponent npc, string questId, string portraitKey)
+    {
+        ActiveQuest? active = _quests.FindActiveQuest(questId);
+
+        if (active is null)
+        {
+            ShowIdle(npc, questId, ResolveIdleChatterKey(npc.QuestId), portraitKey);
+            return;
+        }
+
+        string objectiveTarget = string.Empty;
+        int current = 0;
+        int required = 0;
+
+        if (active.Definition.Objectives.Count > 0)
+        {
+            QuestObjectiveDefinition objective = active.Definition.Objectives[0];
+            objectiveTarget = objective.TargetId;
+            required = objective.RequiredCount;
+            current = active.GetObjectiveProgress(0);
+        }
+
+        _dialogue.ShowDialogue(
+            DialogueKind.InProgress,
+            npc.NpcId,
+            npc.NameKey,
+            portraitKey,
+            questId,
+            active.Definition.InProgressDialogueKey,
+            _leaveOptions,
+            objectiveTarget,
+            current,
+            required);
+    }
+
+    private void ShowTurnIn(NPCComponent npc, string questId, string portraitKey)
+    {
+        if (!_quests.TryGetDefinition(questId, out QuestDefinition definition))
+        {
+            ShowIdle(npc, questId, GenericIdleChatterKey, portraitKey);
+            return;
+        }
+
+        List<QuestBranchDefinition>? matchingBranches = null;
+        IReadOnlyList<QuestBranchDefinition> branches = definition.Branches;
+
+        for (int i = 0; i < branches.Count; i++)
+        {
+            QuestBranchDefinition branch = branches[i];
+
+            if (string.Equals(branch.TargetNpcId, npc.NpcId, StringComparison.OrdinalIgnoreCase))
+            {
+                matchingBranches ??= new List<QuestBranchDefinition>(branches.Count);
+                matchingBranches.Add(branch);
+            }
+        }
+
+        if (matchingBranches is { Count: > 0 })
+        {
+            _dialogue.ShowBranchDialogue(
+                npc.NpcId,
+                npc.NameKey,
+                portraitKey,
+                questId,
+                definition.TurnInDialogueKey,
+                matchingBranches[0].ChoicePromptKey,
+                matchingBranches.ToArray());
+            return;
+        }
+
+        _dialogue.ShowDialogue(
+            DialogueKind.ReadyToTurnIn,
+            npc.NpcId,
+            npc.NameKey,
+            portraitKey,
+            questId,
+            definition.TurnInDialogueKey,
+            _confirmOptions);
+    }
+
+    private void ShowIdle(NPCComponent npc, string questId, string idleKey, string portraitKey)
+    {
+        _dialogue.ShowDialogue(
+            DialogueKind.IdleChatter,
+            npc.NpcId,
+            npc.NameKey,
+            portraitKey,
+            questId,
+            string.IsNullOrWhiteSpace(idleKey) ? GenericIdleChatterKey : idleKey,
+            _leaveOptions);
     }
 
     /// <summary>
@@ -182,6 +397,28 @@ public sealed class InteractionSystem : ISystem
         }
 
         return questId;
+    }
+
+    /// <summary>Idle chatter key of the last quest in the NPC's chain (T10.8).</summary>
+    private string ResolveIdleChatterKey(string firstQuestId)
+    {
+        string questId = firstQuestId;
+
+        for (int i = 0; i < MaxChainSteps; i++)
+        {
+            string next = _quests.GetFollowingQuestId(questId);
+
+            if (string.IsNullOrEmpty(next) || string.Equals(next, questId, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            questId = next;
+        }
+
+        return _quests.TryGetDefinition(questId, out QuestDefinition definition)
+            ? definition.IdleChatterKey
+            : string.Empty;
     }
 
     private void RecordTransition(string questId, QuestState state)

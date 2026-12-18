@@ -127,6 +127,18 @@ public sealed class QuestDefinition
     /// <summary>Localization key of the quest description.</summary>
     public string DescriptionKey { get; init; } = string.Empty;
 
+    /// <summary>Localization key of the NPC intro pitch shown before acceptance (T10.8).</summary>
+    public string IntroDialogueKey { get; init; } = string.Empty;
+
+    /// <summary>Localization key of the in-progress reminder dialogue (T10.8).</summary>
+    public string InProgressDialogueKey { get; init; } = string.Empty;
+
+    /// <summary>Localization key of the turn-in reaction dialogue (T10.8).</summary>
+    public string TurnInDialogueKey { get; init; } = string.Empty;
+
+    /// <summary>Localization key of the idle rumor/lore chatter when the NPC has no quest to offer (T10.8).</summary>
+    public string IdleChatterKey { get; init; } = string.Empty;
+
     /// <summary>Objectives that must all be complete before the quest can be handed in; never empty.</summary>
     public IReadOnlyList<QuestObjectiveDefinition> Objectives { get; init; } = Array.Empty<QuestObjectiveDefinition>();
 
@@ -379,6 +391,36 @@ public sealed class QuestService : IDisposable
         }
 
         return string.Empty;
+    }
+
+    /// <summary>
+    /// Definition of <paramref name="questId"/>, or <see langword="false"/> when the id is blank or unknown (T10.8).
+    /// </summary>
+    public bool TryGetDefinition(string questId, out QuestDefinition definition)
+    {
+        definition = null!;
+
+        if (string.IsNullOrWhiteSpace(questId) || !_quests.TryGetValue(questId, out QuestDefinition? found))
+        {
+            return false;
+        }
+
+        definition = found;
+        return true;
+    }
+
+    /// <summary>
+    /// Quest id that follows <paramref name="questId"/> in its chain regardless of completion state, or an empty string
+    /// when the chain ends here (T10.8). Used to pick the final quest's idle chatter.
+    /// </summary>
+    public string GetFollowingQuestId(string questId)
+    {
+        if (string.IsNullOrWhiteSpace(questId))
+        {
+            return string.Empty;
+        }
+
+        return _nextQuestByPrerequisite.TryGetValue(questId, out string? nextQuestId) ? nextQuestId : string.Empty;
     }
 
     /// <summary>Accepted quest of <paramref name="questId"/>, or <see langword="null"/> when it is not active.</summary>
@@ -1220,6 +1262,10 @@ public static class QuestLoader
             Id = id,
             TitleKey = dto.TitleKey.Trim(),
             DescriptionKey = dto.DescriptionKey.Trim(),
+            IntroDialogueKey = dto.IntroDialogueKey?.Trim() ?? string.Empty,
+            InProgressDialogueKey = dto.InProgressDialogueKey?.Trim() ?? string.Empty,
+            TurnInDialogueKey = dto.TurnInDialogueKey?.Trim() ?? string.Empty,
+            IdleChatterKey = dto.IdleChatterKey?.Trim() ?? string.Empty,
             Objectives = objectives,
             Rewards = rewards,
             Branches = branches,
@@ -1454,6 +1500,14 @@ public static class QuestLoader
         public string? TitleKey { get; set; }
 
         public string? DescriptionKey { get; set; }
+
+        public string? IntroDialogueKey { get; set; }
+
+        public string? InProgressDialogueKey { get; set; }
+
+        public string? TurnInDialogueKey { get; set; }
+
+        public string? IdleChatterKey { get; set; }
 
         public QuestObjectiveDto?[]? Objectives { get; set; }
 

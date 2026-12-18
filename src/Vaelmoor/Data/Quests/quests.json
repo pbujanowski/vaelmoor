@@ -4,6 +4,10 @@
       "id": "HuntTheDireWolves",
       "titleKey": "quest.huntTheDireWolves.title",
       "descriptionKey": "quest.huntTheDireWolves.description",
+      "introDialogueKey": "quest.huntTheDireWolves.intro",
+      "inProgressDialogueKey": "quest.huntTheDireWolves.inProgress",
+      "turnInDialogueKey": "quest.huntTheDireWolves.turnIn",
+      "idleChatterKey": "quest.huntTheDireWolves.idle",
       "objectives": [
         { "type": "KillArchetype", "targetId": "Beast", "requiredCount": 3 }
       ],
@@ -19,6 +23,10 @@
       "id": "PurgeTheAshSwamp",
       "titleKey": "quest.purgeTheAshSwamp.title",
       "descriptionKey": "quest.purgeTheAshSwamp.description",
+      "introDialogueKey": "quest.purgeTheAshSwamp.intro",
+      "inProgressDialogueKey": "quest.purgeTheAshSwamp.inProgress",
+      "turnInDialogueKey": "quest.purgeTheAshSwamp.turnIn",
+      "idleChatterKey": "quest.purgeTheAshSwamp.idle",
       "prerequisiteQuestId": "HuntTheDireWolves",
       "objectives": [
         { "type": "KillArchetype", "targetId": "Monster", "requiredCount": 5 }
@@ -36,6 +44,10 @@
       "id": "BreakTheBandits",
       "titleKey": "quest.breakTheBandits.title",
       "descriptionKey": "quest.breakTheBandits.description",
+      "introDialogueKey": "quest.breakTheBandits.intro",
+      "inProgressDialogueKey": "quest.breakTheBandits.inProgress",
+      "turnInDialogueKey": "quest.breakTheBandits.turnIn",
+      "idleChatterKey": "quest.breakTheBandits.idle",
       "objectives": [
         { "type": "KillArchetype", "targetId": "Human", "requiredCount": 3 }
       ],
@@ -82,6 +94,10 @@
       "id": "CutOffTheCult",
       "titleKey": "quest.cutOffTheCult.title",
       "descriptionKey": "quest.cutOffTheCult.description",
+      "introDialogueKey": "quest.cutOffTheCult.intro",
+      "inProgressDialogueKey": "quest.cutOffTheCult.inProgress",
+      "turnInDialogueKey": "quest.cutOffTheCult.turnIn",
+      "idleChatterKey": "quest.cutOffTheCult.idle",
       "prerequisiteQuestId": "BreakTheBandits",
       "objectives": [
         { "type": "KillEnemy", "targetId": "CultistAcolyte", "requiredCount": 3 }
@@ -99,6 +115,10 @@
       "id": "GatherGraveMoss",
       "titleKey": "quest.gatherGraveMoss.title",
       "descriptionKey": "quest.gatherGraveMoss.description",
+      "introDialogueKey": "quest.gatherGraveMoss.intro",
+      "inProgressDialogueKey": "quest.gatherGraveMoss.inProgress",
+      "turnInDialogueKey": "quest.gatherGraveMoss.turnIn",
+      "idleChatterKey": "quest.gatherGraveMoss.idle",
       "objectives": [
         { "type": "CollectItem", "targetId": "GraveMoss", "requiredCount": 2 }
       ],
@@ -114,6 +134,10 @@
       "id": "HeartOfTheMire",
       "titleKey": "quest.heartOfTheMire.title",
       "descriptionKey": "quest.heartOfTheMire.description",
+      "introDialogueKey": "quest.heartOfTheMire.intro",
+      "inProgressDialogueKey": "quest.heartOfTheMire.inProgress",
+      "turnInDialogueKey": "quest.heartOfTheMire.turnIn",
+      "idleChatterKey": "quest.heartOfTheMire.idle",
       "prerequisiteQuestId": "GatherGraveMoss",
       "completesCampaign": true,
       "objectives": [
