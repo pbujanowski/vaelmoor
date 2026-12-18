@@ -11,7 +11,7 @@ public enum InputDeviceType
 }
 
 /// <summary>
-/// Polls keyboard, mouse and gamepad once per frame and exposes game intents.
+/// Polls keyboard and gamepad once per frame and exposes game intents.
 /// "Pressed" values are edge-triggered: they are true for one frame only.
 /// </summary>
 public sealed class InputService
@@ -62,7 +62,6 @@ public sealed class InputService
     private readonly EventBus? _events;
 
     private KeyboardState _previousKeyboard;
-    private MouseState _previousMouse;
     private GamePadState _previousGamePad;
     private bool _hasPreviousSnapshot;
 
@@ -125,15 +124,6 @@ public sealed class InputService
     /// <summary>Class picked this frame: 1, 2 or 3; 0 when no class key was pressed.</summary>
     public int ClassSelectionPressed { get; private set; }
 
-    /// <summary>Raw mouse position in window pixels; convert with <see cref="ViewportManager.ScreenToVirtual(Vector2)"/> for UI hit tests.</summary>
-    public Point MousePosition { get; private set; }
-
-    /// <summary>True for one frame when the left mouse button was pressed.</summary>
-    public bool IsLeftMousePressed { get; private set; }
-
-    /// <summary>True for one frame when the mouse cursor moved to a new window pixel position.</summary>
-    public bool IsMouseMoved { get; private set; }
-
     /// <summary>Menu confirm press: Enter or GamePad A.</summary>
     public bool IsConfirmPressed { get; private set; }
 
@@ -146,24 +136,20 @@ public sealed class InputService
         InputSnapshot snapshot = _source.Poll();
 
         KeyboardState keyboard = snapshot.Keyboard;
-        MouseState mouse = snapshot.Mouse;
         GamePadState gamePad = snapshot.GamePad;
 
         KeyboardState previousKeyboard = _hasPreviousSnapshot ? _previousKeyboard : default;
-        MouseState previousMouse = _hasPreviousSnapshot ? _previousMouse : default;
         GamePadState previousGamePad = _hasPreviousSnapshot ? _previousGamePad : default;
 
         MoveDirection = ReadMoveDirection(keyboard, gamePad);
 
         IsAttackPressed = IsKeyPressed(keyboard, previousKeyboard, AttackKey)
-            || IsMouseButtonPressed(mouse, previousMouse, ButtonState.Pressed, mouseButton: MouseButton.Left)
             || IsButtonPressed(gamePad, previousGamePad, AttackButton);
         IsDodgePressed = IsKeyPressed(keyboard, previousKeyboard, DodgeKey)
             || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
         IsBackstepPressed = IsKeyPressed(keyboard, previousKeyboard, DodgeKey)
             || IsButtonPressed(gamePad, previousGamePad, BackstepButton);
         IsBlockHeld = keyboard.IsKeyDown(BlockKey)
-            || mouse.RightButton == ButtonState.Pressed
             || gamePad.IsButtonDown(BlockButton);
         IsInteractPressed = IsKeyPressed(keyboard, previousKeyboard, InteractKey)
             || IsButtonPressed(gamePad, previousGamePad, InteractButton);
@@ -186,17 +172,13 @@ public sealed class InputService
         IsRespawnPressed = IsKeyPressed(keyboard, previousKeyboard, RespawnKey);
         IsContinuePressed = IsKeyPressed(keyboard, previousKeyboard, ContinueKey);
         ClassSelectionPressed = ReadClassSelection(keyboard, previousKeyboard);
-        IsLeftMousePressed = IsMouseButtonPressed(mouse, previousMouse, ButtonState.Pressed, MouseButton.Left);
-        MousePosition = new Point(mouse.X, mouse.Y);
-        IsMouseMoved = _hasPreviousSnapshot && (mouse.X != previousMouse.X || mouse.Y != previousMouse.Y);
         IsConfirmPressed = IsKeyPressed(keyboard, previousKeyboard, ContinueKey)
             || IsButtonPressed(gamePad, previousGamePad, InteractButton);
         IsBackPressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
             || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
-        UpdateActiveDevice(keyboard, mouse, gamePad);
+        UpdateActiveDevice(keyboard, gamePad);
 
         _previousKeyboard = keyboard;
-        _previousMouse = mouse;
         _previousGamePad = gamePad;
         _hasPreviousSnapshot = true;
     }
@@ -206,7 +188,7 @@ public sealed class InputService
     /// <see cref="InputDeviceChangedEvent"/> per real switch. GamePad activity wins over keyboard activity on the
     /// same frame, so an explicit button press or stick push is never lost.
     /// </summary>
-    private void UpdateActiveDevice(KeyboardState keyboard, MouseState mouse, GamePadState gamePad)
+    private void UpdateActiveDevice(KeyboardState keyboard, GamePadState gamePad)
     {
         InputDeviceType detected = ActiveDevice;
 
@@ -214,7 +196,7 @@ public sealed class InputService
         {
             detected = InputDeviceType.GamePad;
         }
-        else if (HasKeyboardActivity(keyboard, mouse))
+        else if (HasKeyboardActivity(keyboard))
         {
             detected = InputDeviceType.Keyboard;
         }
@@ -250,13 +232,8 @@ public sealed class InputService
         return false;
     }
 
-    private static bool HasKeyboardActivity(KeyboardState keyboard, MouseState mouse)
+    private static bool HasKeyboardActivity(KeyboardState keyboard)
     {
-        if (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed)
-        {
-            return true;
-        }
-
         for (int i = 0; i < _allKeys.Length; i++)
         {
             if (keyboard.IsKeyDown(_allKeys[i]))
@@ -319,12 +296,6 @@ public sealed class InputService
         return value;
     }
 
-    private enum MouseButton
-    {
-        Left,
-        Right,
-    }
-
     private static bool IsKeyPressed(KeyboardState current, KeyboardState previous, Keys key)
     {
         return current.IsKeyDown(key) && !previous.IsKeyDown(key);
@@ -333,12 +304,5 @@ public sealed class InputService
     private static bool IsButtonPressed(GamePadState current, GamePadState previous, Buttons button)
     {
         return current.IsButtonDown(button) && !previous.IsButtonDown(button);
-    }
-
-    private static bool IsMouseButtonPressed(MouseState current, MouseState previous, ButtonState pressed, MouseButton mouseButton)
-    {
-        ButtonState currentState = mouseButton == MouseButton.Left ? current.LeftButton : current.RightButton;
-        ButtonState previousState = mouseButton == MouseButton.Left ? previous.LeftButton : previous.RightButton;
-        return currentState == pressed && previousState != pressed;
     }
 }

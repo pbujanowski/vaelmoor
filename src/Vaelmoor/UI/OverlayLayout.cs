@@ -6,8 +6,8 @@ using Vaelmoor.Services;
 namespace Vaelmoor.UI;
 
 /// <summary>
-/// Shared layout helpers for the menu overlays (T8.6): resolves the UI-layout viewport and converts the raw mouse
-/// position into the same scaled layout space the overlays draw in. Every method is allocation free.
+/// Shared layout helpers for the menu overlays (T8.6): resolves the UI-layout viewport the overlays draw in.
+/// Every method is allocation free.
 /// </summary>
 internal static class OverlayLayout
 {
@@ -36,34 +36,5 @@ internal static class OverlayLayout
 
         scale = 1f;
         viewport = _defaultViewport;
-    }
-
-    /// <summary>Converts the raw window-space mouse position into UI-layout coordinates.</summary>
-    public static Vector2 ScreenToLayout(InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice, float scale)
-    {
-        Vector2 screen = new(input.MousePosition.X, input.MousePosition.Y);
-
-        if (viewportManager is not null)
-        {
-            return viewportManager.ScreenToVirtual(screen) / MathF.Max(viewportManager.UiScaleMultiplier, 0.01f);
-        }
-
-        if (graphicsDevice is not null)
-        {
-            Viewport current = graphicsDevice.Viewport;
-            Vector2 virtualPosition = ViewportManager.ScreenToVirtual(screen, current.Width, current.Height);
-            return virtualPosition / MathF.Max(scale, 0.01f);
-        }
-
-        return screen;
-    }
-
-    /// <summary>True when <paramref name="point"/> is inside <paramref name="rectangle"/>.</summary>
-    public static bool Contains(in Rectangle rectangle, Vector2 point)
-    {
-        return point.X >= rectangle.Left
-            && point.X <= rectangle.Right
-            && point.Y >= rectangle.Top
-            && point.Y <= rectangle.Bottom;
     }
 }

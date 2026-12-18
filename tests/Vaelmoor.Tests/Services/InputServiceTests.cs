@@ -100,17 +100,6 @@ public sealed class InputServiceTests
         Assert.True(_service.MoveDirection.Y < 0f);
     }
 
-    [Fact]
-    public void RightMouseButtonDoesNotPressAttack()
-    {
-        _source.Mouse = new MouseState(0, 0, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
-
-        _service.Update();
-
-        Assert.False(_service.IsAttackPressed);
-        Assert.True(_service.IsBlockHeld);
-    }
-
     [Theory]
     [InlineData(Keys.J)]
     public void IsAttackPressedIsTrueOnlyOnFirstHeldFrame(Keys key)
@@ -125,16 +114,6 @@ public sealed class InputServiceTests
         _source.Keyboard = new KeyboardState();
         _service.Update();
         Assert.False(_service.IsAttackPressed);
-    }
-
-    [Fact]
-    public void IsAttackPressedReadsLeftMouseButton()
-    {
-        _source.Mouse = Mouse(ButtonState.Pressed);
-
-        _service.Update();
-
-        Assert.True(_service.IsAttackPressed);
     }
 
     [Fact]
@@ -192,13 +171,8 @@ public sealed class InputServiceTests
     }
 
     [Fact]
-    public void IsBlockHeldReadsRightMouseAndLeftShoulder()
+    public void IsBlockHeldReadsLeftShoulder()
     {
-        _source.Mouse = new MouseState(0, 0, 0, ButtonState.Released, ButtonState.Released, ButtonState.Pressed, ButtonState.Released, ButtonState.Released);
-        _service.Update();
-        Assert.True(_service.IsBlockHeld);
-
-        _source.Mouse = default;
         _source.GamePad = GamePad(buttons: Buttons.LeftShoulder);
         _service.Update();
         Assert.True(_service.IsBlockHeld);
@@ -227,11 +201,6 @@ public sealed class InputServiceTests
             ActionKind.Debug => _service.IsDebugTogglePressed,
             _ => false,
         };
-    }
-
-    private static MouseState Mouse(ButtonState leftButton)
-    {
-        return new MouseState(0, 0, 0, leftButton, ButtonState.Released, ButtonState.Released, ButtonState.Released, ButtonState.Released);
     }
 
     private static GamePadState GamePad(Vector2 thumbStick = default, Buttons buttons = Buttons.None)

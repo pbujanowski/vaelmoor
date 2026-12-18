@@ -20,7 +20,6 @@ public sealed class MonoGameInputSource : IInputSource
         return new InputSnapshot
         {
             Keyboard = Keyboard.GetState(),
-            Mouse = Mouse.GetState(),
             GamePad = GamePad.GetState(_playerIndex),
         };
     }

@@ -40,7 +40,7 @@ public enum MainMenuCommand
 /// <summary>
 /// Dark-fantasy main menu (T8.6): title crest over the live VaelmoorCamp campfire scene, Continue with a
 /// pre-formatted save summary, New Pilgrimage with class-selection cards, the NG+ Ashen Pilgrimage entry, the shared
-/// settings panel and Quit. Keyboard, mouse and gamepad navigation share one selection model. Every visible string is
+/// settings panel and Quit. Keyboard and gamepad navigation share one selection model. Every visible string is
 /// cached on construction or a real language/save change, so Update and Draw never format or concatenate strings.
 /// </summary>
 public sealed class MainMenuOverlay : IDisposable
@@ -264,7 +264,6 @@ public sealed class MainMenuOverlay : IDisposable
     {
         _settingsPanel.Close();
         Screen = MainMenuScreen.Main;
-        _pendingClickCommand = MainMenuCommand.None;
         _selectionRepeatTimer = 0f;
         _classRepeatTimer = 0f;
         _selectedOption = 0;
@@ -274,7 +273,6 @@ public sealed class MainMenuOverlay : IDisposable
     /// <summary>Opens the shared settings panel directly.</summary>
     public void OpenSettings()
     {
-        _pendingClickCommand = MainMenuCommand.None;
         Screen = MainMenuScreen.Settings;
         _settingsPanel.Open();
     }
@@ -282,7 +280,6 @@ public sealed class MainMenuOverlay : IDisposable
     /// <summary>Opens the class-selection cards. Returns to the main screen on back.</summary>
     public void OpenClassSelect()
     {
-        _pendingClickCommand = MainMenuCommand.None;
         Screen = MainMenuScreen.ClassSelect;
         _selectedClass = Math.Clamp((int)SelectedClass - 1, 0, ClassCount - 1);
         _classRepeatTimer = 0f;
@@ -321,7 +318,7 @@ public sealed class MainMenuOverlay : IDisposable
 
         if (Screen == MainMenuScreen.ClassSelect)
         {
-            return UpdateClassSelect(step, input, effectiveViewport, effectiveGraphics);
+            return UpdateClassSelect(step, input);
         }
 
         int vertical = ReadRepeat(input.MoveDirection.Y, step, ref _selectionRepeatTimer);
@@ -331,15 +328,7 @@ public sealed class MainMenuOverlay : IDisposable
             MoveSelection(vertical);
         }
 
-        if (input.IsConfirmPressed)
-        {
-            return ActivateSelected();
-        }
-
-        HandleMainMouse(input, effectiveViewport, effectiveGraphics);
-        MainMenuCommand command = _pendingClickCommand;
-        _pendingClickCommand = MainMenuCommand.None;
-        return command;
+        return input.IsConfirmPressed ? ActivateSelected() : MainMenuCommand.None;
     }
 
     /// <summary>Draws the active screen into the game's render target.</summary>
@@ -390,7 +379,7 @@ public sealed class MainMenuOverlay : IDisposable
         _pixel?.Dispose();
     }
 
-    private MainMenuCommand UpdateClassSelect(float step, InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice)
+    private MainMenuCommand UpdateClassSelect(float step, InputService input)
     {
         int pick = input.ClassSelectionPressed;
 
@@ -416,13 +405,9 @@ public sealed class MainMenuOverlay : IDisposable
         {
             Screen = MainMenuScreen.Main;
             _selectionRepeatTimer = 0f;
-            return MainMenuCommand.None;
         }
 
-        HandleClassMouse(input, viewportManager, graphicsDevice);
-        MainMenuCommand command = _pendingClickCommand;
-        _pendingClickCommand = MainMenuCommand.None;
-        return command;
+        return MainMenuCommand.None;
     }
 
     private MainMenuCommand ActivateSelected()
@@ -485,84 +470,6 @@ public sealed class MainMenuOverlay : IDisposable
                 _selectedOption = i;
                 return;
             }
-        }
-    }
-
-    private void HandleMainMouse(InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice)
-    {
-        if (!input.IsMouseMoved && !input.IsLeftMousePressed)
-        {
-            return;
-        }
-
-        OverlayLayout.ResolveViewport(graphicsDevice, viewportManager, out Point viewport, out float scale);
-        Rectangle panel = GetMainPanelRect(viewport);
-        Vector2 mouse = OverlayLayout.ScreenToLayout(input, viewportManager, graphicsDevice, scale);
-
-        if (!OverlayLayout.Contains(panel, mouse))
-        {
-            return;
-        }
-
-        for (int i = 0; i < OptionCount; i++)
-        {
-            Rectangle row = GetOptionRect(panel, i);
-
-            if (!OverlayLayout.Contains(row, mouse))
-            {
-                continue;
-            }
-
-            if (IsOptionEnabled(i))
-            {
-                if (_selectedOption != i)
-                {
-                    _selectedOption = i;
-                    _selectionRepeatTimer = 0f;
-                }
-
-                if (input.IsLeftMousePressed)
-                {
-                    _pendingClickCommand = ActivateSelected();
-                }
-            }
-
-            return;
-        }
-    }
-
-    private MainMenuCommand _pendingClickCommand;
-
-    private void HandleClassMouse(InputService input, ViewportManager? viewportManager, GraphicsDevice? graphicsDevice)
-    {
-        if ((!input.IsMouseMoved && !input.IsLeftMousePressed) || _pendingClickCommand != MainMenuCommand.None)
-        {
-            return;
-        }
-
-        OverlayLayout.ResolveViewport(graphicsDevice, viewportManager, out Point viewport, out float scale);
-        Vector2 mouse = OverlayLayout.ScreenToLayout(input, viewportManager, graphicsDevice, scale);
-
-        for (int i = 0; i < ClassCount; i++)
-        {
-            Rectangle card = GetClassCardRect(viewport, i);
-
-            if (!OverlayLayout.Contains(card, mouse))
-            {
-                continue;
-            }
-
-            if (_selectedClass != i)
-            {
-                _selectedClass = i;
-                _classRepeatTimer = 0f;
-            }
-            else if (input.IsLeftMousePressed)
-            {
-                _pendingClickCommand = MainMenuCommand.StartNewRun;
-            }
-
-            return;
         }
     }
 
