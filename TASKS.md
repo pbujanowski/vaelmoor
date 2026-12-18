@@ -76,6 +76,6 @@
 - [x] **T10.4:** Pixel-Perfect Entity & Camera Snapping (Fix Texture Shimmer)
 - [x] **T10.5:** 4-Directional Sprites (`Down`, `Up`, `Side`), Visible Equipment & Ground Reticle
 - [x] **T10.6:** Discrete Step-by-Step Navigation in Shop & Menus
-- [ ] **T10.7:** Character Creator (Name, Gender, Appearance) & Diverse NPCs
+- [x] **T10.7:** Character Creator (Name, Gender, Appearance) & Diverse NPCs
 - [ ] **T10.8:** NPC Quest Dialogues, Rumors & Conversational Flow
 - [ ] **T10.9:** External Asset Ingestion Pipeline & Palette Harmonizer

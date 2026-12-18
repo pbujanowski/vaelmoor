@@ -46,6 +46,8 @@ public sealed class SaveService : IDisposable
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly ComponentPool<PlayerProfileComponent> _profiles;
+    private readonly ComponentPool<SpriteComponent> _sprites;
     private readonly WorldPropSystem? _worldProps;
     private readonly BestiaryService? _bestiary;
     private readonly RunTelemetry? _telemetry;
@@ -79,6 +81,8 @@ public sealed class SaveService : IDisposable
         _skills = entities.GetPool<SkillComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
+        _profiles = entities.GetPool<PlayerProfileComponent>();
+        _sprites = entities.GetPool<SpriteComponent>();
         _worldProps = worldProps;
         _bestiary = bestiary;
         _telemetry = telemetry;
@@ -97,6 +101,15 @@ public sealed class SaveService : IDisposable
 
     /// <summary>Ashen Pilgrimage cycle stored in the next snapshot (T8.5); zero for the first run.</summary>
     public int NewGamePlusCycle { get; set; }
+
+    /// <summary>Chosen character name of the active or next run (T10.7).</summary>
+    public string PlayerName { get; set; } = PlayerProfileRules.NamePresets[0];
+
+    /// <summary>Chosen character gender of the active or next run (T10.7).</summary>
+    public CharacterGender PlayerGender { get; set; } = CharacterGender.Male;
+
+    /// <summary>Chosen appearance variant in the 0..2 range (T10.7).</summary>
+    public int AppearanceVariant { get; set; }
 
     /// <summary>True once the campaign was completed at least once; persisted across saves (T8.5).</summary>
     public bool HasCompletedCampaign { get; private set; }
@@ -135,6 +148,9 @@ public sealed class SaveService : IDisposable
         {
             Version = SaveData.CurrentVersion,
             ClassId = stats.ClassId ?? string.Empty,
+            PlayerName = _profiles.TryGet(playerId, out PlayerProfileComponent profile) ? profile.PlayerName : PlayerName,
+            Gender = _profiles.TryGet(playerId, out profile) ? profile.Gender : PlayerGender,
+            AppearanceVariant = _profiles.TryGet(playerId, out profile) ? profile.AppearanceVariant : AppearanceVariant,
             Level = stats.Level,
             CurrentXP = stats.CurrentXP,
             NextLevelXP = stats.NextLevelXP,
@@ -364,6 +380,7 @@ public sealed class SaveService : IDisposable
         }
 
         ApplyStats(playerId, data);
+        ApplyProfile(playerId, data);
         ApplySkills(playerId, data);
         ApplyInventory(playerId, data);
         ApplyEquipment(playerId, data);
@@ -415,6 +432,9 @@ public sealed class SaveService : IDisposable
         {
             Version = SaveData.CurrentVersion,
             ClassId = current.ClassId,
+            PlayerName = current.PlayerName,
+            Gender = current.Gender,
+            AppearanceVariant = current.AppearanceVariant,
             Level = current.Level,
             CurrentXP = current.CurrentXP,
             NextLevelXP = current.NextLevelXP,
@@ -525,6 +545,29 @@ public sealed class SaveService : IDisposable
             float.IsFinite(data.LanternFuel) ? data.LanternFuel : StatsComponent.MaxLanternFuel,
             0f,
             StatsComponent.MaxLanternFuel);
+    }
+
+    private void ApplyProfile(int playerId, SaveData data)
+    {
+        string name = PlayerProfileRules.NormalizeName(data.PlayerName);
+        CharacterGender gender = data.Gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male;
+        int variant = PlayerProfileRules.ClampVariant(data.AppearanceVariant);
+
+        PlayerName = name;
+        PlayerGender = gender;
+        AppearanceVariant = variant;
+
+        if (_profiles.Contains(playerId))
+        {
+            ref PlayerProfileComponent profile = ref _profiles.Get(playerId);
+            profile = new PlayerProfileComponent(name, gender, variant);
+        }
+
+        if (_sprites.Contains(playerId) && _stats.TryGet(playerId, out StatsComponent stats))
+        {
+            ref SpriteComponent sprite = ref _sprites.Get(playerId);
+            sprite.TextureKey = PlayerProfileRules.GetSpriteBaseKey(stats.ClassId, gender, variant);
+        }
     }
 
     private void ApplySkills(int playerId, SaveData data)

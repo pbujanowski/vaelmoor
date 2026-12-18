@@ -291,5 +291,20 @@
   "controls.debug": "Debug Overlay: F1 / Back",
   "controls.hint": "ESC / B: BACK",
   "menu.classSelect.statsOffense": "STR {0}  DEX {1}",
-  "menu.classSelect.statsDefense": "VIT {0}  END {1}"
+  "menu.classSelect.statsDefense": "VIT {0}  END {1}",
+  "menu.creator.class": "Class",
+  "menu.creator.gender": "Gender",
+  "menu.creator.appearance": "Appearance",
+  "menu.creator.name": "Name",
+  "menu.creator.gender.male": "Male",
+  "menu.creator.gender.female": "Female",
+  "menu.creator.appearanceValue": "Variant {0} / 3",
+  "menu.creator.hint": "W/S: ROW   A/D: CHANGE   ENTER / A: CONFIRM   ESC / B: BACK",
+  "npc.campScout.name": "Camp Scout",
+  "npc.campHealer.name": "Camp Healer",
+  "npc.warden.greeting": "{playerName}, the camp stands watch over you, {g:brother|sister}.",
+  "npc.quartermaster.greeting": "{g:Master|Mistress} {playerName}, my ledger awaits.",
+  "npc.mossWitch.greeting": "{g:Young man|Young woman} {playerName}, the moss spoke of you.",
+  "npc.campScout.greeting": "{playerName}, the treeline is clear, {g:brother|sister}.",
+  "npc.campHealer.greeting": "{g:Master|Mistress} {playerName}, you are {g:ready|ready} to rest."
 }

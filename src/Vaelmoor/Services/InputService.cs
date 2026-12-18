@@ -61,6 +61,9 @@ public sealed class InputService
     private readonly IInputSource _source;
     private readonly EventBus? _events;
 
+    private const int MaxTypedCharacters = 16;
+
+    private readonly char[] _typedChars = new char[MaxTypedCharacters];
     private KeyboardState _previousKeyboard;
     private GamePadState _previousGamePad;
     private bool _hasPreviousSnapshot;
@@ -130,6 +133,15 @@ public sealed class InputService
     /// <summary>Menu back press: Escape or GamePad B.</summary>
     public bool IsBackPressed { get; private set; }
 
+    /// <summary>Backspace press for character-creator name editing (T10.7).</summary>
+    public bool IsBackspacePressed { get; private set; }
+
+    /// <summary>Characters typed this frame for name entry (T10.7); zero-allocation view over an internal buffer.</summary>
+    public ReadOnlySpan<char> TypedCharacters => _typedChars.AsSpan(0, TypedCharacterCount);
+
+    /// <summary>Number of characters typed this frame (T10.7).</summary>
+    public int TypedCharacterCount { get; private set; }
+
     /// <summary>Reads the devices and updates every intent. Call once per frame.</summary>
     public void Update()
     {
@@ -176,6 +188,8 @@ public sealed class InputService
             || IsButtonPressed(gamePad, previousGamePad, InteractButton);
         IsBackPressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
             || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
+        IsBackspacePressed = IsKeyPressed(keyboard, previousKeyboard, Keys.Back);
+        TypedCharacterCount = ReadTypedCharacters(keyboard, previousKeyboard);
         UpdateActiveDevice(keyboard, gamePad);
 
         _previousKeyboard = keyboard;
@@ -264,6 +278,40 @@ public sealed class InputService
         float y = (down ? 1f : 0f) - (up ? 1f : 0f);
 
         return ClampToUnitLength(new Vector2(x, y));
+    }
+
+    private static readonly (Keys Key, char Lower, char Upper)[] _textKeys =
+    {
+        (Keys.A, 'a', 'A'), (Keys.B, 'b', 'B'), (Keys.C, 'c', 'C'), (Keys.D, 'd', 'D'),
+        (Keys.E, 'e', 'E'), (Keys.F, 'f', 'F'), (Keys.G, 'g', 'G'), (Keys.H, 'h', 'H'),
+        (Keys.I, 'i', 'I'), (Keys.J, 'j', 'J'), (Keys.K, 'k', 'K'), (Keys.L, 'l', 'L'),
+        (Keys.M, 'm', 'M'), (Keys.N, 'n', 'N'), (Keys.O, 'o', 'O'), (Keys.P, 'p', 'P'),
+        (Keys.Q, 'q', 'Q'), (Keys.R, 'r', 'R'), (Keys.S, 's', 'S'), (Keys.T, 't', 'T'),
+        (Keys.U, 'u', 'U'), (Keys.V, 'v', 'V'), (Keys.W, 'w', 'W'), (Keys.X, 'x', 'X'),
+        (Keys.Y, 'y', 'Y'), (Keys.Z, 'z', 'Z'),
+        (Keys.D0, '0', ')'), (Keys.D1, '1', '!'), (Keys.D2, '2', '@'), (Keys.D3, '3', '#'),
+        (Keys.D4, '4', '$'), (Keys.D5, '5', '%'), (Keys.D6, '6', '^'), (Keys.D7, '7', '&'),
+        (Keys.D8, '8', '*'), (Keys.D9, '9', '('), (Keys.Space, ' ', ' '), (Keys.OemMinus, '-', '_'),
+    };
+
+    private int ReadTypedCharacters(KeyboardState keyboard, KeyboardState previous)
+    {
+        int count = 0;
+        bool shift = keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
+
+        for (int i = 0; i < _textKeys.Length && count < MaxTypedCharacters; i++)
+        {
+            (Keys key, char lower, char upper) = _textKeys[i];
+
+            if (!keyboard.IsKeyDown(key) || previous.IsKeyDown(key))
+            {
+                continue;
+            }
+
+            _typedChars[count++] = shift ? upper : lower;
+        }
+
+        return count;
     }
 
     private static int ReadClassSelection(KeyboardState keyboard, KeyboardState previous)

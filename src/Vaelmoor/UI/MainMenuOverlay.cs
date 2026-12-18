@@ -89,7 +89,7 @@ public sealed class MainMenuOverlay : IDisposable
     private static readonly Color _cardSelectedBorderColor = new(238, 206, 144);
 
     private readonly LocalizationService? _localization;
-    private readonly GraphicsDevice? _graphicsDevice;
+    private GraphicsDevice? _graphicsDevice;
     private readonly ViewportManager? _viewportManager;
     private readonly SaveService? _saveService;
     private readonly SettingsService? _settingsService;
@@ -132,6 +132,23 @@ public sealed class MainMenuOverlay : IDisposable
     private bool _hasSavedSummary;
     private int _selectedOption;
     private int _selectedClass;
+    private CharacterGender _selectedGender = CharacterGender.Male;
+    private int _selectedVariant;
+    private int _creatorRow;
+    private bool _nameEditing;
+    private string _selectedName = PlayerProfileRules.NamePresets[0];
+    private int _namePresetIndex;
+    private string _creatorClassValue = string.Empty;
+    private string _creatorGenderValue = string.Empty;
+    private string _creatorAppearanceValue = string.Empty;
+    private string _creatorTitles = string.Empty;
+    private readonly string[] _creatorRowLabels = { "Class", "Gender", "Appearance", "Name" };
+    private string _genderMaleLabel = "Male";
+    private string _genderFemaleLabel = "Female";
+    private string _appearanceTemplate = "{0} / 3";
+    private string _creatorHintLabel = string.Empty;
+    private Texture2D? _previewTexture;
+    private string _previewKey = string.Empty;
     private MenuNavigationHelper _navigation;
     private bool _disposed;
 
@@ -179,6 +196,21 @@ public sealed class MainMenuOverlay : IDisposable
 
     /// <summary>Class highlighted on the class-selection cards.</summary>
     public PlayerClass SelectedClass => (PlayerClass)(_selectedClass + 1);
+
+    /// <summary>Gender chosen in the character creator (T10.7).</summary>
+    public CharacterGender SelectedGender => _selectedGender;
+
+    /// <summary>Appearance variant chosen in the creator, in the 1..3 range (T10.7).</summary>
+    public int SelectedAppearanceVariant => _selectedVariant + 1;
+
+    /// <summary>Character name chosen in the creator (T10.7).</summary>
+    public string SelectedPlayerName => _selectedName;
+
+    /// <summary>Currently focused creator row: 0 class, 1 gender, 2 appearance, 3 name (T10.7).</summary>
+    public int CreatorRow => _creatorRow;
+
+    /// <summary>True while the name row accepts direct keyboard text entry (T10.7).</summary>
+    public bool IsNameEditing => _nameEditing;
 
     /// <summary>True when a valid save slot exists, enabling Continue.</summary>
     public bool CanContinue { get; private set; }
@@ -280,7 +312,19 @@ public sealed class MainMenuOverlay : IDisposable
     {
         Screen = MainMenuScreen.ClassSelect;
         _selectedClass = Math.Clamp((int)SelectedClass - 1, 0, ClassCount - 1);
+        _creatorRow = 0;
+        _nameEditing = false;
         _navigation.ResetHorizontal();
+        RefreshCreatorValues();
+    }
+
+    /// <summary>Sets the creator selections explicitly; useful in tests and by custom hosts (T10.7).</summary>
+    public void SetCreatorProfile(CharacterGender gender, int appearanceVariant, string? playerName)
+    {
+        _selectedGender = gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male;
+        _selectedVariant = PlayerProfileRules.ClampVariant(appearanceVariant - 1);
+        _selectedName = PlayerProfileRules.NormalizeName(playerName);
+        RefreshCreatorValues();
     }
 
     /// <summary>Highlights one class card (0..ClassCount-1).</summary>
@@ -316,7 +360,15 @@ public sealed class MainMenuOverlay : IDisposable
 
         if (Screen == MainMenuScreen.ClassSelect)
         {
-            return UpdateClassSelect(step, input);
+            MainMenuCommand result = UpdateClassSelect(step, input);
+
+            if (_graphicsDevice is null)
+            {
+                _graphicsDevice = effectiveGraphics;
+            }
+
+            UpdatePreviewTexture();
+            return result;
         }
 
         int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
@@ -373,29 +425,53 @@ public sealed class MainMenuOverlay : IDisposable
         }
 
         _settingsPanel.Dispose();
+        _previewTexture?.Dispose();
+        _previewTexture = null;
         _spriteBatch?.Dispose();
         _pixel?.Dispose();
     }
 
     private MainMenuCommand UpdateClassSelect(float step, InputService input)
     {
+        if (_nameEditing)
+        {
+            UpdateNameEditing(input);
+            return MainMenuCommand.None;
+        }
+
         int pick = input.ClassSelectionPressed;
 
         if (pick != 0 && GameStateManager.IsValidClass(pick))
         {
             _selectedClass = pick - 1;
-            return MainMenuCommand.StartNewRun;
+            _creatorRow = 0;
+            RefreshCreatorValues();
+        }
+
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
+
+        if (vertical != 0)
+        {
+            _creatorRow = (_creatorRow + vertical + 4) % 4;
+            _navigation.ResetHorizontal();
         }
 
         int horizontal = _navigation.ReadHorizontal(input.MoveDirection.X, step);
 
         if (horizontal != 0)
         {
-            _selectedClass = (_selectedClass + horizontal + ClassCount) % ClassCount;
+            AdjustCreatorRow(horizontal);
         }
 
         if (input.IsConfirmPressed)
         {
+            if (_creatorRow == 3)
+            {
+                _nameEditing = true;
+                RefreshCreatorValues();
+                return MainMenuCommand.None;
+            }
+
             return MainMenuCommand.StartNewRun;
         }
 
@@ -406,6 +482,73 @@ public sealed class MainMenuOverlay : IDisposable
         }
 
         return MainMenuCommand.None;
+    }
+
+    private void AdjustCreatorRow(int direction)
+    {
+        switch (_creatorRow)
+        {
+            case 0:
+                _selectedClass = (_selectedClass + direction + ClassCount) % ClassCount;
+                break;
+            case 1:
+                _selectedGender = _selectedGender == CharacterGender.Male ? CharacterGender.Female : CharacterGender.Male;
+                break;
+            case 2:
+                _selectedVariant = (_selectedVariant + direction + PlayerProfileRules.AppearanceVariantCount) % PlayerProfileRules.AppearanceVariantCount;
+                break;
+            case 3:
+                CycleNamePreset(direction);
+                break;
+        }
+
+        RefreshCreatorValues();
+    }
+
+    private void CycleNamePreset(int direction)
+    {
+        int count = PlayerProfileRules.NamePresets.Count;
+        _namePresetIndex = (_namePresetIndex + direction + count) % count;
+        _selectedName = PlayerProfileRules.NamePresets[_namePresetIndex];
+    }
+
+    private void UpdateNameEditing(InputService input)
+    {
+        if (input.IsBackPressed)
+        {
+            _nameEditing = false;
+            RefreshCreatorValues();
+            return;
+        }
+
+        if (input.IsConfirmPressed)
+        {
+            _selectedName = PlayerProfileRules.NormalizeName(_selectedName);
+            _nameEditing = false;
+            RefreshCreatorValues();
+            return;
+        }
+
+        bool changed = false;
+        ReadOnlySpan<char> typed = input.TypedCharacters;
+
+        if (typed.Length > 0 && _selectedName.Length < 20)
+        {
+            int room = 20 - _selectedName.Length;
+            _selectedName += typed.Length <= room ? typed.ToString() : typed[..room].ToString();
+            changed = true;
+        }
+
+        if (input.IsBackspacePressed && _selectedName.Length > 0)
+        {
+            _selectedName = _selectedName[..^1];
+            changed = true;
+        }
+
+        if (changed)
+        {
+            RefreshCreatorValues();
+        }
     }
 
     private MainMenuCommand ActivateSelected()
@@ -567,7 +710,7 @@ public sealed class MainMenuOverlay : IDisposable
             _pixel!,
             _classTitleLabel,
             (viewport.X - titleWidth) / 2,
-            HudRenderer.ScaleUi(32),
+            HudRenderer.ScaleUi(24),
             _titleColor);
 
         for (int i = 0; i < ClassCount; i++)
@@ -575,33 +718,126 @@ public sealed class MainMenuOverlay : IDisposable
             Rectangle card = GetClassCardRect(viewport, i);
             bool selected = i == _selectedClass;
             _spriteBatch!.Draw(_pixel!, card, selected ? _cardSelectedColor : _cardColor);
-            DrawBorder(card, selected ? _cardSelectedBorderColor : _cardBorderColor);
+            DrawBorder(card, selected && _creatorRow == 0 ? _cardSelectedBorderColor : _cardBorderColor);
 
             int x = card.X + PanelPadding;
             int y = card.Y + PanelPadding;
             Color nameColor = selected ? _titleColor : _labelColor;
 
             HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _classNameLabels[i], x, y, nameColor);
-            y += HudRenderer.LineHeight + HudRenderer.ScaleUi(8);
+            y += HudRenderer.LineHeight + HudRenderer.ScaleUi(4);
             HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _classOffenseLines[i], x, y, _labelColor);
             y += HudRenderer.LineHeight + HudRenderer.ScaleUi(1);
             HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _classDefenseLines[i], x, y, _labelColor);
-            y += HudRenderer.LineHeight + HudRenderer.ScaleUi(4);
-            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _classAffinityLines[i], x, y, _summaryColor);
             y += HudRenderer.LineHeight + HudRenderer.ScaleUi(2);
+            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _classAffinityLines[i], x, y, _summaryColor);
+            y += HudRenderer.LineHeight + HudRenderer.ScaleUi(1);
             HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _classStyleLines[i], x, y, _summaryColor);
-            y = card.Bottom - PanelPadding - HudRenderer.LineHeight;
-            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _classKeyLabels[i], x, y, selected ? _titleColor : _hintColor);
         }
 
-        int hintWidth = HudRenderer.MeasureTextWidth(_classHintLabel);
+        DrawCreatorPanel(viewport);
+
+        int hintWidth = HudRenderer.MeasureTextWidth(_creatorHintLabel);
         HudRenderer.DrawOverlayText(
             _spriteBatch!,
             _pixel!,
-            _classHintLabel,
+            _creatorHintLabel,
             (viewport.X - hintWidth) / 2,
-            viewport.Y - HudRenderer.ScaleUi(40),
+            viewport.Y - HudRenderer.ScaleUi(28),
             _hintColor);
+    }
+
+    private void DrawCreatorPanel(Point viewport)
+    {
+        Rectangle last = GetClassCardRect(viewport, ClassCount - 1);
+        int width = HudRenderer.ScaleUi(305 * ClassCount + 14 * (ClassCount - 1));
+        int left = last.Right - width;
+        int top = last.Bottom + HudRenderer.ScaleUi(10);
+        int panelHeight = (PanelPadding * 2) + (HudRenderer.LineHeight * 5);
+        Rectangle panel = new(left, top, width, panelHeight);
+        _spriteBatch!.Draw(_pixel!, panel, _panelColor);
+        DrawBorder(panel, _panelBorderColor);
+
+        int x = panel.X + PanelPadding;
+        int y = panel.Y + PanelPadding;
+
+        for (int row = 0; row < 4; row++)
+        {
+            bool focused = row == _creatorRow;
+            int rowY = y + (row * HudRenderer.LineHeight);
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _creatorRowLabels[row], x, rowY, focused ? _titleColor : _summaryColor);
+            string value = row switch
+            {
+                0 => _creatorClassValue,
+                1 => _creatorGenderValue,
+                2 => _creatorAppearanceValue,
+                _ => _creatorTitles,
+            };
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, value, x + HudRenderer.ScaleUi(120), rowY, focused ? _titleColor : _labelColor);
+        }
+
+        int previewSize = HudRenderer.ScaleUi(92);
+        int previewX = panel.Right - PanelPadding - previewSize;
+        int previewY = panel.Y + ((panel.Height - previewSize) / 2);
+        Rectangle previewRect = new(previewX, previewY, previewSize, previewSize);
+        _spriteBatch.Draw(_pixel!, previewRect, _cardColor);
+
+        if (_previewTexture is not null)
+        {
+            _spriteBatch.Draw(_previewTexture, previewRect, Color.White);
+        }
+        else
+        {
+            int bodyWidth = previewSize / 2;
+            int bodyHeight = previewSize * 3 / 4;
+            Color tint = _selectedClass == 1 ? Color.ForestGreen : _selectedClass == 2 ? Color.IndianRed : Color.SlateGray;
+            _spriteBatch.Draw(
+                _pixel!,
+                new Rectangle(
+                    previewRect.X + ((previewSize - bodyWidth) / 2),
+                    previewRect.Y + ((previewSize - bodyHeight) / 2),
+                    bodyWidth,
+                    bodyHeight),
+                tint);
+        }
+
+        DrawBorder(previewRect, _cardBorderColor);
+    }
+
+    private void UpdatePreviewTexture()
+    {
+        string key = PlayerProfileRules.GetSpriteBaseKey(_classIds[_selectedClass], _selectedGender, _selectedVariant);
+
+        if (string.Equals(key, _previewKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _previewKey = key;
+        _previewTexture?.Dispose();
+        _previewTexture = null;
+
+        if (_graphicsDevice is null)
+        {
+            return;
+        }
+
+        string path = Path.Combine(AppContext.BaseDirectory, "Content", "Raw", "Sprites", key + "_down.png");
+
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        try
+        {
+            using FileStream stream = File.OpenRead(path);
+            _previewTexture = Texture2D.FromStream(_graphicsDevice, stream);
+        }
+        catch (Exception)
+        {
+            _previewTexture = null;
+        }
     }
 
     private static Rectangle GetCrestRect(Point viewport)
@@ -714,6 +950,8 @@ public sealed class MainMenuOverlay : IDisposable
             }
 
             BuildClassLines();
+            _creatorHintLabel = "W/S: ROW   A/D: CHANGE   ENTER / A: CONFIRM   ESC / B: BACK";
+            RefreshCreatorValues();
             return;
         }
 
@@ -729,6 +967,14 @@ public sealed class MainMenuOverlay : IDisposable
         _hintLabel = _localization.Get("menu.controlsHint");
         _classTitleLabel = _localization.Get("menu.classSelect.title");
         _classHintLabel = _localization.Get("menu.classSelect.hint");
+        _creatorRowLabels[0] = _localization.Get("menu.creator.class");
+        _creatorRowLabels[1] = _localization.Get("menu.creator.gender");
+        _creatorRowLabels[2] = _localization.Get("menu.creator.appearance");
+        _creatorRowLabels[3] = _localization.Get("menu.creator.name");
+        _genderMaleLabel = _localization.Get("menu.creator.gender.male");
+        _genderFemaleLabel = _localization.Get("menu.creator.gender.female");
+        _appearanceTemplate = _localization.Get("menu.creator.appearanceValue");
+        _creatorHintLabel = _localization.Get("menu.creator.hint");
         _continueSummaryTemplate = _localization.Get("menu.continueSummary");
         _classStatsOffenseTemplate = _localization.Get("menu.classSelect.statsOffense");
         _classStatsDefenseTemplate = _localization.Get("menu.classSelect.statsDefense");
@@ -740,7 +986,16 @@ public sealed class MainMenuOverlay : IDisposable
         _classNameLabels[2] = _localization.Get("class.witchHunter.name");
 
         BuildClassLines();
+        RefreshCreatorValues();
         RefreshContinueSummary();
+    }
+
+    private void RefreshCreatorValues()
+    {
+        _creatorClassValue = _classNameLabels[Math.Clamp(_selectedClass, 0, ClassCount - 1)];
+        _creatorGenderValue = _selectedGender == CharacterGender.Female ? _genderFemaleLabel : _genderMaleLabel;
+        _creatorAppearanceValue = string.Format(CultureInfo.InvariantCulture, _appearanceTemplate, _selectedVariant + 1);
+        _creatorTitles = _nameEditing ? _selectedName + "_" : _selectedName;
     }
 
     private void BuildClassLines()
