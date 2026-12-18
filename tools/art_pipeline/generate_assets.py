@@ -396,6 +396,9 @@ def draw_humanoid(
     staff: bool = False,
     face: tuple[int, int, int] = SKIN,
     direction: str = "down",
+    female: bool = False,
+    hair: tuple[int, int, int] | None = None,
+    variant: int = 0,
 ) -> Canvas:
     if direction == "up":
         return _draw_humanoid_up(
@@ -413,6 +416,9 @@ def draw_humanoid(
             shield=shield,
             backpack=backpack,
             staff=staff,
+            female=female,
+            hair=hair,
+            variant=variant,
         )
 
     if direction == "side":
@@ -432,6 +438,9 @@ def draw_humanoid(
             backpack=backpack,
             staff=staff,
             face=face,
+            female=female,
+            hair=hair,
+            variant=variant,
         )
 
     c = Canvas(STANDARD_SIZE)
@@ -566,6 +575,10 @@ def draw_humanoid(
     c.rect(56, 70, 71, 85, STEEL_DARK)
     c.rect(60, 67, 67, 70, STEEL)
 
+    _apply_character_details(
+        c, "down", cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet, hat=hat,
+        hair=hair, female=female, variant=variant,
+    )
     c.shade()
     c.outline(thickness=1)
 
@@ -579,6 +592,50 @@ def draw_humanoid(
     c.rect(61, 75, 63, 78, EMBER_CORE)
 
     return c
+
+
+def _apply_character_details(
+    c: Canvas,
+    direction: str,
+    *,
+    cloak: tuple[int, int, int],
+    trim: tuple[int, int, int],
+    head: tuple[int, int, int],
+    hood: bool,
+    helmet: bool,
+    hat: bool | tuple[int, int, int],
+    hair: tuple[int, int, int] | None,
+    female: bool,
+    variant: int,
+) -> None:
+    """Adds female silhouette, hair locks and appearance-variant details before shading (T10.7)."""
+    if hair is not None:
+        if direction == "down":
+            c.rect(49, 26, 54, 46, hair)
+            c.rect(74, 26, 79, 46, hair)
+            c.rect(53, 18, 75, 23, hair)
+        elif direction == "up":
+            c.ellipse(64, 30, 15, 16, hair)
+            c.rect(50, 30, 55, 50, hair)
+            c.rect(73, 30, 78, 50, hair)
+        else:
+            c.rect(50, 24, 60, 48, hair)
+            c.rect(55, 18, 74, 24, hair)
+
+    if female:
+        if direction == "side":
+            c.poly([(55, 72), (75, 72), (80, 98), (50, 98), (52, 84)], cloak)
+            c.rect(55, 74, 74, 77, trim)
+        else:
+            c.poly([(48, 72), (80, 72), (87, 100), (41, 100)], cloak)
+            c.rect(44, 96, 84, 100, trim)
+            c.rect(58, 74, 70, 77, trim)
+
+    if variant == 1:
+        c.rect(58, 54, 70, 64, trim)
+    elif variant == 2:
+        c.rect(46, 44, 82, 49, trim)
+        c.rect(60, 56, 68, 62, trim)
 
 
 def _draw_humanoid_up(
@@ -597,6 +654,9 @@ def _draw_humanoid_up(
     shield: bool,
     backpack: bool,
     staff: bool,
+    female: bool = False,
+    hair: tuple[int, int, int] | None = None,
+    variant: int = 0,
 ) -> Canvas:
     """Back view: cloak drape, pack, rear helmet/hat and no face."""
     c = Canvas(STANDARD_SIZE)
@@ -725,6 +785,10 @@ def _draw_humanoid_up(
     c.rect(56, 70, 71, 85, STEEL_DARK)
     c.rect(60, 67, 67, 70, STEEL)
 
+    _apply_character_details(
+        c, "up", cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet, hat=hat,
+        hair=hair, female=female, variant=variant,
+    )
     c.shade()
     c.outline(thickness=1)
 
@@ -751,6 +815,9 @@ def _draw_humanoid_side(
     backpack: bool,
     staff: bool,
     face: tuple[int, int, int],
+    female: bool = False,
+    hair: tuple[int, int, int] | None = None,
+    variant: int = 0,
 ) -> Canvas:
     """Right-facing profile with one eye, trailing cloak and forward gear."""
     c = Canvas(STANDARD_SIZE)
@@ -869,6 +936,10 @@ def _draw_humanoid_side(
     c.rect(52, 70, 65, 84, STEEL_DARK)
     c.rect(56, 67, 62, 70, STEEL)
 
+    _apply_character_details(
+        c, "side", cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet, hat=hat,
+        hair=hair, female=female, variant=variant,
+    )
     c.shade()
     c.outline(thickness=1)
 
@@ -2073,6 +2144,79 @@ def build_sprites() -> dict[str, Canvas]:
         weapon="crossbow",
         face=SKIN,
     )
+
+    # Gendered player sprites with three appearance variants per class (T10.7).
+    profile_palettes = {
+        "vanguard": (
+            (CRIMSON_DARK, CRIMSON, ASH),
+            (SLATE, CRIMSON, BONE_DARK),
+            (CRIMSON_DARK, AMBER, LEATHER),
+        ),
+        "stalker": (
+            (MOSS_DARK, CRIMSON_DARK, ASH_DARK),
+            (SLATE, MOSS, BONE_DARK),
+            (MOSS_DARK, LEATHER_LIGHT, ASH),
+        ),
+        "witchhunter": (
+            ((0x3A, 0x33, 0x39), CRIMSON, ASH_DARK),
+            ((0x3A, 0x33, 0x39), AMBER, BONE_DARK),
+            (SLATE, CRIMSON, ASH),
+        ),
+    }
+
+    for class_name in ("vanguard", "stalker", "witchhunter"):
+        for gender_name, is_female in (("male", False), ("female", True)):
+            for variant_index in range(3):
+                variant_num = variant_index + 1
+                cloak_color, trim_color, hair_color = profile_palettes[class_name][variant_index]
+
+                if class_name == "vanguard":
+                    add_humanoid(
+                        f"player_{class_name}_{gender_name}_{variant_num}",
+                        cloak=cloak_color,
+                        body=STEEL,
+                        trim=trim_color,
+                        leg=STEEL_DARK,
+                        boot=(0x26, 0x2A, 0x30),
+                        head=STEEL_LIGHT,
+                        helmet=True,
+                        shield=True,
+                        female=is_female,
+                        hair=hair_color,
+                        variant=variant_index,
+                    )
+                elif class_name == "stalker":
+                    add_humanoid(
+                        f"player_{class_name}_{gender_name}_{variant_num}",
+                        cloak=cloak_color,
+                        body=LEATHER,
+                        trim=trim_color,
+                        leg=(0x2B, 0x2A, 0x26),
+                        boot=(0x20, 0x1E, 0x1B),
+                        head=MOSS,
+                        hood=True,
+                        weapon="dagger",
+                        face=SKIN_DARK if not is_female else SKIN,
+                        female=is_female,
+                        hair=hair_color,
+                        variant=variant_index,
+                    )
+                else:
+                    add_humanoid(
+                        f"player_{class_name}_{gender_name}_{variant_num}",
+                        cloak=cloak_color,
+                        body=(0x4B, 0x40, 0x42),
+                        trim=trim_color,
+                        leg=(0x2C, 0x27, 0x2A),
+                        boot=(0x1F, 0x1C, 0x21),
+                        head=(0x2C, 0x2A, 0x33),
+                        hat=(0x2C, 0x2A, 0x33),  # type: ignore[arg-type]
+                        weapon="crossbow",
+                        face=SKIN,
+                        female=is_female,
+                        hair=hair_color,
+                        variant=variant_index,
+                    )
     add_character("enemy_direwolf", draw_direwolf)
     add_humanoid(
         "enemy_deserterbandit",
@@ -2150,6 +2294,38 @@ def build_sprites() -> dict[str, Canvas]:
         staff=True,
         accent=TEAL_LIGHT,
         face=(0xB7, 0xAA, 0x8C),
+        female=True,
+        hair=ASH,
+    )
+    add_humanoid(
+        "npc_campscout",
+        cloak=(0x30, 0x3B, 0x2E),
+        body=LEATHER_LIGHT,
+        trim=MOSS_LIGHT,
+        leg=(0x2E, 0x33, 0x28),
+        boot=(0x26, 0x2A, 0x22),
+        head=ASH_DARK,
+        hood=True,
+        weapon="bow",
+        face=SKIN,
+        female=True,
+        hair=BONE_DARK,
+        variant=1,
+    )
+    add_humanoid(
+        "npc_camphealer",
+        cloak=SLATE,
+        body=BONE_DARK,
+        trim=TEAL,
+        leg=(0x2E, 0x35, 0x40),
+        boot=(0x25, 0x29, 0x30),
+        head=BONE_DARK,
+        staff=True,
+        accent=TEAL_LIGHT,
+        face=SKIN,
+        female=True,
+        hair=CRIMSON_DARK,
+        variant=2,
     )
 
     # Detached weapon & shield overlays (64x64).

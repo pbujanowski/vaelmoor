@@ -84,7 +84,7 @@ public sealed class ZoneTransitionTests
         Assert.Equal("VaelmoorCamp", service.ActiveZoneId);
         Assert.True(service.LastSpawnResult.PortalCount > 0);
         Assert.Equal(1, service.LastSpawnResult.CampfireCount);
-        Assert.Equal(3, service.LastSpawnResult.NpcCount);
+        Assert.Equal(5, service.LastSpawnResult.NpcCount);
         Assert.True(service.LastSpawnResult.WallCount > 0);
 
         ZoneChangedEvent change = Assert.Single(_zoneChanges);
@@ -116,7 +116,7 @@ public sealed class ZoneTransitionTests
 
         ComponentPool<NPCComponent> npcs = _entities.GetPool<NPCComponent>();
 
-        Assert.Equal(3, npcs.Entities.Length);
+        Assert.Equal(5, npcs.Entities.Length);
         Assert.DoesNotContain(
             _entities.GetPool<SpriteComponent>().Entities.ToArray(),
             entity => _entities.GetPool<SpriteComponent>().Get(entity).TextureKey == ZoneLoaderService.NpcTextureKey);

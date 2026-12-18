@@ -63,6 +63,15 @@ public sealed class SaveData
     /// <summary>Data-driven class identifier, for example <c>Vanguard</c>.</summary>
     public string ClassId { get; set; } = string.Empty;
 
+    /// <summary>Chosen character name (T10.7); old saves load it empty.</summary>
+    public string PlayerName { get; set; } = string.Empty;
+
+    /// <summary>Chosen character gender (T10.7); old saves load it as <see cref="CharacterGender.Male"/>.</summary>
+    public CharacterGender Gender { get; set; } = CharacterGender.Male;
+
+    /// <summary>Chosen appearance variant in the 0..2 range (T10.7); old saves load it as zero.</summary>
+    public int AppearanceVariant { get; set; }
+
     public int Level { get; set; } = 1;
 
     public int CurrentXP { get; set; }

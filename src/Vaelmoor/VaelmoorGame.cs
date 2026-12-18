@@ -38,7 +38,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private const string MainMenuAmbientKey = "ambient_camp";
 
     private static readonly Color _backgroundColor = new(18, 16, 22);
-    private static readonly string[] _classPickerKeys = { "player/vanguard", "player/stalker", "player/witchhunter" };
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly GameSettings _settings;
@@ -636,14 +635,20 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        _save.PlayerName = PlayerProfileRules.NormalizeName(data.PlayerName);
+        _save.PlayerGender = data.Gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male;
+        _save.AppearanceVariant = PlayerProfileRules.ClampVariant(data.AppearanceVariant);
         _pendingSave = data;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)savedClass);
     }
 
-    /// <summary>Starts a fresh pilgrimage with the class picked on the selection cards.</summary>
+    /// <summary>Starts a fresh pilgrimage with the profile picked in the character creator (T10.7).</summary>
     private void StartRun(PlayerClass playerClass)
     {
+        _save.PlayerName = _mainMenu.SelectedPlayerName;
+        _save.PlayerGender = _mainMenu.SelectedGender;
+        _save.AppearanceVariant = _mainMenu.SelectedAppearanceVariant - 1;
         _pendingSave = null;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)playerClass);
@@ -871,7 +876,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             new Rectangle(0, 0, PlayerColliderWidth, PlayerColliderHeight),
             Vector2.Zero,
             isSolid: false));
-        entities.AddComponent(player, new SpriteComponent(_classPickerKeys[(int)playerClass - 1], SpriteComponent.DefaultFrameSize, Color.White));
+        string spriteKey = PlayerProfileRules.GetSpriteBaseKey(classId, _save.PlayerGender, _save.AppearanceVariant);
+        entities.AddComponent(player, new SpriteComponent(spriteKey, SpriteComponent.DefaultFrameSize, Color.White));
+        entities.AddComponent(player, new PlayerProfileComponent(_save.PlayerName, _save.PlayerGender, _save.AppearanceVariant));
         entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
         entities.AddComponent(player, new SpriteAnimationComponent(AnimationClip.Idle));
         entities.AddComponent(player, stats);

@@ -291,5 +291,20 @@
   "controls.debug": "Panel debugowania: F1 / Back",
   "controls.hint": "ESC / B: WSTECZ",
   "menu.classSelect.statsOffense": "SIŁ {0}  ZRĘ {1}",
-  "menu.classSelect.statsDefense": "WIT {0}  WYT {1}"
+  "menu.classSelect.statsDefense": "WIT {0}  WYT {1}",
+  "menu.creator.class": "Klasa",
+  "menu.creator.gender": "Płeć",
+  "menu.creator.appearance": "Wygląd",
+  "menu.creator.name": "Imię",
+  "menu.creator.gender.male": "Mężczyzna",
+  "menu.creator.gender.female": "Kobieta",
+  "menu.creator.appearanceValue": "Wariant {0} / 3",
+  "menu.creator.hint": "W/S: WIERSZ   A/D: ZMIEŃ   ENTER / A: ZATWIERDŹ   ESC / B: WSTECZ",
+  "npc.campScout.name": "Zwiadowczyni Obozu",
+  "npc.campHealer.name": "Uzdrowicielka Obozu",
+  "npc.warden.greeting": "{playerName}, obóz czuwa nad tobą, {g:bracie|siostro}.",
+  "npc.quartermaster.greeting": "{g:Pan|Pani} {playerName}, moja księga czeka.",
+  "npc.mossWitch.greeting": "{playerName}, mech mówił o tobie. {g:Jesteś gotowy|Jesteś gotowa} na bagno?",
+  "npc.campScout.greeting": "{playerName}, skraj lasu jest czysty, {g:bracie|siostro}.",
+  "npc.campHealer.greeting": "{g:Pan|Pani} {playerName}, {g:jesteś gotowy|jesteś gotowa} na odpoczynek."
 }

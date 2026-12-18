@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
+
+using Vaelmoor.Models;
 
 namespace Vaelmoor.Services;
 
@@ -18,6 +21,7 @@ public sealed class LocalizationService
     private readonly Dictionary<string, string> _strings;
     private readonly Action<string> _warningSink;
     private readonly string _localizationDirectory;
+    private readonly Dictionary<PlayerFormatKey, string> _playerFormatCache = new();
 
     public LocalizationService(IReadOnlyDictionary<string, string> strings, string language = DefaultLanguage, Action<string>? warningSink = null)
         : this(strings, language, warningSink, string.Empty)
@@ -76,6 +80,7 @@ public sealed class LocalizationService
 
         string previousLanguage = Language;
         _strings.Clear();
+        _playerFormatCache.Clear();
 
         foreach (KeyValuePair<string, string> pair in next._strings)
         {
@@ -125,6 +130,81 @@ public sealed class LocalizationService
         _warningSink($"Missing localization key '{key}' for language '{Language}'.");
         return key;
     }
+
+    /// <summary>
+    /// Formats a localized string for the player profile (T10.7). Substitutes <c>{playerName}</c> and resolves
+    /// grammatical gender tags <c>{g:maleForm|femaleForm}</c>. Results are cached per key/name/gender and the cache
+    /// clears on a language switch, so repeated calls in a frame allocate nothing.
+    /// </summary>
+    public string FormatForPlayer(string key, string playerName, CharacterGender gender)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        string name = playerName ?? string.Empty;
+        CharacterGender normalizedGender = gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male;
+        PlayerFormatKey cacheKey = new(key, name, normalizedGender);
+
+        if (_playerFormatCache.TryGetValue(cacheKey, out string? cached))
+        {
+            return cached!;
+        }
+
+        string formatted = FormatPlayerText(Get(key), name, normalizedGender);
+        _playerFormatCache[cacheKey] = formatted;
+        return formatted;
+    }
+
+    private static string FormatPlayerText(string template, string playerName, CharacterGender gender)
+    {
+        if (template.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        StringBuilder builder = new(template.Length + playerName.Length);
+        int index = 0;
+
+        while (index < template.Length)
+        {
+            char current = template[index];
+
+            if (current == '{')
+            {
+                if (string.CompareOrdinal(template, index, "{playerName}", 0, 12) == 0)
+                {
+                    builder.Append(playerName);
+                    index += 12;
+                    continue;
+                }
+
+                if (index + 2 < template.Length && template[index + 1] == 'g' && template[index + 2] == ':')
+                {
+                    int close = template.IndexOf('}', index + 3);
+
+                    if (close > index + 3)
+                    {
+                        int separator = template.IndexOf('|', index + 3, close - (index + 3));
+
+                        if (separator >= 0)
+                        {
+                            int start = gender == CharacterGender.Female ? separator + 1 : index + 3;
+                            int length = gender == CharacterGender.Female ? close - (separator + 1) : separator - (index + 3);
+                            builder.Append(template, start, length);
+                            index = close + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            builder.Append(current);
+            index++;
+        }
+
+        return builder.ToString();
+    }
+
+    private readonly record struct PlayerFormatKey(string Key, string PlayerName, CharacterGender Gender);
 
     private static bool TryLoadFile(string path, Action<string> warn, out Dictionary<string, string> strings)
     {
