@@ -1,9 +1,12 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Graphics;
+
+using NVorbis;
 
 namespace Vaelmoor.Services;
 
@@ -427,9 +430,9 @@ public sealed class AssetManager : IDisposable
     }
 
     /// <summary>
-    /// Returns the WAV sound effect of <paramref name="key"/>, or <see langword="null"/> when the key is unknown, the
-    /// file is missing or broken, or it is not a WAV. OGG music cannot be streamed by
-    /// <see cref="SoundEffect"/> without MGCB, so it falls back to silence with one warning.
+    /// Returns the sound effect of <paramref name="key"/>, or <see langword="null"/> when the key is unknown, the
+    /// file is missing or broken, or it is not audio. WAVs load directly; OGG loops are decoded in memory through
+    /// NVorbis into PCM so the main menu and zone ambience play without an MGCB build (T10.3).
     /// </summary>
     public SoundEffect? GetSoundEffect(string? key)
     {
@@ -452,14 +455,9 @@ public sealed class AssetManager : IDisposable
             return WarnMissingSound(cacheKey, key, "the manifest has no such asset");
         }
 
-        if (entry.Kind == AssetKind.Music)
+        if (entry.Kind != AssetKind.SoundEffect && entry.Kind != AssetKind.Music)
         {
-            return WarnMissingSound(cacheKey, key, "OGG music needs MGCB compilation; playing silence instead");
-        }
-
-        if (entry.Kind != AssetKind.SoundEffect)
-        {
-            return WarnMissingSound(cacheKey, key, $"'{entry.Path}' is not a WAV sound effect");
+            return WarnMissingSound(cacheKey, key, $"'{entry.Path}' is not an audio asset");
         }
 
         if (!_manifest.TryResolvePath(_rawContentDirectory, key, out string path))
@@ -469,6 +467,14 @@ public sealed class AssetManager : IDisposable
 
         try
         {
+            if (entry.Kind == AssetKind.Music)
+            {
+                using MemoryStream wave = DecodeVorbisToWave(path);
+                SoundEffect decoded = SoundEffect.FromStream(wave);
+                _sounds[cacheKey] = decoded;
+                return decoded;
+            }
+
             using FileStream stream = File.OpenRead(path);
             SoundEffect sound = SoundEffect.FromStream(stream);
 
@@ -480,9 +486,62 @@ public sealed class AssetManager : IDisposable
             or InvalidOperationException
             or ArgumentException
             or NotSupportedException
+            or InvalidDataException
             or NoAudioHardwareException)
         {
             return WarnMissingSound(cacheKey, key, $"the raw file could not be read ({exception.Message})");
+        }
+    }
+
+    /// <summary>Decodes an Ogg Vorbis stream into a mono/stereo 16-bit PCM WAVE stream in memory (T10.3).</summary>
+    private static MemoryStream DecodeVorbisToWave(string path)
+    {
+        using VorbisReader reader = new(path);
+        int channels = Math.Max(1, reader.Channels);
+        int sampleRate = Math.Max(1, reader.SampleRate);
+        float[] buffer = new float[channels * 4096];
+        MemoryStream wave = new();
+
+        try
+        {
+            wave.Position = 44;
+            using (BinaryWriter writer = new(wave, Encoding.UTF8, leaveOpen: true))
+            {
+                int read;
+
+                while ((read = reader.ReadSamples(buffer, 0, buffer.Length)) > 0)
+                {
+                    for (int i = 0; i < read; i++)
+                    {
+                        float value = Math.Clamp(buffer[i], -1f, 1f);
+                        writer.Write((short)Math.Round(value * 32767f));
+                    }
+                }
+
+                long dataLength = wave.Position - 44;
+                wave.Position = 0;
+                writer.Write(Encoding.ASCII.GetBytes("RIFF"));
+                writer.Write((int)(36 + dataLength));
+                writer.Write(Encoding.ASCII.GetBytes("WAVE"));
+                writer.Write(Encoding.ASCII.GetBytes("fmt "));
+                writer.Write(16);
+                writer.Write((short)1);
+                writer.Write((short)channels);
+                writer.Write(sampleRate);
+                writer.Write(sampleRate * channels * 2);
+                writer.Write((short)(channels * 2));
+                writer.Write((short)16);
+                writer.Write(Encoding.ASCII.GetBytes("data"));
+                writer.Write((int)dataLength);
+            }
+
+            wave.Position = 0;
+            return wave;
+        }
+        catch
+        {
+            wave.Dispose();
+            throw;
         }
     }
 

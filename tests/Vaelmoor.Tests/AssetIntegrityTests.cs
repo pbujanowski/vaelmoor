@@ -625,6 +625,71 @@ public sealed class AssetIntegrityTests
         }
     }
 
+    [Theory]
+    [InlineData("sfx_step_camp", 0.095)]
+    [InlineData("sfx_step_woods", 0.105)]
+    [InlineData("sfx_step_swamp", 0.110)]
+    public void OrganicFootstepsAreShortSoftLowFrequencyAndQuiet(string key, double expectedDuration)
+    {
+        Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"Footstep key '{key}' is missing.");
+        string path = ResolvePath(entry);
+        WavInfo wav = ReadWav(path);
+        byte[] file = File.ReadAllBytes(path);
+        int sampleCount = wav.DataLength / 2;
+        int window = Math.Min(sampleCount, wav.SampleRate / 200);
+
+        Assert.Equal(1, wav.Channels);
+        Assert.InRange(sampleCount / (double)wav.SampleRate, expectedDuration - 0.001, expectedDuration + 0.001);
+        Assert.InRange(sampleCount / (double)wav.SampleRate, 0.085, 0.110);
+
+        double peak = 0.0;
+        double energy = 0.0;
+        double diffEnergy = 0.0;
+        double startEnergy = 0.0;
+        int zeroCrossings = 0;
+        double previous = 0.0;
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            short sample = BinaryPrimitives.ReadInt16LittleEndian(file.AsSpan(wav.DataOffset + (i * 2), 2));
+            double value = sample / 32768.0;
+            peak = Math.Max(peak, Math.Abs(value));
+            energy += value * value;
+
+            if (i < window)
+            {
+                startEnergy += value * value;
+            }
+
+            if (i > 0)
+            {
+                double delta = value - previous;
+                diffEnergy += delta * delta;
+
+                if ((sample < 0) != (previous < 0.0))
+                {
+                    zeroCrossings++;
+                }
+            }
+
+            previous = value;
+        }
+
+        double peakDb = 20.0 * Math.Log10(Math.Max(peak, 1e-9));
+        double rms = Math.Sqrt(energy / sampleCount);
+        double diffRms = Math.Sqrt(diffEnergy / (sampleCount - 1));
+        double startRms = Math.Sqrt(startEnergy / window);
+
+        Assert.InRange(peakDb, -16.0, -12.0);
+        Assert.True(startRms > 1e-3, $"Footstep '{key}' starts with silence (first 5 ms RMS {startRms:E2}).");
+        Assert.True(
+            diffRms / rms < 0.2,
+            $"Footstep '{key}' has a harsh high-frequency ratio of {diffRms / rms:F3}; expected soft low-passed noise.");
+        Assert.True(
+            zeroCrossings / (double)(sampleCount - 1) < 0.02,
+            $"Footstep '{key}' has too many zero crossings ({zeroCrossings}); expected a low-frequency body.");
+    }
+
     [Fact]
     public void EveryOggFileIsAThirtyToSixtySecondVorbisLoop()
     {

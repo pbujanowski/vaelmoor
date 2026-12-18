@@ -81,6 +81,9 @@ public sealed class AudioService : IDisposable
     /// <summary>Cue of a discovered bestiary clue or lore altar (T8.4).</summary>
     public const string LoreDiscoverCue = "sfx_lore_discover";
 
+    /// <summary>Random pitch spread applied to footstep cues, so repeated steps do not sound mechanical (T10.3).</summary>
+    public const float FootstepPitchVariation = 0.08f;
+
     /// <summary>Length of the ambient crossfade, in seconds.</summary>
     public const float DefaultCrossfadeSeconds = 1.5f;
 
@@ -108,6 +111,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<PhantomSoundEvent> _phantomSoundHandler;
     private readonly Action<WorldPropMessageEvent> _worldPropMessageHandler;
     private readonly float _crossfadeSeconds;
+    private readonly Random _random = new();
 
     private string _ambientKey = string.Empty;
     private string _previousAmbientKey = string.Empty;
@@ -403,12 +407,13 @@ public sealed class AudioService : IDisposable
         PlayCue(TelegraphGlintCue, evt.Position, 0f);
     }
 
-    /// <summary>Surface-aware footstep cue named by the animation system (T7.2).</summary>
+    /// <summary>Surface-aware footstep cue named by the animation system (T7.2), slightly pitch-varied (T10.3).</summary>
     private void OnFootstep(FootstepEvent evt)
     {
         if (evt.CueKey.Length > 0)
         {
-            PlayCue(evt.CueKey, evt.Position, 0f);
+            float pitch = (((float)_random.NextDouble() * 2f) - 1f) * FootstepPitchVariation;
+            PlayCue(evt.CueKey, evt.Position, pitch);
         }
     }
 
