@@ -197,6 +197,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             Warn);
         _assets = new AssetManager(manifest, AssetManager.GetDefaultRawContentDirectory(), GraphicsDevice, Warn);
 
+        _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
+
         // The zone service owns every wall, enemy, NPC, campfire and portal; VaelmoorGame only starts the first zone.
         _zoneTransitions = new ZoneTransitionService(
             _world.Entities,
@@ -204,7 +206,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _zones,
             _enemies,
             ZoneTransitionService.CreatePngLayoutLoader(GraphicsDevice, Warn),
-            Warn);
+            Warn,
+            _quests);
 
         if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, EntityManager.InvalidEntity))
         {
@@ -216,10 +219,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _bestiary = new BestiaryService(_world.Entities, _world.Events);
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
-        _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
         _inventory = new InventoryService(_world.Entities, _items, _upgrades, RelicCatalog.Default);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
-        _telemetry = new RunTelemetry(_world.Entities, _world.Events);
+        _telemetry = new RunTelemetry(_world.Entities, _world.Events, _quests);
         _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);

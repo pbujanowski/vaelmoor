@@ -50,6 +50,7 @@ public sealed class ZoneTransitionService
     private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
     private readonly Func<ZoneDefinition, ZoneMapLayout?>? _layoutLoader;
     private readonly Action<string> _warn;
+    private readonly QuestService? _quests;
     private readonly List<int> _scratch = new();
 
     public ZoneTransitionService(
@@ -58,7 +59,8 @@ public sealed class ZoneTransitionService
         IReadOnlyDictionary<string, ZoneDefinition> zones,
         IReadOnlyDictionary<string, EnemyDefinition> enemies,
         Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null,
-        Action<string>? warningSink = null)
+        Action<string>? warningSink = null,
+        QuestService? quests = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -71,6 +73,7 @@ public sealed class ZoneTransitionService
         _enemies = enemies;
         _layoutLoader = layoutLoader;
         _warn = warningSink ?? DefaultWarningSink;
+        _quests = quests;
     }
 
     /// <summary>Zone that is currently loaded, or <see langword="null"/> before the first load.</summary>
@@ -149,6 +152,10 @@ public sealed class ZoneTransitionService
 
         ClearZoneEntities(_entities, playerEntityId);
 
+        bool allowBoss = string.IsNullOrWhiteSpace(zone.BossRequiredQuestId)
+            || _quests is null
+            || _quests.GetState(zone.BossRequiredQuestId) == QuestState.Completed;
+
         ZoneSpawnResult result = ZoneLoaderService.SpawnZone(
             _entities,
             zone,
@@ -156,7 +163,8 @@ public sealed class ZoneTransitionService
             _enemies,
             random: null,
             warningSink: _warn,
-            newGamePlusCycle: NewGamePlusCycle);
+            newGamePlusCycle: NewGamePlusCycle,
+            allowBoss: allowBoss);
 
         Vector2 spawn = spawnOverride ?? ResolveSpawn(zone, layout, result, entryTag);
 
@@ -168,6 +176,16 @@ public sealed class ZoneTransitionService
         LoadCount++;
 
         PlacePlayer(playerEntityId, zone, spawn);
+
+        // Warn the player before the boss arena beat when the zone boss actually spawned (T11.6).
+        if (allowBoss
+            && !zone.IsSafe
+            && !string.IsNullOrWhiteSpace(zone.BossEnemyId)
+            && _entities.IsAlive(playerEntityId))
+        {
+            _events.Publish(new WorldPropMessageEvent(playerEntityId, spawn, WorldPropMessageKind.BossArenaWarning));
+        }
+
         _events.Publish(new ZoneChangedEvent(zone.Id, zone.AmbientAudioKey));
         return true;
     }

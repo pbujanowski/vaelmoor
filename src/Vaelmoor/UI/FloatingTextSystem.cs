@@ -51,6 +51,9 @@ public enum FloatingTextKind
 
     /// <summary>Portal refused to open until its prerequisite quest is completed (T11.5).</summary>
     PortalLocked,
+
+    /// <summary>Warning shown when the player enters a boss arena (T11.6).</summary>
+    BossArenaWarning,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -159,6 +162,9 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the sealed-portal feedback (T11.5).</summary>
     public const string PortalLockedLocalizationKey = "world.portal.locked";
 
+    /// <summary>Localization key of the boss-arena entry warning (T11.6).</summary>
+    public const string BossArenaWarningLocalizationKey = "world.boss.warning";
+
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
     private static readonly Color _backstabColor = new(255, 168, 72);
@@ -173,6 +179,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _gateUnlockedColor = new(150, 230, 170);
     private static readonly Color _loreDiscoveredColor = new(210, 180, 255);
     private static readonly Color _portalLockedColor = new(226, 170, 92);
+    private static readonly Color _bossArenaWarningColor = new(238, 70, 66);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -322,6 +329,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.GateUnlocked => GateUnlockedLocalizationKey,
             FloatingTextKind.LoreDiscovered => LoreDiscoveredLocalizationKey,
             FloatingTextKind.PortalLocked => PortalLockedLocalizationKey,
+            FloatingTextKind.BossArenaWarning => BossArenaWarningLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -385,6 +393,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.GateUnlocked => _gateUnlockedColor,
             FloatingTextKind.LoreDiscovered => _loreDiscoveredColor,
             FloatingTextKind.PortalLocked => _portalLockedColor,
+            FloatingTextKind.BossArenaWarning => _bossArenaWarningColor,
             _ => _damageColor,
         };
     }
@@ -577,6 +586,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             WorldPropMessageKind.GateUnlocked => FloatingTextKind.GateUnlocked,
             WorldPropMessageKind.LoreDiscovered => FloatingTextKind.LoreDiscovered,
             WorldPropMessageKind.PortalLocked => FloatingTextKind.PortalLocked,
+            WorldPropMessageKind.BossArenaWarning => FloatingTextKind.BossArenaWarning,
             _ => FloatingTextKind.GateLocked,
         };
 

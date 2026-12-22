@@ -16,6 +16,9 @@ public enum WorldPropMessageKind
 
     /// <summary>A portal stayed sealed because its prerequisite quest is not complete (T11.5).</summary>
     PortalLocked,
+
+    /// <summary>The player entered a boss arena while its boss is alive (T11.6).</summary>
+    BossArenaWarning,
 }
 
 /// <summary>

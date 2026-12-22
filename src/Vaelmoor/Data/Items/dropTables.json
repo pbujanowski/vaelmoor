@@ -57,7 +57,6 @@
     {
       "id": "SwampLurkerDrops",
       "drops": [
-        { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
         { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
         { "itemId": "Gold", "minQuantity": 15, "maxQuantity": 30, "chance": 1.0 },
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
