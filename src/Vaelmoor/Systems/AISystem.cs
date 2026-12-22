@@ -52,7 +52,46 @@ public sealed class AISystem : ISystem
     /// <summary>Facing dot product an enemy needs before it raises its guard against a target.</summary>
     public const float GuardFacingDotThreshold = 0.5f;
 
+    /// <summary>Minimum distance pack members keep from each other while closing in (T11.3).</summary>
+    public const float PackSpacing = 48f;
+
+    /// <summary>Distance in pixels at which a charger starts its committed line attack (T11.3).</summary>
+    public const float ChargeFallbackRange = 160f;
+
+    /// <summary>Speed multiplier of a committed charge (T11.3).</summary>
+    public const float ChargeSpeedScale = 1.6f;
+
+    /// <summary>Speed multiplier while a ranged role backs away from a crowded target (T11.3).</summary>
+    public const float RetreatSpeedScale = 0.9f;
+
+    /// <summary>Speed multiplier while a ranged role shifts spacing toward its preferred range (T11.3).</summary>
+    public const float RepositionSpeedScale = 0.7f;
+
+    /// <summary>Distance beyond <see cref="AIComponent.RetreatRange"/> at which a retreat ends (T11.3).</summary>
+    public const float RetreatHysteresis = 20f;
+
+    /// <summary>Seconds a cornered ranged role must fight before it may retreat again (T11.3).</summary>
+    public const float RetreatLockoutDuration = 1f;
+
+    /// <summary>Longest time a ranged role keeps retreating before it stands and fights (T11.3).</summary>
+    public const float RetreatMaxDuration = 2f;
+
+    /// <summary>Seconds an intended retreat or reposition may make no progress before the role fights back (T11.3).</summary>
+    public const float StuckDuration = 0.35f;
+
+    /// <summary>Leash multiplier of a territorial role; shorter than <see cref="LeashMultiplier"/> (T11.3).</summary>
+    public const float TerritorialLeashMultiplier = 1.2f;
+
+    /// <summary>Lowest fraction of <see cref="AIComponent.PreferredRange"/> at which a ranged role still shoots.</summary>
+    public const float RangedAttackBandMin = 0.85f;
+
+    /// <summary>Frames between deterministic guard-probability rolls (T11.3).</summary>
+    public const int GuardRollFrames = 30;
+
     private const float InvSqrt2 = 0.70710678f;
+    private const float PackApproachDistanceScale = 0.6f;
+    private const float PackFlankCos = 0.5f;
+    private const float PackFlankSin = 0.8660254f;
 
     // The 8 directions plus two idle picks, so a patrolling enemy sometimes stands still.
     private static readonly Vector2[] _wanderDirections =
@@ -127,13 +166,51 @@ public sealed class AISystem : ISystem
 
             ref AIComponent ai = ref _ais.Get(entity);
             ai.DecisionTimer = MathF.Max(ai.DecisionTimer - step, 0f);
+            ai.RetreatCooldown = MathF.Max(ai.RetreatCooldown - step, 0f);
 
-            UpdateAgent(entity, ref ai, _transforms.Get(entity).Position);
+            if (ai.State != AIState.Retreat)
+            {
+                ai.RetreatDuration = 0f;
+            }
+
+            UpdateAgent(entity, ref ai, _transforms.Get(entity).Position, step);
             RefreshGuard(entity, in ai);
+            TrackRetreatProgress(entity, ref ai, step);
         }
     }
 
-    private void UpdateAgent(int entity, ref AIComponent ai, Vector2 position)
+    /// <summary>
+    /// Ends a retreat or reposition that makes no progress against a wall. The role turns to fight when the
+    /// target is inside its attack range, so a cornered ranged enemy never loops into a wall forever (T11.3).
+    /// </summary>
+    private void TrackRetreatProgress(int entity, ref AIComponent ai, float step)
+    {
+        Vector2 current = _transforms.Get(entity).Position;
+        bool shifting = ai.State is AIState.Retreat or AIState.Reposition
+            && _velocities.TryGet(entity, out VelocityComponent velocity)
+            && velocity.Velocity.LengthSquared() > 0f;
+
+        if (shifting && (current - ai.LastPosition).LengthSquared() < 0.0001f)
+        {
+            ai.StuckTime += step;
+
+            if (ai.StuckTime >= StuckDuration)
+            {
+                ai.StuckTime = 0f;
+                ai.RetreatCooldown = RetreatLockoutDuration;
+                ai.State = IsTargetWithinAttackRange(entity, in ai, current) ? AIState.Attack : AIState.Chase;
+                StopMoving(entity);
+            }
+        }
+        else
+        {
+            ai.StuckTime = 0f;
+        }
+
+        ai.LastPosition = current;
+    }
+
+    private void UpdateAgent(int entity, ref AIComponent ai, Vector2 position, float step)
     {
         switch (ai.State)
         {
@@ -141,7 +218,14 @@ public sealed class AISystem : ISystem
                 if (TryPerceive(entity, ref ai) || HasLivingTarget(entity, in ai))
                 {
                     ai.State = AIState.Chase;
-                    Chase(entity, ref ai, position);
+                    Chase(entity, ref ai, position, step);
+                    break;
+                }
+
+                if (ai.Role == EnemyRole.Ambusher)
+                {
+                    // The ambusher waits motionless at its anchor until a hostile target enters its range.
+                    StopMoving(entity);
                     break;
                 }
 
@@ -149,11 +233,19 @@ public sealed class AISystem : ISystem
                 break;
 
             case AIState.Chase:
-                Chase(entity, ref ai, position);
+                Chase(entity, ref ai, position, step);
                 break;
 
             case AIState.Attack:
-                AttackTarget(entity, ref ai, position);
+                AttackTarget(entity, ref ai, position, step);
+                break;
+
+            case AIState.Reposition:
+                Reposition(entity, ref ai, position, step);
+                break;
+
+            case AIState.Retreat:
+                Retreat(entity, ref ai, position, step);
                 break;
 
             default:
@@ -251,7 +343,23 @@ public sealed class AISystem : ISystem
 
     private bool ShouldGuard(int entity, in AIComponent ai)
     {
-        if (ai.State is not (AIState.Chase or AIState.Attack))
+        if (ai.GuardProbability <= 0f)
+        {
+            return false;
+        }
+
+        if (ai.GuardProbability < 1f)
+        {
+            uint roll = Mix((uint)entity, (uint)(_tick / GuardRollFrames));
+            float chance = (roll % 1000u) / 1000f;
+
+            if (chance >= ai.GuardProbability)
+            {
+                return false;
+            }
+        }
+
+        if (ai.State is not (AIState.Chase or AIState.Attack or AIState.Retreat or AIState.Reposition))
         {
             return false;
         }
@@ -326,7 +434,7 @@ public sealed class AISystem : ISystem
         return true;
     }
 
-    private void Chase(int entity, ref AIComponent ai, Vector2 position)
+    private void Chase(int entity, ref AIComponent ai, Vector2 position, float step)
     {
         if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
         {
@@ -336,7 +444,7 @@ public sealed class AISystem : ISystem
 
         Vector2 toTarget = targetPosition - position;
         float distanceSquared = toTarget.LengthSquared();
-        float leash = MathF.Max(ai.AggroRange, 0f) * LeashMultiplier;
+        float leash = MathF.Max(ai.AggroRange, 0f) * LeashMultiplierFor(in ai);
 
         if (distanceSquared > leash * leash)
         {
@@ -347,10 +455,84 @@ public sealed class AISystem : ISystem
         Vector2 direction = NormalizeOrZero(toTarget);
         Face(entity, direction);
 
+        if (IsKitingRole(in ai))
+        {
+            UpdateRangedChase(entity, ref ai, position, direction, distanceSquared, step);
+            return;
+        }
+
+        if (ai.Role == EnemyRole.Charger)
+        {
+            float trigger = ChargeTriggerDistance(in ai);
+
+            if (distanceSquared <= trigger * trigger)
+            {
+                ai.State = AIState.Attack;
+                AttackTarget(entity, ref ai, position, step);
+                return;
+            }
+        }
+
         if (distanceSquared <= SquaredAttackRange(in ai))
         {
             ai.State = AIState.Attack;
-            AttackTarget(entity, ref ai, position);
+            AttackTarget(entity, ref ai, position, step);
+            return;
+        }
+
+        Vector2 moveDirection = ai.GroupBehavior == EnemyGroupBehavior.Pack
+            ? PackMoveDirection(entity, in ai, position, targetPosition, direction)
+            : direction;
+
+        Move(entity, moveDirection * BaseSpeedOf(entity));
+    }
+
+    /// <summary>
+    /// Spacing logic of ranged roles (skirmisher and caster): backs away when the target is closer than
+    /// <see cref="AIComponent.RetreatRange"/>, shifts back to <see cref="AIComponent.PreferredRange"/>, and shoots
+    /// inside the attack range while staying near its preferred distance.
+    /// </summary>
+    private void UpdateRangedChase(int entity, ref AIComponent ai, Vector2 position, Vector2 direction, float distanceSquared, float step)
+    {
+        float distance = MathF.Sqrt(distanceSquared);
+        float attackRange = MathF.Max(ai.AttackRange, 0f);
+        float retreatRange = MathF.Max(ai.RetreatRange, 0f);
+        float preferred = MathF.Min(PreferredRangeOf(in ai), attackRange);
+
+        if (retreatRange > 0f && ai.RetreatCooldown <= 0f && distance < retreatRange)
+        {
+            ai.State = AIState.Retreat;
+            Retreat(entity, ref ai, position, step);
+            return;
+        }
+
+        if (distanceSquared <= attackRange * attackRange && distance >= preferred * RangedAttackBandMin)
+        {
+            ai.State = AIState.Attack;
+            AttackTarget(entity, ref ai, position, step);
+            return;
+        }
+
+        if (distance < preferred)
+        {
+            Vector2 away = NormalizeOrZero(-direction);
+
+            if (CanStepInsideLeash(in ai, position, away, BaseSpeedOf(entity) * RepositionSpeedScale, step))
+            {
+                ai.State = AIState.Reposition;
+                Reposition(entity, ref ai, position, step);
+                return;
+            }
+
+            // Pinned at the leash anchor: hold ground and shoot if the target is inside the attack range.
+            if (distanceSquared <= attackRange * attackRange)
+            {
+                ai.State = AIState.Attack;
+                AttackTarget(entity, ref ai, position, step);
+                return;
+            }
+
+            StopMoving(entity);
             return;
         }
 
@@ -358,10 +540,9 @@ public sealed class AISystem : ISystem
     }
 
     /// <summary>
-    /// Stops the entity inside <see cref="AIComponent.AttackRange"/> and starts a telegraphed attack whenever the
-    /// entity is free. Facing stays where it was once the swing runs, so the player can step out of the cone.
+    /// Shifts a ranged role back toward its preferred distance without ever walking past its spawn leash.
     /// </summary>
-    private void AttackTarget(int entity, ref AIComponent ai, Vector2 position)
+    private void Reposition(int entity, ref AIComponent ai, Vector2 position, float step)
     {
         if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
         {
@@ -370,11 +551,160 @@ public sealed class AISystem : ISystem
         }
 
         Vector2 toTarget = targetPosition - position;
+        float distanceSquared = toTarget.LengthSquared();
+        float leash = LeashRadiusFor(in ai);
 
-        if (toTarget.LengthSquared() > SquaredAttackRange(in ai))
+        if (distanceSquared > leash * leash)
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        float distance = MathF.Sqrt(distanceSquared);
+        float attackRange = MathF.Max(ai.AttackRange, 0f);
+        float preferred = MathF.Min(PreferredRangeOf(in ai), attackRange);
+        float retreatRange = MathF.Max(ai.RetreatRange, 0f);
+
+        if (retreatRange > 0f && ai.RetreatCooldown <= 0f && distance < retreatRange)
+        {
+            ai.State = AIState.Retreat;
+            Retreat(entity, ref ai, position, step);
+            return;
+        }
+
+        if (distance >= preferred)
+        {
+            ai.State = distanceSquared <= attackRange * attackRange ? AIState.Attack : AIState.Chase;
+            StopMoving(entity);
+            return;
+        }
+
+        Face(entity, NormalizeOrZero(toTarget));
+        Vector2 away = NormalizeOrZero(-toTarget);
+        float speed = BaseSpeedOf(entity) * RepositionSpeedScale;
+
+        if (!TryMoveLeashed(entity, in ai, position, away, speed, step, out _))
+        {
+            // The leash anchor blocks the shift: hold ground and let the attack logic decide instead of looping.
+            StopMoving(entity);
+            ai.RetreatCooldown = RetreatLockoutDuration;
+            ai.State = distanceSquared <= attackRange * attackRange ? AIState.Attack : AIState.Chase;
+        }
+    }
+
+    /// <summary>
+    /// Moves a retreating ranged role away from its target. The retreat ends after <see cref="RetreatHysteresis"/>
+    /// past the retreat range, never leaves the spawn leash, and grants a short lockout when cornered so the
+    /// enemy fights back instead of oscillating between chase and retreat forever.
+    /// </summary>
+    private void Retreat(int entity, ref AIComponent ai, Vector2 position, float step)
+    {
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        Vector2 toTarget = targetPosition - position;
+        float distanceSquared = toTarget.LengthSquared();
+        float leash = LeashRadiusFor(in ai);
+
+        if (distanceSquared > leash * leash)
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        ai.RetreatDuration += step;
+
+        if (ai.RetreatDuration >= RetreatMaxDuration)
+        {
+            StopMoving(entity);
+            ai.RetreatCooldown = RetreatLockoutDuration;
+            ai.State = AIState.Chase;
+            return;
+        }
+
+        float distance = MathF.Sqrt(distanceSquared);
+        float retreatRange = MathF.Max(ai.RetreatRange, 0f);
+
+        if (retreatRange <= 0f || distance >= retreatRange + RetreatHysteresis)
+        {
+            StopMoving(entity);
+            ai.State = AIState.Chase;
+            return;
+        }
+
+        Face(entity, NormalizeOrZero(toTarget));
+        Vector2 away = NormalizeOrZero(-toTarget);
+        float speed = BaseSpeedOf(entity) * RetreatSpeedScale;
+
+        if (!TryMoveLeashed(entity, in ai, position, away, speed, step, out _))
+        {
+            StopMoving(entity);
+            ai.RetreatCooldown = RetreatLockoutDuration;
+            ai.State = AIState.Chase;
+        }
+    }
+
+    /// <summary>
+    /// Stops the entity inside <see cref="AIComponent.AttackRange"/> and starts a telegraphed attack whenever the
+    /// entity is free. Facing stays where it was once the swing runs, so the player can step out of the cone.
+    /// Combo patterns shorten the windup and recovery of follow-up swings; a charger commits to a line and only
+    /// stops moving in recovery, which is its punish window.
+    /// </summary>
+    private void AttackTarget(int entity, ref AIComponent ai, Vector2 position, float step)
+    {
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
+        {
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        Vector2 toTarget = targetPosition - position;
+        float distanceSquared = toTarget.LengthSquared();
+        float attackRangeSquared = SquaredAttackRange(in ai);
+
+        if (ai.Role == EnemyRole.Charger && ai.IsCharging)
+        {
+            if (_actions.TryGet(entity, out ActionStateComponent chargeState) && chargeState.CurrentState == ActionState.Attacking)
+            {
+                if (chargeState.CurrentPhase is ActionPhase.Windup or ActionPhase.Active)
+                {
+                    Face(entity, ai.ChargeDirection);
+                    Move(entity, ai.ChargeDirection * BaseSpeedOf(entity) * ChargeSpeedScale);
+                }
+                else
+                {
+                    StopMoving(entity);
+                }
+
+                return;
+            }
+
+            ai.IsCharging = false;
+            ai.ComboStep = 0;
+            ai.State = AIState.Chase;
+            StopMoving(entity);
+            return;
+        }
+
+        float trigger = ChargeTriggerDistance(in ai);
+        bool chargerReady = ai.Role == EnemyRole.Charger && distanceSquared <= trigger * trigger;
+
+        if (distanceSquared > attackRangeSquared && !chargerReady)
         {
             ai.State = AIState.Chase;
             StopMoving(entity);
+            return;
+        }
+
+        if (IsKitingRole(in ai) && ai.RetreatRange > 0f && ai.RetreatCooldown <= 0f
+            && distanceSquared < ai.RetreatRange * ai.RetreatRange)
+        {
+            ai.State = AIState.Retreat;
+            StopMoving(entity);
+            Retreat(entity, ref ai, position, step);
             return;
         }
 
@@ -388,16 +718,48 @@ public sealed class AISystem : ISystem
         Vector2 direction = NormalizeOrZero(toTarget);
         Face(entity, direction);
 
-        if (_actions.Contains(entity))
+        if (!_actions.Contains(entity))
         {
-            _actions.Get(entity).AttackRequested = true;
+            return;
         }
+
+        ref ActionStateComponent action = ref _actions.Get(entity);
+        bool followUp = ai.ComboHits > 1 && ai.ComboStep > 0;
+
+        if (ai.BaseWindupDuration > 0f)
+        {
+            action.WindupDuration = ai.BaseWindupDuration * (followUp ? ai.ComboWindupScale : 1f);
+        }
+
+        if (ai.BaseActiveDuration > 0f)
+        {
+            action.ActiveDuration = ai.BaseActiveDuration;
+        }
+
+        if (ai.BaseRecoveryDuration > 0f)
+        {
+            action.RecoveryDuration = ai.BaseRecoveryDuration * (followUp ? ai.ComboRecoveryScale : 1f);
+        }
+
+        if (ai.Role == EnemyRole.Charger)
+        {
+            ai.ChargeDirection = direction;
+            ai.IsCharging = true;
+        }
+
+        action.AttackRequested = true;
+        ai.ComboStep = ai.ComboHits > 1 ? (ai.ComboStep + 1) % ai.ComboHits : 0;
     }
 
     private void LoseTarget(int entity, ref AIComponent ai)
     {
         ai.TargetEntityId = null;
         ai.State = AIState.Return;
+        ai.ComboStep = 0;
+        ai.IsCharging = false;
+        ai.RetreatCooldown = 0f;
+        ai.RetreatDuration = 0f;
+        ai.StuckTime = 0f;
         ai.DecisionTimer = 0f;
         StopMoving(entity);
     }
@@ -469,6 +831,165 @@ public sealed class AISystem : ISystem
     {
         float attackRange = MathF.Max(ai.AttackRange, 0f);
         return attackRange * attackRange;
+    }
+
+    private static bool IsKitingRole(in AIComponent ai)
+    {
+        return ai.Role is EnemyRole.Skirmisher or EnemyRole.Caster;
+    }
+
+    private static float PreferredRangeOf(in AIComponent ai)
+    {
+        return ai.PreferredRange > 0f ? ai.PreferredRange : MathF.Max(ai.AttackRange, 0f);
+    }
+
+    private static float ChargeTriggerDistance(in AIComponent ai)
+    {
+        float preferred = ai.PreferredRange;
+        float attackRange = MathF.Max(ai.AttackRange, 0f);
+        return preferred > attackRange ? preferred : MathF.Max(ChargeFallbackRange, attackRange);
+    }
+
+    private static float LeashMultiplierFor(in AIComponent ai)
+    {
+        return ai.GroupBehavior == EnemyGroupBehavior.Territorial ? TerritorialLeashMultiplier : LeashMultiplier;
+    }
+
+    private static float LeashRadiusFor(in AIComponent ai)
+    {
+        return MathF.Max(ai.AggroRange, 0f) * LeashMultiplierFor(in ai);
+    }
+
+    /// <summary>
+    /// Deterministic flank approach of a pack member: each entity gets one of three slots around the target and is
+    /// pushed away from nearby same-faction pack members, so a pack attacks from multiple angles and keeps spacing.
+    /// </summary>
+    private Vector2 PackMoveDirection(int entity, in AIComponent ai, Vector2 position, Vector2 targetPosition, Vector2 direct)
+    {
+        Vector2 bearing = NormalizeOrZero(position - targetPosition);
+
+        if (bearing == Vector2.Zero)
+        {
+            bearing = -direct;
+        }
+
+        uint slot = (uint)entity % 3u;
+        Vector2 flankBearing = slot switch
+        {
+            0u => RotatePackBearing(bearing, -PackFlankSin),
+            1u => bearing,
+            _ => RotatePackBearing(bearing, PackFlankSin),
+        };
+        float approachDistance = MathF.Max(ai.AttackRange, 0f) * PackApproachDistanceScale;
+        Vector2 toApproach = NormalizeOrZero(targetPosition + (flankBearing * approachDistance) - position);
+
+        if (toApproach == Vector2.Zero)
+        {
+            toApproach = direct;
+        }
+
+        Vector2 separation = Vector2.Zero;
+
+        if (_factions.Contains(entity))
+        {
+            Faction ownFaction = _factions.Get(entity).Faction;
+            ReadOnlySpan<int> agents = _ais.Entities;
+
+            for (int i = 0; i < agents.Length; i++)
+            {
+                int other = agents[i];
+
+                if (other == entity || !_transforms.Contains(other) || !_factions.Contains(other))
+                {
+                    continue;
+                }
+
+                if (_factions.Get(other).Faction != ownFaction)
+                {
+                    continue;
+                }
+
+                AIComponent otherAi = _ais.Get(other);
+
+                if (otherAi.GroupBehavior != EnemyGroupBehavior.Pack)
+                {
+                    continue;
+                }
+
+                Vector2 delta = position - _transforms.Get(other).Position;
+                float distanceSquared = delta.LengthSquared();
+
+                if (distanceSquared <= 0f || distanceSquared >= PackSpacing * PackSpacing)
+                {
+                    continue;
+                }
+
+                float distance = MathF.Sqrt(distanceSquared);
+                separation += delta / distance * (1f - (distance / PackSpacing));
+            }
+        }
+
+        return NormalizeOrZero(toApproach + separation);
+    }
+
+    private static Vector2 RotatePackBearing(Vector2 value, float sin)
+    {
+        return new Vector2((value.X * PackFlankCos) - (value.Y * sin), (value.X * sin) + (value.Y * PackFlankCos));
+    }
+
+    private static bool CanStepInsideLeash(in AIComponent ai, Vector2 position, Vector2 direction, float speed, float step)
+    {
+        if (direction == Vector2.Zero || speed <= 0f || step <= 0f)
+        {
+            return false;
+        }
+
+        float leash = LeashRadiusFor(in ai);
+        Vector2 candidate = position + (direction * speed * step);
+        return (candidate - ai.SpawnOrigin).LengthSquared() <= leash * leash;
+    }
+
+    /// <summary>
+    /// Writes a velocity that moves the entity along <paramref name="direction"/> but never past the spawn leash
+    /// radius. Returns false when the entity is pinned at the leash boundary or cannot move.
+    /// </summary>
+    private bool TryMoveLeashed(int entity, in AIComponent ai, Vector2 position, Vector2 direction, float speed, float step, out Vector2 appliedVelocity)
+    {
+        appliedVelocity = Vector2.Zero;
+
+        if (direction == Vector2.Zero || speed <= 0f || step <= 0f)
+        {
+            return false;
+        }
+
+        float leash = LeashRadiusFor(in ai);
+        Vector2 candidate = position + (direction * speed * step);
+        Vector2 offset = candidate - ai.SpawnOrigin;
+        float offsetSquared = offset.LengthSquared();
+
+        if (offsetSquared > leash * leash)
+        {
+            float length = MathF.Sqrt(offsetSquared);
+            candidate = ai.SpawnOrigin + (offset / length * leash);
+        }
+
+        Vector2 delta = candidate - position;
+        float deltaSquared = delta.LengthSquared();
+
+        if (deltaSquared <= 0.0001f)
+        {
+            return false;
+        }
+
+        appliedVelocity = delta / MathF.Sqrt(deltaSquared) * speed;
+        Move(entity, appliedVelocity);
+        return true;
+    }
+
+    private bool IsTargetWithinAttackRange(int entity, in AIComponent ai, Vector2 position)
+    {
+        return TryGetTargetPosition(entity, in ai, out Vector2 targetPosition)
+            && (targetPosition - position).LengthSquared() <= SquaredAttackRange(in ai);
     }
 
     private bool IsBusy(int entity)

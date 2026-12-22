@@ -24,6 +24,8 @@ public sealed class EndToEndAuditTests
     private const string WoodsZoneId = "CursedWoods";
     private const string SwampZoneId = "AshSwamp";
     private static readonly Vector2 _arena = new(400f, 800f);
+    private static readonly string[] _woodsEncounter = { "DireWolf", "DireWolf", "DeserterBandit", "BanditArcher", "CultistAcolyte" };
+    private static readonly string[] _swampEncounter = { "MireGhoul", "SwampLurker", "CultistAcolyte", "DireWolf" };
 
     [Fact]
     public void HeadlessBootInstantiatesWorldAndServicesWithoutGraphicsDevice()
@@ -42,6 +44,125 @@ public sealed class EndToEndAuditTests
         Assert.True(world.Entities.IsAlive(world.Player));
         Assert.True(world.World.Systems.Count > 0);
         Assert.Equal(StartZoneId, world.ZoneTransitions.ActiveZoneId);
+    }
+
+    [Fact]
+    public void MixedRoleEncounterInDarkZonesAllocatesNothingAndNeverDeadlocks()
+    {
+        AssertMixedZoneEncounter(WoodsZoneId, _woodsEncounter);
+        AssertMixedZoneEncounter(SwampZoneId, _swampEncounter);
+    }
+
+    private static void AssertMixedZoneEncounter(string zoneId, string[] enemyIds)
+    {
+        using AuditWorld world = new(PlayerClass.Vanguard, zoneId);
+        // Headless run has no sound device; audio cues are not part of the gameplay system hot path.
+        world.DisableAudio();
+
+        // Clear the authored zone props so the mixed encounter runs on an open arena around the player.
+        List<int> solids = new();
+        ReadOnlySpan<int> colliders = world.Entities.GetPool<ColliderComponent>().Entities;
+
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            if (world.Entities.GetPool<ColliderComponent>().Get(colliders[i]).IsSolid)
+            {
+                solids.Add(colliders[i]);
+            }
+        }
+
+        for (int i = 0; i < solids.Count; i++)
+        {
+            world.Entities.DestroyEntity(solids[i]);
+        }
+
+        Vector2 center = world.PlayerPosition;
+
+        ref StatsComponent playerStats = ref world.Entities.GetPool<StatsComponent>().Get(world.Player);
+        playerStats.MaxHealth = 1_000_000f;
+        playerStats.CurrentHealth = 1_000_000f;
+        playerStats.MaxStamina = 1_000_000f;
+        playerStats.CurrentStamina = 1_000_000f;
+        playerStats.LanternFuel = 1_000f;
+        // A lit lantern keeps Dread at zero, so phantom stalkers do not spawn during the allocation measurement.
+        world.Entities.GetPool<StealthComponent>().Get(world.Player).IsLanternLit = true;
+
+        IReadOnlyDictionary<string, EnemyDefinition> definitions = DataLoader.LoadEnemies();
+        List<int> enemies = new();
+
+        for (int i = 0; i < enemyIds.Length; i++)
+        {
+            float angle = (MathF.PI * 2f * i) / enemyIds.Length;
+            // Inside the unlit darkness vision radius of every role (aggro 180 * 0.6 visibility = 108).
+            Vector2 position = center + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 95f);
+            int enemy = DataLoader.SpawnEnemy(world.Entities, definitions[enemyIds[i]], position, 0);
+            enemies.Add(enemy);
+            ref StatsComponent stats = ref world.Entities.GetPool<StatsComponent>().Get(enemy);
+            stats.MaxHealth = 100_000f;
+            stats.CurrentHealth = 100_000f;
+            ref DetectionComponent detection = ref world.Entities.GetPool<DetectionComponent>().Get(enemy);
+            detection.AwarenessMeter = DetectionComponent.MaxAwareness;
+            // Keep every role on one faction so the encounter focuses the player instead of brawling itself.
+            ref FactionComponent faction = ref world.Entities.GetPool<FactionComponent>().Get(enemy);
+            faction.Faction = Faction.HostileBeast;
+            faction.IsUnaware = false;
+            world.Entities.GetPool<AIComponent>().Get(enemy).DecisionTimer = 0f;
+            world.Entities.GetPool<TransformComponent>().Get(enemy).FacingDirection = Vector2.Normalize(center - position);
+        }
+
+        bool[] attacked = new bool[enemies.Count];
+        int[] retreatFrames = new int[enemies.Count];
+
+        for (int frame = 0; frame < 1800; frame++)
+        {
+            world.World.Update(FrameTime);
+            TrackRoleStates(world, enemies, attacked, retreatFrames);
+        }
+
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            Assert.True(world.Entities.IsAlive(enemies[i]), $"Enemy {i} died during the encounter warm-up.");
+            Assert.True(attacked[i], $"Enemy '{enemyIds[i]}' in {zoneId} never attacked; it likely deadlocked in chase/retreat.");
+            Assert.True(retreatFrames[i] < 400, $"Enemy '{enemyIds[i]}' in {zoneId} stayed in retreat for {retreatFrames[i]} frames.");
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int frame = 0; frame < 120; frame++)
+        {
+            world.World.Update(FrameTime);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+    }
+
+    private static void TrackRoleStates(AuditWorld world, List<int> enemies, bool[] attacked, int[] retreatFrames)
+    {
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            if (!world.Entities.TryGetComponent(enemies[i], out AIComponent ai))
+            {
+                continue;
+            }
+
+            ActionStateComponent action = world.Entities.GetPool<ActionStateComponent>().Get(enemies[i]);
+
+            if (action.CurrentState == ActionState.Attacking
+                && action.CurrentPhase is ActionPhase.Windup or ActionPhase.Active)
+            {
+                attacked[i] = true;
+            }
+
+            if (ai.State == AIState.Retreat)
+            {
+                retreatFrames[i]++;
+            }
+            else
+            {
+                retreatFrames[i] = 0;
+            }
+        }
     }
 
     [Fact]
@@ -733,6 +854,11 @@ public sealed class EndToEndAuditTests
         public List<WorldPropMessageEvent> PropMessages => _propMessages;
 
         public Vector2 PlayerPosition => _entities.GetPool<TransformComponent>().Get(Player).Position;
+
+        public void DisableAudio()
+        {
+            _audio.Dispose();
+        }
 
         public StatsComponent StatsOf(int entity) => _entities.GetPool<StatsComponent>().Get(entity);
 
