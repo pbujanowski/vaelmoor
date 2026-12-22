@@ -136,6 +136,7 @@ public sealed class HudRenderer : IDisposable
     private static readonly Color _legendBorderColor = new(70, 64, 78, 220);
     private static readonly Color _legendBadgeColor = new(207, 198, 180);
     private static readonly Color _legendLabelColor = new(131, 120, 104);
+    private static readonly Color _onboardingTitleColor = new(238, 214, 158);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -154,10 +155,17 @@ public sealed class HudRenderer : IDisposable
     private readonly ComponentPool<CampfireComponent> _campfires;
     private readonly ComponentPool<WorldDropComponent> _drops;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<PlayerProfileComponent> _profiles;
     private readonly ControlLegendCache _legend;
+    private readonly OnboardingDirector _onboarding;
     private readonly Action<InputDeviceChangedEvent> _inputDeviceHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<CampaignVictoryEvent> _victoryHandler;
+    private readonly Action<EnemyAttackWindupEvent> _enemyWindupHandler;
+    private readonly Action<ParrySuccessEvent> _parryHandler;
+    private readonly Action<NpcInteractedEvent> _npcInteractedHandler;
+    private readonly Action<CampfireRestedEvent> _campfireRestedHandler;
+    private bool _guidanceSuppressed;
     private readonly GraphicsDevice _graphicsDevice;
     private readonly ViewportManager? _viewportManager;
     private readonly SpriteBatch _spriteBatch;
@@ -244,15 +252,25 @@ public sealed class HudRenderer : IDisposable
         _campfires = entities.GetPool<CampfireComponent>();
         _drops = entities.GetPool<WorldDropComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _profiles = entities.GetPool<PlayerProfileComponent>();
 
         // The legend caches its five badge and label strings on construction and on every real state change (T7.3).
         _legend = new ControlLegendCache(localization);
+        _onboarding = new OnboardingDirector(localization);
         _inputDeviceHandler = OnInputDeviceChanged;
         _zoneHandler = OnLegendZoneChanged;
         _victoryHandler = OnCampaignVictory;
+        _enemyWindupHandler = OnEnemyAttackWindup;
+        _parryHandler = OnParrySuccess;
+        _npcInteractedHandler = OnNpcInteracted;
+        _campfireRestedHandler = OnCampfireRested;
         events.Subscribe(_inputDeviceHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_victoryHandler);
+        events.Subscribe(_enemyWindupHandler);
+        events.Subscribe(_parryHandler);
+        events.Subscribe(_npcInteractedHandler);
+        events.Subscribe(_campfireRestedHandler);
 
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
@@ -274,6 +292,30 @@ public sealed class HudRenderer : IDisposable
     public void SetLegendVisible(bool visible)
     {
         _legend.SetLegendVisible(visible);
+    }
+
+    /// <summary>First-run contextual hint director (T11.4).</summary>
+    public OnboardingDirector Onboarding => _onboarding;
+
+    /// <summary>Persisted first-run hint step index (T11.4).</summary>
+    public int OnboardingStep => _onboarding.StepIndex;
+
+    /// <summary>Restores the persisted first-run hint step (T11.4).</summary>
+    public void SetOnboardingStep(int stepIndex)
+    {
+        _onboarding.SetStep(stepIndex);
+    }
+
+    /// <summary>Shows or hides the first-run hints from the persisted settings (T11.4).</summary>
+    public void SetTutorialHintsEnabled(bool enabled)
+    {
+        _onboarding.SetHintsEnabled(enabled);
+    }
+
+    /// <summary>Hides the hint prompt while an overlay, shop, dialogue or menu owns the screen (T11.4).</summary>
+    public void SetGuidanceSuppressed(bool suppressed)
+    {
+        _guidanceSuppressed = suppressed;
     }
 
     /// <summary>True while the interactive inventory overlay is shown.</summary>
@@ -361,6 +403,24 @@ public sealed class HudRenderer : IDisposable
         }
 
         return Vector2.DistanceSquared(a, b) <= range * range;
+    }
+
+    /// <summary>
+    /// Anchors a panel to the bottom-center of the virtual viewport and clamps it inside the canvas, so the hint
+    /// panel stays within 16:9 and 16:10 viewports (T11.4).
+    /// </summary>
+    public static Rectangle AnchorBottomCenter(int virtualWidth, int virtualHeight, int width, int height, int margin)
+    {
+        if (virtualWidth <= 0 || virtualHeight <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        int clampedWidth = Math.Clamp(width, 0, virtualWidth);
+        int clampedHeight = Math.Clamp(height, 0, virtualHeight);
+        int x = Math.Clamp((virtualWidth - clampedWidth) / 2, 0, virtualWidth - clampedWidth);
+        int y = Math.Clamp(virtualHeight - margin - clampedHeight, 0, virtualHeight - clampedHeight);
+        return new Rectangle(x, y, clampedWidth, clampedHeight);
     }
 
     /// <summary>Anchors a panel rectangle to the geometric center of the virtual viewport.</summary>
@@ -569,6 +629,7 @@ public sealed class HudRenderer : IDisposable
 
         _elapsedSeconds += MathF.Max(dt, 0f);
         RefreshRelicLinesIfNeeded();
+        UpdateOnboarding(dt, input);
 
         // The legend toggle must work even while the inventory overlay owns the other inputs.
         if (input.IsLegendTogglePressed)
@@ -717,6 +778,7 @@ public sealed class HudRenderer : IDisposable
         DrawQuestTracker(viewport.X);
         DrawBossBar(viewport);
         DrawControlLegend(viewport);
+        DrawOnboardingPrompt(viewport);
 
         if (IsInventoryOpen)
         {
@@ -990,9 +1052,14 @@ public sealed class HudRenderer : IDisposable
     {
         _localization.Changed -= OnLocalizationChanged;
         _legend?.Dispose();
+        _onboarding?.Dispose();
         _events?.Unsubscribe(_inputDeviceHandler);
         _events?.Unsubscribe(_zoneHandler);
         _events?.Unsubscribe(_victoryHandler);
+        _events?.Unsubscribe(_enemyWindupHandler);
+        _events?.Unsubscribe(_parryHandler);
+        _events?.Unsubscribe(_npcInteractedHandler);
+        _events?.Unsubscribe(_campfireRestedHandler);
         _spriteBatch.Dispose();
         _pixel.Dispose();
     }
@@ -1147,6 +1214,116 @@ public sealed class HudRenderer : IDisposable
         }
 
         return false;
+    }
+
+    private void UpdateOnboarding(float dt, InputService input)
+    {
+        int player = FindPlayer();
+
+        if (player >= 0 && _profiles.TryGet(player, out PlayerProfileComponent profile))
+        {
+            _onboarding.SetPlayerProfile(profile.PlayerName, profile.Gender);
+        }
+
+        bool isZoneSafe = player < 0 || (_zones.TryGet(player, out ZoneComponent zone) && zone.IsSafe);
+        bool isCampfireInRange = player >= 0 && IsCampfireInRange(player);
+        _onboarding.SetSuppressed(IsInventoryOpen || _guidanceSuppressed);
+        _onboarding.Update(dt, input, isZoneSafe, isCampfireInRange);
+    }
+
+    private bool IsCampfireInRange(int player)
+    {
+        if (!_transforms.TryGet(player, out TransformComponent playerTransform))
+        {
+            return false;
+        }
+
+        Vector2 position = playerTransform.Position;
+        ReadOnlySpan<int> campfires = _campfires.Entities;
+
+        for (int i = 0; i < campfires.Length; i++)
+        {
+            if (_transforms.TryGet(campfires[i], out TransformComponent transform)
+                && _campfires.TryGet(campfires[i], out CampfireComponent campfire)
+                && IsWithinRange(position, transform.Position, campfire.InteractRange))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Draws the cached first-run hint panel at the bottom-center of the viewport (T11.4). It never pauses the world
+    /// and uses only the cached strings of <see cref="OnboardingDirector"/>, so drawing allocates nothing.
+    /// </summary>
+    private void DrawOnboardingPrompt(Point virtualViewport)
+    {
+        if (IsInventoryOpen || !_onboarding.IsPromptVisible)
+        {
+            return;
+        }
+
+        string title = _onboarding.Title;
+        ReadOnlySpan<string> lines = _onboarding.BodyLines;
+        int contentWidth = MeasureTextWidth(title);
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            contentWidth = Math.Max(contentWidth, MeasureTextWidth(lines[i]));
+        }
+
+        int panelWidth = contentWidth + (PanelPadding * 2);
+        int panelHeight = (PanelPadding * 2) + LineHeight + (lines.Length * LineHeight) + ScaleUi(2);
+        Rectangle panel = AnchorBottomCenter(virtualViewport.X, virtualViewport.Y, panelWidth, panelHeight, Margin);
+
+        DrawPanel(panel);
+        int y = panel.Y + PanelPadding;
+        DrawText(title, panel.X + ((panel.Width - MeasureTextWidth(title)) / 2), y, _onboardingTitleColor);
+        y += LineHeight;
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i];
+            DrawText(line, panel.X + ((panel.Width - MeasureTextWidth(line)) / 2), y, _labelColor);
+            y += LineHeight;
+        }
+    }
+
+    private void OnEnemyAttackWindup(EnemyAttackWindupEvent evt)
+    {
+        _onboarding.NotifyEnemyTelegraph();
+    }
+
+    private void OnParrySuccess(ParrySuccessEvent evt)
+    {
+        int player = FindPlayer();
+
+        if (player < 0 || evt.DefenderId == player)
+        {
+            _onboarding.NotifyParry();
+        }
+    }
+
+    private void OnNpcInteracted(NpcInteractedEvent evt)
+    {
+        int player = FindPlayer();
+
+        if (player < 0 || evt.PlayerId == player)
+        {
+            _onboarding.NotifyNpcInteracted();
+        }
+    }
+
+    private void OnCampfireRested(CampfireRestedEvent evt)
+    {
+        int player = FindPlayer();
+
+        if (player < 0 || evt.PlayerId == player)
+        {
+            _onboarding.NotifyCampfireRested();
+        }
     }
 
     private void OnInputDeviceChanged(InputDeviceChangedEvent evt)

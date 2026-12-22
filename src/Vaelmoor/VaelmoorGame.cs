@@ -602,6 +602,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Update(dt);
         _renderer.Update(dt);
         _hud.Update(dt, _input);
+        _save.OnboardingStep = _hud.OnboardingStep;
     }
 
     /// <summary>Applies the main menu choice (T8.6) through the game state manager.</summary>
@@ -735,6 +736,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             ResetFreshRun();
         }
 
+        _hud.SetOnboardingStep(_save.OnboardingStep);
+
         // A continued save wakes up in the zone of its last rest, not in the start zone. A fresh run or a return
         // from the victory screen also reloads the zone so no entity of the previous run survives (T8.5).
         if ((_zoneReloadRequired
@@ -757,6 +760,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _telemetry.NewGamePlusCycle = 0;
         _zoneTransitions.NewGamePlusCycle = 0;
         _save.NewGamePlusCycle = 0;
+        _save.ResetOnboarding();
         _quests.ResetProgress();
         _worldProps.RestoreUnlockedShortcuts(null);
         _bestiary.RestoreKnowledge(null);
@@ -778,6 +782,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Draw();
         _floatingText.Draw();
         _debugRenderer.Draw();
+        _hud.SetGuidanceSuppressed(state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _death.IsPlayerDead);
         _hud.Draw();
         _bestiaryOverlay.Draw();
         _shopOverlay.Draw();
@@ -806,6 +811,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         ReadOnlySpan<int> players = _world.Entities.GetPool<PlayerTagComponent>().Entities;
         int player = players.Length > 0 ? players[0] : EntityManager.InvalidEntity;
+
+        if (savePlayer && player != EntityManager.InvalidEntity)
+        {
+            _save.OnboardingStep = _hud.OnboardingStep;
+        }
 
         if (savePlayer && player != EntityManager.InvalidEntity && !_save.Save(player, _lastCampfireZoneId))
         {
@@ -1112,6 +1122,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Writes the save slot after a rest at a campfire with auto-save (T5.3).</summary>
     private void OnAutoSaveRequested(AutoSaveRequestedEvent evt)
     {
+        _save.OnboardingStep = _hud.OnboardingStep;
+
         if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
         {
             Warn($"Auto-save at campfire {evt.CampfireEntity} failed.");
@@ -1121,6 +1133,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Writes the save slot after a quest hand-in, so completed quests survive a restart (T5.3).</summary>
     private void OnQuestCompleted(QuestCompletedEvent evt)
     {
+        _save.OnboardingStep = _hud.OnboardingStep;
+
         if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
         {
             Warn($"Auto-save after quest '{evt.QuestId}' failed.");
@@ -1160,6 +1174,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             }
 
             _save.Apply(player, next);
+            _hud.SetOnboardingStep(_save.OnboardingStep);
             _zoneTransitions.NewGamePlusCycle = next.NewGamePlusCycle;
             _telemetry.NewGamePlusCycle = next.NewGamePlusCycle;
             _lastCampfireZoneId = StartZoneId;
