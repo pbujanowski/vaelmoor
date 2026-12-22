@@ -290,6 +290,7 @@
   "settings.uiScale": "UI Scale",
   "settings.darkness": "Darkness Calibration",
   "settings.controlLegend": "Control Legend",
+  "settings.vibration": "Controller Vibration",
   "settings.on": "On",
   "settings.off": "Off",
   "settings.hint": "W/S: SELECT   A/D: ADJUST   ESC / B: BACK",

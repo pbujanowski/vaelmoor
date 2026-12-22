@@ -377,6 +377,11 @@ public sealed class MeleeCombatSystem : ISystem
 
             _events.Publish(new DamageDealtEvent(hit.SourceId, hit.TargetId, hit.Amount, hit.IsCrit, hit.HitDirection));
 
+            if (_players.Contains(hit.TargetId))
+            {
+                _events.Publish(new PlayerDamagedEvent(hit.TargetId, hit.Amount, hit.HitDirection));
+            }
+
             if (hit.Died)
             {
                 _events.Publish(new EntityDiedEvent(hit.TargetId, hit.SourceId));
