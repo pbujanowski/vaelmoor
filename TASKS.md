@@ -86,7 +86,7 @@
 ## Phase 11: Vertical Slice, Onboarding & Game Feel
 - [x] **T11.1:** External Asset Ingestion Completion & Repository Hygiene
 - [x] **T11.2:** Data-Driven Combat Tuning & Feedback Closure
-- [ ] **T11.3:** Enemy Role AI & Encounter Identity
+- [x] **T11.3:** Enemy Role AI & Encounter Identity
 - [ ] **T11.4:** First-Run Onboarding & Contextual Guidance
 - [ ] **T11.5:** Field Journal, Zone Map & Objective Wayfinding
 - [ ] **T11.6:** Campaign Flow, Boss Gating & Victory Integrity

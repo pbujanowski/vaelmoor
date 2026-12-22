@@ -110,6 +110,36 @@ public sealed class EnemyDefinition
 
     /// <summary>Dread added to a target hit by this enemy's projectile; <c>0</c> means no Dread (T6.5).</summary>
     public float ProjectileDread { get; init; }
+
+    /// <summary>Role identifier string from the data file (T11.3).</summary>
+    public string RoleId { get; init; } = string.Empty;
+
+    /// <summary>Combat role that drives spacing, guard and charge behavior (T11.3).</summary>
+    public EnemyRole Role { get; init; } = EnemyRole.Duelist;
+
+    /// <summary>Attack rhythm of the role (T11.3).</summary>
+    public EnemyAttackPattern AttackPattern { get; init; } = EnemyAttackPattern.SingleStrike;
+
+    /// <summary>Pack, territorial or solo behavior (T11.3).</summary>
+    public EnemyGroupBehavior GroupBehavior { get; init; } = EnemyGroupBehavior.Solo;
+
+    /// <summary>Distance in pixels the role tries to hold from its target (T11.3).</summary>
+    public float PreferredRange { get; init; }
+
+    /// <summary>Distance in pixels below which a ranged role backs away (T11.3).</summary>
+    public float RetreatRange { get; init; }
+
+    /// <summary>Chance in the <c>0..1</c> range that the role raises its guard when eligible (T11.3).</summary>
+    public float GuardProbability { get; init; } = 1f;
+
+    /// <summary>Number of swings in one attack pattern (T11.3).</summary>
+    public int ComboHits { get; init; } = 1;
+
+    /// <summary>Windup multiplier of follow-up swings in a combo or volley (T11.3).</summary>
+    public float ComboWindupScale { get; init; } = 1f;
+
+    /// <summary>Recovery multiplier of follow-up swings in a combo or volley (T11.3).</summary>
+    public float ComboRecoveryScale { get; init; } = 1f;
 }
 
 /// <summary>
@@ -394,7 +424,24 @@ public static partial class DataLoader
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        return new AIComponent(definition.Archetype.ToString(), spawnOrigin, definition.AggroRange, definition.AttackRange);
+        AIComponent ai = new(definition.Archetype.ToString(), spawnOrigin, definition.AggroRange, definition.AttackRange)
+        {
+            RoleId = definition.RoleId ?? string.Empty,
+            Role = definition.Role,
+            AttackPattern = definition.AttackPattern,
+            GroupBehavior = definition.GroupBehavior,
+            PreferredRange = definition.PreferredRange > 0f ? definition.PreferredRange : definition.AttackRange,
+            RetreatRange = MathF.Max(definition.RetreatRange, 0f),
+            GuardProbability = Math.Clamp(definition.GuardProbability, 0f, 1f),
+            ComboHits = Math.Max(definition.ComboHits, 1),
+            ComboWindupScale = definition.ComboWindupScale > 0f ? definition.ComboWindupScale : 1f,
+            ComboRecoveryScale = definition.ComboRecoveryScale > 0f ? definition.ComboRecoveryScale : 1f,
+            BaseWindupDuration = definition.WindupDuration,
+            BaseActiveDuration = definition.ActiveDuration,
+            BaseRecoveryDuration = definition.RecoveryDuration,
+        };
+
+        return ai;
     }
 
     /// <summary>Loads the shipped Ashen Pilgrimage rules from <c>{AppContext.BaseDirectory}/Data/Progression/new_game_plus.json</c>.</summary>
@@ -555,10 +602,15 @@ public static partial class DataLoader
         entities.AddComponent(enemy, new SpriteAnimationComponent(AnimationClip.Idle));
 
         // Intelligent humanoids (Cultist, Deserter Bandit, archers) fight with the Gothic directional guard and a
-        // detached weapon/shield layer; beasts and monsters stay unguarded (T7.1b).
-        if (definition.Archetype == EnemyArchetype.Human)
+        // detached weapon/shield layer; beasts stay unguarded. A role with guardProbability above zero (for
+        // example the SwampLurker ambusher) also gets the guard component (T7.1b, T11.3).
+        if (definition.Archetype == EnemyArchetype.Human || definition.GuardProbability > 0f)
         {
             entities.AddComponent(enemy, new DefenseComponent(DefensiveStyle.ParryBlock) { GuardCapable = true });
+        }
+
+        if (definition.Archetype == EnemyArchetype.Human)
+        {
             entities.AddComponent(enemy, new VisualTransformComponent(HumanoidWeaponTextureKey, HumanoidShieldTextureKey));
         }
 
@@ -805,6 +857,76 @@ public static partial class DataLoader
             return false;
         }
 
+        string roleText = !string.IsNullOrWhiteSpace(dto.Role) ? dto.Role.Trim() : (dto.BehaviorId ?? string.Empty).Trim();
+        EnemyRole role;
+
+        if (roleText.Length == 0)
+        {
+            // Legacy entries without a role keep their old behavior: ranged enemies kite, melee enemies duel.
+            role = dto.AttackRange > RangedEnemyRangeThreshold ? EnemyRole.Skirmisher : EnemyRole.Duelist;
+            roleText = role.ToString();
+        }
+        else if (!Enum.TryParse(roleText, ignoreCase: true, out role) || !Enum.IsDefined(role))
+        {
+            warn($"Skipping enemy '{id}' in {path}: unknown role '{roleText}'.");
+            return false;
+        }
+
+        EnemyAttackPattern attackPattern = EnemyAttackPattern.SingleStrike;
+
+        if (!string.IsNullOrWhiteSpace(dto.AttackPattern)
+            && (!Enum.TryParse(dto.AttackPattern.Trim(), ignoreCase: true, out attackPattern) || !Enum.IsDefined(attackPattern)))
+        {
+            warn($"Skipping enemy '{id}' in {path}: unknown attackPattern '{dto.AttackPattern}'.");
+            return false;
+        }
+
+        EnemyGroupBehavior groupBehavior = EnemyGroupBehavior.Solo;
+
+        if (!string.IsNullOrWhiteSpace(dto.GroupBehavior)
+            && (!Enum.TryParse(dto.GroupBehavior.Trim(), ignoreCase: true, out groupBehavior) || !Enum.IsDefined(groupBehavior)))
+        {
+            warn($"Skipping enemy '{id}' in {path}: unknown groupBehavior '{dto.GroupBehavior}'.");
+            return false;
+        }
+
+        float preferredRange = dto.PreferredRange ?? dto.AttackRange;
+        float retreatRange = dto.RetreatRange ?? 0f;
+        float guardProbability = dto.GuardProbability ?? (archetype == EnemyArchetype.Human ? 1f : 0f);
+        int comboHits = dto.ComboHits ?? 1;
+        float comboWindupScale = dto.ComboWindupScale ?? 1f;
+        float comboRecoveryScale = dto.ComboRecoveryScale ?? 1f;
+
+        if (!float.IsFinite(preferredRange) || preferredRange < 0f || preferredRange > dto.AggroRange)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'preferredRange' must be between 0 and 'aggroRange'.");
+            return false;
+        }
+
+        if (!float.IsFinite(retreatRange) || retreatRange < 0f || retreatRange > dto.AttackRange)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'retreatRange' must be between 0 and 'attackRange'.");
+            return false;
+        }
+
+        if (!float.IsFinite(guardProbability) || guardProbability < 0f || guardProbability > 1f)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'guardProbability' must be between 0 and 1.");
+            return false;
+        }
+
+        if (comboHits < 1)
+        {
+            warn($"Skipping enemy '{id}' in {path}: 'comboHits' must be at least 1.");
+            return false;
+        }
+
+        if (!float.IsFinite(comboWindupScale) || comboWindupScale <= 0f || !float.IsFinite(comboRecoveryScale) || comboRecoveryScale <= 0f)
+        {
+            warn($"Skipping enemy '{id}' in {path}: combo timing scales must be positive.");
+            return false;
+        }
+
         definition = new EnemyDefinition
         {
             Id = id,
@@ -826,6 +948,16 @@ public static partial class DataLoader
             DropTableId = dto.DropTableId.Trim(),
             BiomeTags = CopyBiomeTags(dto.BiomeTags),
             ProjectileDread = dto.ProjectileDread,
+            RoleId = roleText,
+            Role = role,
+            AttackPattern = attackPattern,
+            GroupBehavior = groupBehavior,
+            PreferredRange = preferredRange,
+            RetreatRange = retreatRange,
+            GuardProbability = guardProbability,
+            ComboHits = comboHits,
+            ComboWindupScale = comboWindupScale,
+            ComboRecoveryScale = comboRecoveryScale,
         };
 
         return true;
@@ -947,6 +1079,26 @@ public static partial class DataLoader
         public string[]? BiomeTags { get; set; }
 
         public float ProjectileDread { get; set; }
+
+        public string? Role { get; set; }
+
+        public string? BehaviorId { get; set; }
+
+        public string? AttackPattern { get; set; }
+
+        public string? GroupBehavior { get; set; }
+
+        public float? PreferredRange { get; set; }
+
+        public float? RetreatRange { get; set; }
+
+        public float? GuardProbability { get; set; }
+
+        public int? ComboHits { get; set; }
+
+        public float? ComboWindupScale { get; set; }
+
+        public float? ComboRecoveryScale { get; set; }
     }
 
     private sealed class ClassDefinitionDto

@@ -39,8 +39,8 @@
       "ambientAudioKey": "ambient_woods",
       "biomeTags": [ "Forest" ],
       "enemyWeights": {
-        "Beast": 50,
-        "Human": 50
+        "Beast": 45,
+        "Human": 55
       },
       "ambientDarkness": 0.45,
       "lanternLightRadius": 260,
@@ -74,9 +74,9 @@
       "ambientAudioKey": "ambient_swamp",
       "biomeTags": [ "Mire" ],
       "enemyWeights": {
-        "Monster": 70,
-        "Beast": 30,
-        "Human": 25
+        "Monster": 65,
+        "Beast": 20,
+        "Human": 30
       },
       "ambientDarkness": 0.75,
       "lanternLightRadius": 240,
