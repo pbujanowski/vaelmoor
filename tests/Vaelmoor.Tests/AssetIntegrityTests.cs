@@ -40,7 +40,6 @@ public sealed class AssetIntegrityTests
         "zone_camp_ground",
         "zone_woods_ground",
         "zone_swamp_ground",
-        "tile_swamp_ground",
     };
 
     /// <summary>Every sprite required by T7.1, including existing entities, tiles, boss, and detached gear.</summary>
@@ -76,7 +75,6 @@ public sealed class AssetIntegrityTests
         "wall_camp",
         "wall_woods",
         "wall_swamp",
-        "tile_swamp_ground",
         "zone_camp_ground",
         "zone_woods_ground",
         "zone_swamp_ground",

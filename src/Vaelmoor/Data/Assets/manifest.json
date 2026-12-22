@@ -153,7 +153,6 @@
     { "key": "world_portal", "path": "Sprites/world_portal.png" },
     { "key": "loot_drop", "path": "Sprites/loot_drop.png" },
     { "key": "npc_marker", "path": "Sprites/npc_marker.png" },
-    { "key": "tile_swamp_ground", "path": "Sprites/tile_swamp_ground.png" },
     { "key": "zone_camp_ground", "path": "Sprites/zone_camp_ground.png" },
     { "key": "zone_woods_ground", "path": "Sprites/zone_woods_ground.png" },
     { "key": "zone_swamp_ground", "path": "Sprites/zone_swamp_ground.png" },
