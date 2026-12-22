@@ -88,7 +88,7 @@
 - [x] **T11.2:** Data-Driven Combat Tuning & Feedback Closure
 - [x] **T11.3:** Enemy Role AI & Encounter Identity
 - [x] **T11.4:** First-Run Onboarding & Contextual Guidance
-- [ ] **T11.5:** Field Journal, Zone Map & Objective Wayfinding
+- [x] **T11.5:** Field Journal, Zone Map & Objective Wayfinding
 - [ ] **T11.6:** Campaign Flow, Boss Gating & Victory Integrity
 - [ ] **T11.7:** Vertical Slice Playtest Telemetry & Balance Baseline
 

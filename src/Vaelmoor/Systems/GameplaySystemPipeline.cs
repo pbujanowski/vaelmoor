@@ -93,7 +93,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(telemetry);
         world.AddSystem(campfire);
         world.AddSystem(new InteractionSystem(entities, events, input, quests, progression, items));
-        world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera));
+        world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera, events, quests));
         world.AddSystem(death);
         world.AddSystem(new AnimationSystem(entities, events));
         FloatingTextSystem floatingText = graphicsDevice is null

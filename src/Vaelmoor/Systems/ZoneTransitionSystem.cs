@@ -29,6 +29,8 @@ public sealed class ZoneTransitionSystem : ISystem
     private readonly ZoneTransitionService _transitions;
     private readonly InputService? _input;
     private readonly Camera2D? _camera;
+    private readonly EventBus? _events;
+    private readonly QuestService? _quests;
 
     private float _cooldown;
     private bool _insidePortal;
@@ -37,7 +39,9 @@ public sealed class ZoneTransitionSystem : ISystem
         EntityManager entities,
         ZoneTransitionService transitions,
         InputService? input = null,
-        Camera2D? camera = null)
+        Camera2D? camera = null,
+        EventBus? events = null,
+        QuestService? quests = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(transitions);
@@ -45,6 +49,8 @@ public sealed class ZoneTransitionSystem : ISystem
         _transitions = transitions;
         _input = input;
         _camera = camera;
+        _events = events;
+        _quests = quests;
 
         _transforms = entities.GetPool<TransformComponent>();
         _colliders = entities.GetPool<ColliderComponent>();
@@ -85,6 +91,21 @@ public sealed class ZoneTransitionSystem : ISystem
                 // Leaving every portal re-arms the edge trigger.
                 _insidePortal = false;
                 continue;
+            }
+
+            // A quest-sealed portal reports a readable localized reason once per approach (T11.5).
+            if (!string.IsNullOrWhiteSpace(portal.PrerequisiteQuestId)
+                && _quests is not null
+                && _quests.GetState(portal.PrerequisiteQuestId) != QuestState.Completed)
+            {
+                if (!_insidePortal)
+                {
+                    _insidePortal = true;
+                    Vector2 portalPosition = _transforms.Get(portalEntity).Position;
+                    _events?.Publish(new WorldPropMessageEvent(player, portalPosition, WorldPropMessageKind.PortalLocked));
+                }
+
+                return;
             }
 
             if (_insidePortal || _cooldown > 0f)
