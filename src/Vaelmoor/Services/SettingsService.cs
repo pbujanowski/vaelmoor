@@ -114,6 +114,7 @@ public sealed class SettingsService
         ApplyUiScale();
         ApplyDarknessOffset();
         ApplyLegendVisibility();
+        ApplyTutorialHints();
 
         if (applyDisplay)
         {
@@ -231,6 +232,14 @@ public sealed class SettingsService
         Save();
     }
 
+    /// <summary>Shows or hides the first-run contextual hints, applies it to the HUD and persists it (T11.4).</summary>
+    public void SetShowTutorialHints(bool enabled)
+    {
+        Settings.ShowTutorialHints = enabled;
+        ApplyTutorialHints();
+        Save();
+    }
+
     /// <summary>Writes the current preferences to <see cref="SettingsPath"/>; persistence is best-effort.</summary>
     public void Save()
     {
@@ -303,6 +312,11 @@ public sealed class SettingsService
         {
             _controlLegend?.SetLegendVisible(Settings.ShowControlLegend);
         }
+    }
+
+    private void ApplyTutorialHints()
+    {
+        _hudRenderer?.SetTutorialHintsEnabled(Settings.ShowTutorialHints);
     }
 
     private void ApplyDisplay()

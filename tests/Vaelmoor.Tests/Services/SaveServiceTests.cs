@@ -476,6 +476,44 @@ public sealed class SaveServiceTests : IDisposable
         Assert.Equal(10, data.CurrentXP);
     }
 
+    [Fact]
+    public void CaptureWritesAndApplyRestoresOnboardingStep()
+    {
+        int player = CreatePlayer();
+        _service.OnboardingStep = 3;
+
+        SaveData data = Assert.IsType<SaveData>(_service.Capture(player));
+        Assert.Equal(3, data.OnboardingStep);
+
+        Assert.True(_service.Save(data));
+        _service.OnboardingStep = 0;
+        Assert.True(_service.TryLoad(player));
+        Assert.Equal(3, _service.OnboardingStep);
+    }
+
+    [Fact]
+    public void ApplyClampsOnboardingStepAndResetClearsIt()
+    {
+        int player = CreatePlayer();
+
+        Assert.True(_service.Apply(player, new SaveData { OnboardingStep = 99 }));
+        Assert.Equal(Vaelmoor.UI.OnboardingDirector.CompletedStepIndex, _service.OnboardingStep);
+
+        _service.ResetOnboarding();
+        Assert.Equal(0, _service.OnboardingStep);
+    }
+
+    [Fact]
+    public void NewGamePlusClearsOnboardingStep()
+    {
+        SaveData current = new() { ClassId = "Vanguard", MaxHealth = 100f, MaxStamina = 80f, OnboardingStep = 5 };
+
+        SaveData next = Assert.IsType<SaveData>(_service.CreateNewGamePlusSave(current));
+
+        Assert.Equal(0, next.OnboardingStep);
+        Assert.Equal(1, next.NewGamePlusCycle);
+    }
+
     private int CreatePlayer()
     {
         int player = _entities.CreateEntity();

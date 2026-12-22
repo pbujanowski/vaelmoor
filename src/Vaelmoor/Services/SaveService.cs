@@ -114,6 +114,10 @@ public sealed class SaveService : IDisposable
     /// <summary>True once the campaign was completed at least once; persisted across saves (T8.5).</summary>
     public bool HasCompletedCampaign { get; private set; }
 
+    /// <summary>First-run hint step stored in the next snapshot (T11.4); 0 for a fresh run.</summary>
+    public int OnboardingStep { get; set; }
+
+
     /// <summary>Directory that holds the save file.</summary>
     public string SaveDirectory { get; }
 
@@ -250,6 +254,7 @@ public sealed class SaveService : IDisposable
         data.AllDamageMultiplier = stats.AllDamageMultiplier;
         data.MinDreadFloor = stats.MinDreadFloor;
         data.NewGamePlusCycle = Math.Max(NewGamePlusCycle, 0);
+        data.OnboardingStep = Math.Clamp(OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
         data.HasCompletedCampaign = HasCompletedCampaign;
 
         if (_telemetry is not null)
@@ -392,6 +397,7 @@ public sealed class SaveService : IDisposable
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
         NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0);
+        OnboardingStep = Math.Clamp(data.OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
         HasCompletedCampaign |= data.HasCompletedCampaign;
 
         if (_telemetry is not null)
@@ -473,6 +479,12 @@ public sealed class SaveService : IDisposable
 
         Save(next);
         return next;
+    }
+
+    /// <summary>Clears the persisted onboarding progress for a fresh New Game (T11.4).</summary>
+    public void ResetOnboarding()
+    {
+        OnboardingStep = 0;
     }
 
     /// <summary>Removes the victory subscription. The event bus keeps no reference to the service afterwards.</summary>

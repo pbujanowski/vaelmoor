@@ -115,6 +115,9 @@ public sealed class GameSettings
     /// <summary>Whether the HUD control legend is shown (T7.3).</summary>
     public bool ShowControlLegend { get; set; } = true;
 
+    /// <summary>Whether first-run contextual tutorial hints are shown (T11.4).</summary>
+    public bool ShowTutorialHints { get; set; } = true;
+
     /// <summary>Whether GamePad haptic vibration feedback is enabled (T10.10).</summary>
     public bool VibrationEnabled { get; set; } = true;
 

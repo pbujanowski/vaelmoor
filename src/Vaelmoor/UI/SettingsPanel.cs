@@ -49,8 +49,11 @@ public sealed class SettingsPanel : IDisposable
     /// <summary>Controller vibration toggle row index (T10.10).</summary>
     public const int VibrationRow = 10;
 
+    /// <summary>First-run tutorial hints toggle row index (T11.4).</summary>
+    public const int TutorialHintsRow = 11;
+
     /// <summary>Total number of settings rows.</summary>
-    public const int RowCount = 11;
+    public const int RowCount = 12;
 
     /// <summary>Repeat delay while an axis stays pushed.</summary>
     public const float RepeatDelay = 0.25f;
@@ -240,6 +243,10 @@ public sealed class SettingsPanel : IDisposable
             case VibrationRow:
                 _settings.SetVibrationEnabled(!settings.VibrationEnabled);
                 break;
+
+            case TutorialHintsRow:
+                _settings.SetShowTutorialHints(!settings.ShowTutorialHints);
+                break;
         }
     }
 
@@ -360,6 +367,10 @@ public sealed class SettingsPanel : IDisposable
 
             case VibrationRow:
                 DrawStringRight(spriteBatch, pixel, settings.VibrationEnabled ? _onLabel : _offLabel, right, y, _valueColor);
+                break;
+
+            case TutorialHintsRow:
+                DrawStringRight(spriteBatch, pixel, settings.ShowTutorialHints ? _onLabel : _offLabel, right, y, _valueColor);
                 break;
         }
     }
@@ -527,6 +538,7 @@ public sealed class SettingsPanel : IDisposable
         _rowLabels[DarknessRow] = _localization.Get("settings.darkness");
         _rowLabels[ControlLegendRow] = _localization.Get("settings.controlLegend");
         _rowLabels[VibrationRow] = _localization.Get("settings.vibration");
+        _rowLabels[TutorialHintsRow] = _localization.Get("settings.tutorialHints");
         _displayModeLabels[0] = _localization.Get("settings.display.windowed");
         _displayModeLabels[1] = _localization.Get("settings.display.borderless");
         _displayModeLabels[2] = _localization.Get("settings.display.exclusive");

@@ -164,4 +164,7 @@ public sealed class SaveData
 
     /// <summary>Play time of the run in seconds (T8.5).</summary>
     public float PlayTimeSeconds { get; set; }
+
+    /// <summary>First-run hint step that was completed last (T11.4); 0 for a new game, 6 when all hints are done.</summary>
+    public int OnboardingStep { get; set; }
 }
