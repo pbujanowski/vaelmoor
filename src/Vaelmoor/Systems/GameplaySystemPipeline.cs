@@ -87,7 +87,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(worldProps);
         world.AddSystem(new MeleeCombatSystem(entities, events, camera, items));
         world.AddSystem(new DefenseSystem(entities, events, input));
-        world.AddSystem(new ProjectileSystem(entities, events, items));
+        world.AddSystem(new ProjectileSystem(entities, events, items, camera));
         world.AddSystem(loot);
         world.AddSystem(progression);
         world.AddSystem(telemetry);

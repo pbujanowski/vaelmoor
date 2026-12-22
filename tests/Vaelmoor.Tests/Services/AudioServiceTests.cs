@@ -42,21 +42,66 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(1, _events.SubscriberCount<DreadThresholdChangedEvent>());
         Assert.Equal(1, _events.SubscriberCount<PhantomSoundEvent>());
         Assert.Equal(1, _events.SubscriberCount<ZoneChangedEvent>());
+        Assert.Equal(1, _events.SubscriberCount<DodgeEvent>());
+        Assert.Equal(1, _events.SubscriberCount<EnemyAttackWindupEvent>());
     }
 
     [Fact]
-    public void DamageEventPlaysTheSwingCuePitchedAndDistanceScaled()
+    public void DamageEventPlaysTheLightImpactCuePitchedAndDistanceScaled()
     {
         int player = CreatePlayer(Vector2.Zero);
         int enemy = CreateEntity(new Vector2(450f, 0f));
         _audio.Update(0f);
 
-        _events.Publish(new DamageDealtEvent(enemy, player, 20f, isCrit: false, new Vector2(-1f, 0f)));
+        _events.Publish(new DamageDealtEvent(enemy, player, 10f, isCrit: false, new Vector2(-1f, 0f)));
 
         PlayCall call = Assert.Single(_output.Plays);
-        Assert.Equal(AudioService.SwingCue, call.Key);
+        Assert.Equal(AudioService.HitLightCue, call.Key);
         Assert.Equal(0.5f, call.Volume, precision: 3);
-        Assert.Equal(AudioService.GetDamagePitch(20f) + AudioService.GetDistancePitch(450f, AudioService.DefaultHearingDistance), call.Pitch, precision: 3);
+        Assert.Equal(AudioService.GetDamagePitch(10f) + AudioService.GetDistancePitch(450f, AudioService.DefaultHearingDistance), call.Pitch, precision: 3);
+    }
+
+    [Fact]
+    public void HeavyAndCriticalDamageEventsPlayTheirDedicatedCues()
+    {
+        CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new DamageDealtEvent(1, 2, AudioService.HeavyHitThreshold, isCrit: false, Vector2.UnitX));
+        _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: true, Vector2.UnitX));
+
+        Assert.Equal(2, _output.Plays.Count);
+        Assert.Equal(AudioService.HitHeavyCue, _output.Plays[0].Key);
+        Assert.Equal(AudioService.BackstabCriticalCue, _output.Plays[1].Key);
+    }
+
+    [Fact]
+    public void BlockedHitPlaysBlockThudWhileParryAndEvadeDoNotDuplicateCues()
+    {
+        CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new HitDefendedEvent(0, 1, DefenseOutcome.Blocked));
+        _events.Publish(new HitDefendedEvent(0, 1, DefenseOutcome.Evaded));
+
+        PlayCall call = Assert.Single(_output.Plays);
+        Assert.Equal(AudioService.BlockThudCue, call.Key);
+    }
+
+    [Fact]
+    public void DodgeBackstepAndEnemyWindupAreCuedFromTheirEvents()
+    {
+        CreatePlayer(Vector2.Zero);
+        _audio.Update(0f);
+
+        _events.Publish(new DodgeEvent(0, Vector2.Zero));
+        _events.Publish(new BackstepEvent(0, Vector2.Zero));
+        _events.Publish(new EnemyAttackWindupEvent(7, Vector2.Zero));
+
+        Assert.Equal(3, _output.Plays.Count);
+        Assert.Equal(AudioService.DodgeCue, _output.Plays[0].Key);
+        Assert.Equal(AudioService.BackstepCue, _output.Plays[1].Key);
+        Assert.Equal(AudioService.EnemyAttackWindupCue, _output.Plays[2].Key);
     }
 
     [Fact]
@@ -92,7 +137,7 @@ public sealed class AudioServiceTests : IDisposable
 
         _events.Publish(new EntityDiedEvent(player, player));
         _events.Publish(new ItemCollectedEvent(player, "GraveMoss", 1));
-        _events.Publish(new HitDefendedEvent(player, player, DefenseOutcome.Blocked));
+        _events.Publish(new HitDefendedEvent(player, player, DefenseOutcome.Parried));
 
         Assert.Equal(3, _output.Plays.Count);
         Assert.Equal(AudioService.DeathCue, _output.Plays[0].Key);
@@ -233,6 +278,8 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(0, _events.SubscriberCount<DreadThresholdChangedEvent>());
         Assert.Equal(0, _events.SubscriberCount<PhantomSoundEvent>());
         Assert.Equal(0, _events.SubscriberCount<ZoneChangedEvent>());
+        Assert.Equal(0, _events.SubscriberCount<DodgeEvent>());
+        Assert.Equal(0, _events.SubscriberCount<EnemyAttackWindupEvent>());
         Assert.True(_output.Disposed);
 
         _events.Publish(new DamageDealtEvent(0, 0, 10f, isCrit: false, Vector2.UnitX));
@@ -325,6 +372,73 @@ public sealed class AudioServiceTests : IDisposable
         int entity = _entities.CreateEntity();
         _entities.AddComponent(entity, new TransformComponent(position));
         return entity;
+    }
+
+    [Fact]
+    public void CombatFeedbackEventDispatchAllocatesNothing()
+    {
+        CreatePlayer(Vector2.Zero);
+        CountingAudioOutput output = new();
+        using AudioService audio = new(_entities, _events, output, crossfadeSeconds: 1f);
+        _audio.Dispose();
+
+        for (int i = 0; i < 10; i++)
+        {
+            PublishCombatFeedback();
+        }
+
+        int playsBefore = output.PlayCount;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            PublishCombatFeedback();
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+        Assert.True(output.PlayCount - playsBefore >= 500);
+    }
+
+    private void PublishCombatFeedback()
+    {
+        _events.Publish(new DamageDealtEvent(0, 1, 10f, isCrit: false, Vector2.UnitX));
+        _events.Publish(new DamageDealtEvent(0, 1, 25f, isCrit: false, Vector2.UnitX));
+        _events.Publish(new DamageDealtEvent(0, 1, 5f, isCrit: true, Vector2.UnitX));
+        _events.Publish(new HitDefendedEvent(0, 1, DefenseOutcome.Blocked));
+        _events.Publish(new DodgeEvent(0, Vector2.Zero));
+        _events.Publish(new BackstepEvent(0, Vector2.Zero));
+        _events.Publish(new EnemyAttackWindupEvent(1, Vector2.UnitX));
+    }
+
+    private sealed class CountingAudioOutput : IAudioOutput
+    {
+        public int PlayCount { get; private set; }
+
+        public void Play(string key, float volume, float pitch)
+        {
+            PlayCount++;
+        }
+
+        public void StartLoop(string key, float volume)
+        {
+        }
+
+        public void SetLoopVolume(string key, float volume)
+        {
+        }
+
+        public void StopLoop(string key)
+        {
+        }
+
+        public void StopAll()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     private readonly record struct PlayCall(string Key, float Volume, float Pitch);

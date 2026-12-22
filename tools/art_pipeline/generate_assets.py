@@ -2713,6 +2713,120 @@ def _sfx_telegraph_glint() -> list[float]:
     return samples
 
 
+def _sfx_hit_light() -> list[float]:
+    """Short dry impact of a light strike (T11.2)."""
+    rng = random.Random(0x1A17)
+    length = int(0.16 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        noise += 0.45 * ((rng.random() * 2.0 - 1.0) - noise)
+        crack = noise * math.exp(-48.0 * time) * 0.65
+        body = math.sin(TAU * 164.0 * time) * math.exp(-36.0 * time) * 0.42
+        click = math.sin(TAU * 1180.0 * time) * math.exp(-85.0 * time) * 0.2
+        samples.append((crack + body + click) * min(1.0, progress * 1800.0))
+
+    return samples
+
+
+def _sfx_hit_heavy() -> list[float]:
+    """Low, weighty impact of a heavy or critical strike (T11.2)."""
+    rng = random.Random(0x4EAF)
+    length = int(0.28 * AUDIO_RATE)
+    samples = []
+    noise = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        noise += 0.24 * ((rng.random() * 2.0 - 1.0) - noise)
+        crack = noise * math.exp(-30.0 * time) * 0.7
+        body = math.sin(TAU * (92.0 - 26.0 * progress) * time) * math.exp(-20.0 * time) * 0.75
+        ring = math.sin(TAU * 246.0 * time) * math.exp(-26.0 * time) * 0.22
+        samples.append((crack + body + ring) * min(1.0, progress * 1400.0))
+
+    return samples
+
+
+def _sfx_block_thud() -> list[float]:
+    """Dull wooden/heavy thud of a strike caught by a raised block (T11.2)."""
+    rng = random.Random(0xB10C)
+    length = int(0.2 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        thud = math.sin(TAU * (132.0 - 34.0 * progress) * time) * math.exp(-28.0 * time) * 0.7
+        knock = (rng.random() * 2.0 - 1.0) * math.exp(-110.0 * time) * 0.35
+        scrape = math.sin(TAU * 388.0 * time) * math.exp(-52.0 * time) * 0.12
+        samples.append((thud + knock + scrape) * min(1.0, progress * 1200.0))
+
+    return samples
+
+
+def _sfx_backstab_critical() -> list[float]:
+    """Sharp metallic sting with a low punch for backstab and critical hits (T11.2)."""
+    rng = random.Random(0xC817)
+    length = int(0.34 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        punch = math.sin(TAU * (104.0 - 32.0 * progress) * time) * math.exp(-22.0 * time) * 0.55
+        sting = 0.0
+
+        for partial, decay in ((784.0, 18.0), (1175.0, 22.0), (1760.0, 28.0), (2637.0, 36.0)):
+            sting += math.sin(TAU * partial * time) * math.exp(-decay * time) * 0.12
+
+        slit = (rng.random() * 2.0 - 1.0) * math.exp(-95.0 * time) * 0.42
+        samples.append((punch + sting + slit) * min(1.0, progress * 1500.0))
+
+    return samples
+
+
+def _sfx_dodge() -> list[float]:
+    """Quick cloth-and-boot swish of a class dodge (T11.2)."""
+    rng = random.Random(0xD06E)
+    length = int(0.2 * AUDIO_RATE)
+    samples = []
+    low = 0.0
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        cutoff = 0.08 + 0.42 * math.sin(math.pi * progress)
+        low += cutoff * ((rng.random() * 2.0 - 1.0) - low)
+        swish = low * math.sin(math.pi * progress) ** 1.2
+        step = math.sin(TAU * (150.0 - 45.0 * progress) * time) * math.exp(-36.0 * time) * 0.24
+        samples.append((swish * 1.35 + step) * min(1.0, progress * 900.0))
+
+    return samples
+
+
+def _sfx_enemy_attack_windup() -> list[float]:
+    """Rising low warning growl of an enemy attack windup (T11.2)."""
+    length = int(0.3 * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        progress = index / length
+        swell = progress ** 1.6 * (1.0 - progress ** 6.0)
+        growl = (
+            math.sin(TAU * (78.0 + 42.0 * progress) * time) * 0.42
+            + math.sin(TAU * (156.0 + 84.0 * progress) * time) * 0.18
+            + math.sin(TAU * (234.0 + 126.0 * progress) * time) * 0.08
+        )
+        samples.append(growl * swell)
+
+    return samples
+
+
 def _soft_footstep_noise(rng: random.Random, length: int, cutoff: float, brown_mix: float) -> list[float]:
     """Low-pass filtered brown/pink noise bed for soft organic footsteps (T10.3)."""
     white = []
@@ -3052,6 +3166,12 @@ def build_audio() -> None:
     effects = {
         "sfx_sword_swing": _sfx_sword_swing,
         "sfx_parry": _sfx_parry,
+        "sfx_hit_light": _sfx_hit_light,
+        "sfx_hit_heavy": _sfx_hit_heavy,
+        "sfx_block_thud": _sfx_block_thud,
+        "sfx_backstab_critical": _sfx_backstab_critical,
+        "sfx_dodge": _sfx_dodge,
+        "sfx_enemy_attack_windup": _sfx_enemy_attack_windup,
         "sfx_guard_clank": _sfx_guard_clank,
         "sfx_guard_break": _sfx_guard_break,
         "sfx_backstep": _sfx_backstep,

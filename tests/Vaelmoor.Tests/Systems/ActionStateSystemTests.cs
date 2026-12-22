@@ -571,6 +571,55 @@ public sealed class ActionStateSystemTests
         Assert.Equal(ActionState.Idle, StateOf(enemy).CurrentState);
     }
 
+    [Fact]
+    public void CustomCombatTuningDrivesTimingsStaminaAndInputBuffer()
+    {
+        EntityManager entities = new();
+        FakeInputSource source = new();
+        InputService input = new(source);
+        CombatTuningConfig config = new()
+        {
+            Action = new ActionTuning
+            {
+                AttackStaminaCost = 7f,
+                AttackWindupDuration = 0.31f,
+                AttackActiveDuration = 0.14f,
+                AttackRecoveryDuration = 0.42f,
+                InputBufferWindow = 0.25f,
+            },
+        };
+        ActionStateSystem system = new(entities, input, combatConfig: config);
+
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero, new Vector2(1f, 0f)));
+        entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentStamina = 100f,
+            MaxStamina = 100f,
+        });
+
+        source.Keyboard = new KeyboardState(Keys.J);
+        input.Update();
+        system.Update(FrameTime);
+
+        ActionStateComponent state = entities.GetPool<ActionStateComponent>().Get(player);
+        Assert.Equal(ActionState.Attacking, state.CurrentState);
+        Assert.Equal(0.31f, state.WindupDuration, 4);
+        Assert.Equal(0.14f, state.ActiveDuration, 4);
+        Assert.Equal(0.42f, state.RecoveryDuration, 4);
+        Assert.Equal(100f - 7f, entities.GetPool<StatsComponent>().Get(player).CurrentStamina, 3);
+
+        source.Keyboard = new KeyboardState(Keys.Space, Keys.D);
+        input.Update();
+        system.Update(FrameTime);
+
+        ActionStateComponent buffered = entities.GetPool<ActionStateComponent>().Get(player);
+        Assert.Equal(0.25f, buffered.BufferTimer, 4);
+        Assert.Equal(ActionState.Dodging, buffered.BufferedAction);
+    }
+
     private int CreatePlayer(
         bool hasStats = true,
         float stamina = 100f,

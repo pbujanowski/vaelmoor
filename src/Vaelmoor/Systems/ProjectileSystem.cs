@@ -81,12 +81,25 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly EventBus _events;
+    private readonly Camera2D? _camera;
+    private readonly CombatTuningConfig _tuning;
 
     // Reused every frame; the buffers only grow when a frame destroys more entities than ever before.
     private readonly List<int> _toDestroy = new(InitialDestroyCapacity);
     private readonly List<int> _expiredSlows = new(InitialDestroyCapacity);
 
-    public ProjectileSystem(EntityManager entities, EventBus events, IReadOnlyDictionary<string, ItemDefinition>? items = null)
+    /// <summary>Seconds left of the hitstop started by the last player projectile hit.</summary>
+    public float HitstopRemaining { get; private set; }
+
+    /// <summary>True while a player projectile hit is still freezing the action.</summary>
+    public bool IsHitstopActive => HitstopRemaining > 0f;
+
+    public ProjectileSystem(
+        EntityManager entities,
+        EventBus events,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null,
+        Camera2D? camera = null,
+        CombatTuningConfig? combatConfig = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -107,6 +120,8 @@ public sealed class ProjectileSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _items = items;
         _events = events;
+        _camera = camera;
+        _tuning = combatConfig ?? DataLoader.CombatDefaults;
 
         _events.Subscribe<SnapShotFiredEvent>(OnSnapShotFired);
     }
@@ -115,6 +130,7 @@ public sealed class ProjectileSystem : ISystem
     {
         float step = MathF.Max(dt, 0f);
 
+        AdvanceHitstop(step);
         TickSlows(step);
         AdvanceProjectiles(step);
         SpawnFromActiveShooters();
@@ -184,7 +200,7 @@ public sealed class ProjectileSystem : ISystem
             SpawnProjectile(
                 shooter,
                 shooterFaction.Faction,
-                shooterTransform.Position + (direction * MuzzleOffset),
+                shooterTransform.Position + (direction * _tuning.Projectile.MuzzleOffset),
                 direction,
                 weapon.ProjectileSpeed > 0f ? weapon.ProjectileSpeed : RangedWeaponComponent.DefaultProjectileSpeed,
                 MathF.Max(weapon.Damage, 0f),
@@ -249,7 +265,7 @@ public sealed class ProjectileSystem : ISystem
 
             Vector2 toCandidateDirection = toCandidate / MathF.Sqrt(distanceSquared);
 
-            if (Vector2.Dot(forward, toCandidateDirection) < AimAssistDotThreshold)
+            if (Vector2.Dot(forward, toCandidateDirection) < _tuning.Projectile.AimAssistDotThreshold)
             {
                 continue;
             }
@@ -321,9 +337,10 @@ public sealed class ProjectileSystem : ISystem
     /// <summary>True when the projectile collider overlaps a solid collider at <paramref name="position"/>.</summary>
     private bool HitsSolidWall(int projectile, Vector2 position)
     {
+        int colliderSize = _tuning.Projectile.ProjectileColliderSize;
         ColliderComponent projectileCollider = _colliders.TryGet(projectile, out ColliderComponent own)
             ? own
-            : new ColliderComponent(ProjectileColliderSize, ProjectileColliderSize, isSolid: false);
+            : new ColliderComponent(colliderSize, colliderSize, isSolid: false);
 
         ReadOnlySpan<int> candidates = _colliders.Entities;
         ReadOnlySpan<ColliderComponent> colliders = _colliders.Components;
@@ -349,7 +366,7 @@ public sealed class ProjectileSystem : ISystem
     /// <summary>First hostile, living entity whose body the swept projectile segment crosses, or <see cref="EntityManager.InvalidEntity"/>.</summary>
     private int FindHitEntity(in ProjectileComponent data, Vector2 start, Vector2 end)
     {
-        float projectileRadius = ProjectileColliderSize * 0.5f;
+        float projectileRadius = _tuning.Projectile.ProjectileColliderSize * 0.5f;
         ReadOnlySpan<int> candidates = _factions.Entities;
         ReadOnlySpan<FactionComponent> factions = _factions.Components;
 
@@ -390,7 +407,7 @@ public sealed class ProjectileSystem : ISystem
             return MathF.Max(collider.Bounds.Width, collider.Bounds.Height) * 0.5f;
         }
 
-        return DefaultBodyRadius;
+        return _tuning.Projectile.DefaultBodyRadius;
     }
 
     /// <summary>Applies the damage, the optional slow and the damage/death events of one projectile hit.</summary>
@@ -423,8 +440,8 @@ public sealed class ProjectileSystem : ISystem
                 int rank = ownerSkills.GetRank("SilveredTips");
                 float ignore = rank switch
                 {
-                    1 => SilveredTipsIgnoreRank1,
-                    >= 2 => SilveredTipsIgnoreRank2,
+                    1 => _tuning.Projectile.SilveredTipsIgnoreRank1,
+                    >= 2 => _tuning.Projectile.SilveredTipsIgnoreRank2,
                     _ => 0f,
                 };
 
@@ -448,11 +465,17 @@ public sealed class ProjectileSystem : ISystem
             // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
             damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
+            ApplyProjectileKnockback(target, hitDirection);
             ApplyWeaponIgnite(data.OwnerId, target, ref stats);
 
             if (data.DreadOnHit > 0f)
             {
                 stats.CurrentDread = Math.Clamp(stats.CurrentDread + data.DreadOnHit, 0f, StatsComponent.MaxDread);
+            }
+
+            if (_players.Contains(data.OwnerId))
+            {
+                TriggerPlayerHitFeedback();
             }
 
             _events.Publish(new DamageDealtEvent(data.OwnerId, target, damage, isCrit: false, hitDirection));
@@ -476,7 +499,7 @@ public sealed class ProjectileSystem : ISystem
 
             if (pinnedRank > 0)
             {
-                float duration = pinnedRank >= 2 ? PinnedDownDurationRank2 : PinnedDownDurationRank1;
+                float duration = pinnedRank >= 2 ? _tuning.Projectile.PinnedDownDurationRank2 : _tuning.Projectile.PinnedDownDurationRank1;
                 ApplyRoot(target, duration);
             }
         }
@@ -608,13 +631,13 @@ public sealed class ProjectileSystem : ISystem
         SpawnProjectile(
             evt.ShooterId,
             _factions.Get(evt.ShooterId).Faction,
-            _transforms.Get(evt.ShooterId).Position + (direction * MuzzleOffset),
+            _transforms.Get(evt.ShooterId).Position + (direction * _tuning.Projectile.MuzzleOffset),
             direction,
             RangedWeaponComponent.DefaultProjectileSpeed,
             MathF.Max(evt.Damage, 0f),
             evt.SlowFactor,
             MathF.Max(evt.SlowDuration, 0f),
-            SnapShotRange,
+            _tuning.Projectile.SnapShotRange,
             0f,
             true);
     }
@@ -635,7 +658,8 @@ public sealed class ProjectileSystem : ISystem
         int projectile = _entities.CreateEntity();
 
         _entities.AddComponent(projectile, new TransformComponent(position, direction));
-        _entities.AddComponent(projectile, new ColliderComponent(ProjectileColliderSize, ProjectileColliderSize, isSolid: false));
+        int colliderSize = _tuning.Projectile.ProjectileColliderSize;
+        _entities.AddComponent(projectile, new ColliderComponent(colliderSize, colliderSize, isSolid: false));
         _entities.AddComponent(projectile, new SpriteComponent("projectile/bolt", _boltFrameSize, _boltTint));
         _entities.AddComponent(projectile, new ProjectileComponent(
             owner,
@@ -650,6 +674,33 @@ public sealed class ProjectileSystem : ISystem
             isSnapShot));
 
         return projectile;
+    }
+
+    private void ApplyProjectileKnockback(int target, Vector2 direction)
+    {
+        if (!_velocities.Contains(target) || _tuning.Projectile.ProjectileKnockbackForce <= 0f)
+        {
+            return;
+        }
+
+        _velocities.Get(target).Velocity += direction * _tuning.Projectile.ProjectileKnockbackForce;
+    }
+
+    private void AdvanceHitstop(float dt)
+    {
+        if (HitstopRemaining <= 0f)
+        {
+            HitstopRemaining = 0f;
+            return;
+        }
+
+        HitstopRemaining = MathF.Max(HitstopRemaining - dt, 0f);
+    }
+
+    private void TriggerPlayerHitFeedback()
+    {
+        HitstopRemaining = _tuning.Melee.HitstopDuration;
+        _camera?.Shake(_tuning.Melee.CameraShakeIntensity, _tuning.Melee.CameraShakeDuration);
     }
 
     private float CalculateEquipmentDefense(int target)

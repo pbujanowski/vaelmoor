@@ -175,7 +175,7 @@ public sealed class NewGamePlusConfig
 /// Loads data-driven game definitions. A missing file, invalid JSON or malformed entry is reported through
 /// the warning sink and skipped; loading never throws because of user data (AGENTS.md fallback rule).
 /// </summary>
-public static class DataLoader
+public static partial class DataLoader
 {
     public const string ProgressionFolderName = "Progression";
 

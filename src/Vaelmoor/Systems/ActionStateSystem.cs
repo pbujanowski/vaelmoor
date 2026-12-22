@@ -70,12 +70,14 @@ public sealed class ActionStateSystem : ISystem
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus? _events;
     private readonly InputService _input;
+    private readonly CombatTuningConfig _tuning;
 
     public ActionStateSystem(
         EntityManager entities,
         InputService input,
         EventBus? events = null,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        CombatTuningConfig? combatConfig = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -90,6 +92,7 @@ public sealed class ActionStateSystem : ISystem
         _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _input = input;
+        _tuning = combatConfig ?? DataLoader.CombatDefaults;
     }
 
     public void Update(float dt)
@@ -157,9 +160,9 @@ public sealed class ActionStateSystem : ISystem
     {
         float cost = action switch
         {
-            ActionState.Attacking => AttackStaminaCost,
-            ActionState.Backstep => BackstepStaminaCost,
-            _ => DodgeStaminaCost,
+            ActionState.Attacking => _tuning.Action.AttackStaminaCost,
+            ActionState.Backstep => _tuning.Action.BackstepStaminaCost,
+            _ => _tuning.Action.DodgeStaminaCost,
         };
 
         if (action == ActionState.Backstep
@@ -240,7 +243,7 @@ public sealed class ActionStateSystem : ISystem
         if (IsPhasedAction(state.CurrentState))
         {
             state.BufferedAction = action;
-            state.BufferTimer = InputBufferWindow;
+            state.BufferTimer = _tuning.Action.InputBufferWindow;
         }
     }
 
@@ -260,10 +263,10 @@ public sealed class ActionStateSystem : ISystem
         {
             if (_players.Contains(entity))
             {
-                state.WindupDuration = MathF.Max(GetAttackWindup(entity), MinimumAttackWindupDuration);
+                state.WindupDuration = MathF.Max(GetAttackWindup(entity), _tuning.Action.MinimumAttackWindupDuration);
             }
 
-            ApplyFallbackTimings(ref state, AttackWindupDuration, AttackActiveDuration, GetAttackRecovery(entity));
+            ApplyFallbackTimings(ref state, _tuning.Action.AttackWindupDuration, _tuning.Action.AttackActiveDuration, GetAttackRecovery(entity));
 
             if (state.WindupDuration > 0f
                 && RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
@@ -273,15 +276,15 @@ public sealed class ActionStateSystem : ISystem
         }
         else if (action == ActionState.Backstep)
         {
-            state.WindupDuration = BackstepWindupDuration;
-            state.ActiveDuration = BackstepActiveDuration;
-            state.RecoveryDuration = BackstepRecoveryDuration;
+            state.WindupDuration = _tuning.Action.BackstepWindupDuration;
+            state.ActiveDuration = _tuning.Action.BackstepActiveDuration;
+            state.RecoveryDuration = _tuning.Action.BackstepRecoveryDuration;
         }
         else
         {
-            state.WindupDuration = DodgeWindupDuration;
-            state.ActiveDuration = DodgeActiveDuration;
-            state.RecoveryDuration = DodgeRecoveryDuration;
+            state.WindupDuration = _tuning.Action.DodgeWindupDuration;
+            state.ActiveDuration = _tuning.Action.DodgeActiveDuration;
+            state.RecoveryDuration = _tuning.Action.DodgeRecoveryDuration;
         }
 
         state.CurrentState = action;
@@ -291,6 +294,13 @@ public sealed class ActionStateSystem : ISystem
         state.TelegraphGlintPlayed = false;
         state.BufferedAction = null;
         state.BufferTimer = 0f;
+
+        if (action == ActionState.Attacking && !_players.Contains(entity))
+        {
+            Vector2 position = _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
+            _events?.Publish(new EnemyAttackWindupEvent(entity, position));
+        }
+
         return true;
     }
 
@@ -300,13 +310,15 @@ public sealed class ActionStateSystem : ISystem
     /// </summary>
     private float GetAttackRecovery(int entity)
     {
+        float baseRecovery = _tuning.Action.AttackRecoveryDuration;
+
         if (!_equipments.TryGet(entity, out EquipmentComponent equipment) || equipment.RecoveryMultiplier <= 0f)
         {
-            return AttackRecoveryDuration;
+            return baseRecovery;
         }
 
         float multiplier = Math.Clamp(equipment.RecoveryMultiplier, 0.1f, 1f);
-        return AttackRecoveryDuration * multiplier;
+        return baseRecovery * multiplier;
     }
 
     /// <summary>
@@ -317,10 +329,10 @@ public sealed class ActionStateSystem : ISystem
     {
         if (_equipments.TryGet(entity, out EquipmentComponent equipment) && equipment.MainHandWindupReduction > 0f)
         {
-            return AttackWindupDuration - equipment.MainHandWindupReduction;
+            return _tuning.Action.AttackWindupDuration - equipment.MainHandWindupReduction;
         }
 
-        return AttackWindupDuration;
+        return _tuning.Action.AttackWindupDuration;
     }
 
     /// <summary>
@@ -455,6 +467,10 @@ public sealed class ActionStateSystem : ISystem
                     {
                         ApplyBackstepHop(entity);
                     }
+                    else if (state.CurrentState == ActionState.Dodging)
+                    {
+                        PublishDodge(entity);
+                    }
 
                     break;
 
@@ -494,8 +510,14 @@ public sealed class ActionStateSystem : ISystem
             ? Vector2.Normalize(transform.FacingDirection)
             : new Vector2(0f, 1f);
 
-        transform.Position -= facing * BackstepDistance;
+        transform.Position -= facing * _tuning.Action.BackstepDistance;
         _events?.Publish(new BackstepEvent(entity, transform.Position));
+    }
+
+    private void PublishDodge(int entity)
+    {
+        Vector2 position = _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
+        _events?.Publish(new DodgeEvent(entity, position));
     }
 
     /// <summary>Keeps Idle/Moving/Blocking in sync with movement and the block input while the entity is free.</summary>

@@ -11,7 +11,7 @@ namespace Vaelmoor.Tests.Systems;
 /// Gothic rhythmic combat gate for T7.1b: directional guards of the player and the intelligent humanoids, the guard
 /// clank, the flanking and post-recovery bypass windows, the guard break stagger and the detached weapon pose layer.
 /// </summary>
-public sealed class GothicCombatTests
+public sealed class GothicCombatTests : IDisposable
 {
     private const float FrameTime = 1f / 60f;
 
@@ -36,6 +36,11 @@ public sealed class GothicCombatTests
         _combat = new MeleeCombatSystem(_entities, _events, _camera);
         _defense = new DefenseSystem(_entities, _events, _input);
         _animation = new AnimationSystem(_entities);
+    }
+
+    public void Dispose()
+    {
+        _animation.Dispose();
     }
 
     [Fact]
@@ -337,6 +342,102 @@ public sealed class GothicCombatTests
     private WeaponPose PoseOf(int entity)
     {
         return _entities.GetPool<VisualTransformComponent>().Get(entity).CurrentWeaponPose;
+    }
+
+    [Fact]
+    public void CustomCombatTuningDrivesBackstabAndGuardMultipliers()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        InputService input = new();
+        CombatTuningConfig config = new()
+        {
+            Melee = new MeleeTuning
+            {
+                BackstabMultiplier = 2f,
+                GuardDamageMultiplier = 0.5f,
+            },
+        };
+        MeleeCombatSystem combat = new(entities, events, combatConfig: config);
+        DefenseSystem defense = new(entities, events, input, combatConfig: config);
+
+        int attacker = entities.CreateEntity();
+        entities.AddComponent(attacker, new TransformComponent(Vector2.Zero, _right));
+        entities.AddComponent(attacker, new VelocityComponent(180f));
+        entities.AddComponent(attacker, new PlayerTagComponent());
+        entities.AddComponent(attacker, new FactionComponent(Faction.Player));
+        entities.AddComponent(attacker, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        entities.AddComponent(attacker, new ActionStateComponent(ActionState.Attacking, ActionPhase.Active));
+
+        // Target faces the same way as the attacker, so the strike lands from behind as a backstab.
+        int backstabTarget = entities.CreateEntity();
+        entities.AddComponent(backstabTarget, new TransformComponent(new Vector2(40f, 0f), _right));
+        entities.AddComponent(backstabTarget, new VelocityComponent(100f));
+        entities.AddComponent(backstabTarget, new FactionComponent(Faction.HostileBeast));
+        entities.AddComponent(backstabTarget, new StatsComponent("Wolf", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        entities.AddComponent(backstabTarget, new ActionStateComponent(ActionPhase.None));
+
+        combat.Update(FrameTime);
+
+        float backstabDamage = MeleeCombatSystem.DefaultBaseDamage * config.Melee.BackstabMultiplier;
+        Assert.Equal(100f - backstabDamage, entities.GetPool<StatsComponent>().Get(backstabTarget).CurrentHealth, 3);
+
+        // A guarded enemy facing the attacker takes the custom guard multiplier instead of the backstab multiplier.
+        entities.GetPool<ActionStateComponent>().Get(attacker).HasHitThisSwing = false;
+        int guarded = entities.CreateEntity();
+        entities.AddComponent(guarded, new TransformComponent(new Vector2(40f, 0f), _left));
+        entities.AddComponent(guarded, new VelocityComponent(100f));
+        entities.AddComponent(guarded, new FactionComponent(Faction.HostileBandit));
+        entities.AddComponent(guarded, new StatsComponent("DeserterBandit", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        entities.AddComponent(guarded, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(guarded, new DefenseComponent(DefensiveStyle.ParryBlock)
+        {
+            GuardCapable = true,
+            WantsGuard = true,
+        });
+
+        defense.Update(FrameTime);
+        combat.Update(FrameTime);
+
+        float guardedDamage = MeleeCombatSystem.DefaultBaseDamage * config.Melee.GuardDamageMultiplier;
+        Assert.Equal(100f - guardedDamage, entities.GetPool<StatsComponent>().Get(guarded).CurrentHealth, 3);
+    }
+
+    [Fact]
+    public void SteadyStateCombatAndDefenseUpdateAllocatesNothing()
+    {
+        int attacker = CreateAttacker(Vector2.Zero, _right);
+        CreateGuardedEnemy(new Vector2(40f, 0f), _left);
+
+        for (int i = 0; i < 10; i++)
+        {
+            _defense.Update(FrameTime);
+            _combat.Update(FrameTime);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            _defense.Update(FrameTime);
+            _combat.Update(FrameTime);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+        Assert.True(_entities.GetPool<ActionStateComponent>().Get(attacker).HasHitThisSwing);
     }
 
     [Fact]
