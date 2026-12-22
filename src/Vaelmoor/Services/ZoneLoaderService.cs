@@ -44,6 +44,9 @@ public sealed class ZoneDefinition
     /// <summary>Enemy id of the single boss spawned in the zone, or empty when the zone has no boss (T8.3).</summary>
     public string BossEnemyId { get; init; } = string.Empty;
 
+    /// <summary>Optional quest id that must be completed before the zone boss may spawn (T11.6).</summary>
+    public string BossRequiredQuestId { get; init; } = string.Empty;
+
     /// <summary>Screen-space darkness strength of the zone in the <c>0..1</c> range (T6.5).</summary>
     public float AmbientDarkness { get; init; }
 
@@ -687,7 +690,8 @@ public static class ZoneLoaderService
         IReadOnlyDictionary<string, EnemyDefinition> enemies,
         Random? random = null,
         Action<string>? warningSink = null,
-        int newGamePlusCycle = 0)
+        int newGamePlusCycle = 0,
+        bool allowBoss = true)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -740,7 +744,8 @@ public static class ZoneLoaderService
         EnemyDefinition? bossDefinition = null;
         int bossSpawnIndex = -1;
 
-        if (!zone.IsSafe
+        if (allowBoss
+            && !zone.IsSafe
             && !string.IsNullOrWhiteSpace(zone.BossEnemyId)
             && enemies.TryGetValue(zone.BossEnemyId, out EnemyDefinition? foundBoss)
             && IsEligibleForZone(zone, foundBoss))
@@ -1391,6 +1396,7 @@ public static class ZoneLoaderService
             BiomeTags = CopyTags(dto.BiomeTags),
             EnemyWeights = weights,
             BossEnemyId = dto.BossEnemyId?.Trim() ?? string.Empty,
+            BossRequiredQuestId = dto.BossRequiredQuestId?.Trim() ?? string.Empty,
             AmbientDarkness = Math.Clamp(dto.AmbientDarkness, 0f, 1f),
             LanternLightRadius = dto.LanternLightRadius > 0f ? dto.LanternLightRadius : DefaultLanternLightRadius,
             UnlitLightRadius = dto.UnlitLightRadius > 0f ? dto.UnlitLightRadius : DefaultUnlitLightRadius,
@@ -1704,6 +1710,8 @@ public static class ZoneLoaderService
         public Dictionary<string, int>? EnemyWeights { get; set; }
 
         public string? BossEnemyId { get; set; }
+
+        public string? BossRequiredQuestId { get; set; }
 
         public float AmbientDarkness { get; set; }
 

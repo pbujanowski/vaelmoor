@@ -343,8 +343,11 @@ public sealed class EndToEndAuditTests
         Assert.Equal("Stalker", world.StatsOf(player).ClassId);
         Assert.True(world.CountItem(player, "Lantern") >= 1);
 
-        // Cooldown, then walk through CursedWoods -> AshSwamp.
+        // Cooldown, then finish the MossWitch chain so the CursedWoods -> AshSwamp portal unlocks (T11.6).
         world.Advance(0.6f);
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
         int woodsPortal = world.FindPortal(SwampZoneId);
         Assert.NotEqual(EntityManager.InvalidEntity, woodsPortal);
         portalPosition = world.PositionOf(woodsPortal);
@@ -495,8 +498,13 @@ public sealed class EndToEndAuditTests
         AssertBanditsBranch("A", "quartermaster_loyal", "warden_trusted");
         AssertBanditsBranch("B", "warden_trusted", "quartermaster_loyal");
 
-        // Boss world: phase 1 -> phase 2 Abyssal Carapace -> lantern weak point -> SwampHeart + victory + NG+ unlock.
-        using AuditWorld world = new(PlayerClass.Stalker, SwampZoneId, bossSpawn: true);
+        // Boss world: phase 1 -> phase 2 Abyssal Carapace -> lantern weak point -> SwampHeart -> branch victory + NG+ unlock.
+        using AuditWorld world = new(PlayerClass.Stalker, StartZoneId, bossSpawn: true);
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(world.Player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
+        Assert.True(world.Quests.AcceptQuest("HeartOfTheMire"));
+        Assert.True(world.ZoneTransitions.LoadZone(SwampZoneId, "from_woods", world.Player));
         int boss = world.FindBoss();
         Assert.NotEqual(EntityManager.InvalidEntity, boss);
         world.FreezeEntity(boss);
@@ -527,7 +535,7 @@ public sealed class EndToEndAuditTests
         Assert.True(bossData.IsWeakPointExposed);
         Assert.Equal(BossSystem.LanternWeaknessMultiplier, BossSystem.GetDamageMultiplier(in bossData), 3);
 
-        // Defeat the boss with a real swing; it drops SwampHeart, publishes victory and unlocks NG+.
+        // Defeat the boss with a real swing; it drops SwampHeart but victory waits for the branch turn-in.
         world.Entities.RemoveComponent<VelocityComponent>(boss);
         world.StatsOfBossSetHealth(boss, 1f);
         bossPosition = world.PositionOf(boss);
@@ -536,15 +544,22 @@ public sealed class EndToEndAuditTests
         Assert.False(world.StealthOf(world.Player).IsLanternLit);
 
         world.AttackUntilActive();
-        Assert.Single(world.Victories);
-        Assert.True(world.Save.HasCompletedCampaign);
-        Assert.Equal(0, world.Victories[0].NewGamePlusCycle);
+        Assert.Empty(world.Victories);
+        Assert.False(world.Save.HasCompletedCampaign);
 
         int drop = world.FindDrop("SwampHeart");
         Assert.NotEqual(EntityManager.InvalidEntity, drop);
         world.SetPlayerTransform(world.PositionOf(drop), Vector2.UnitX);
         world.Frame();
         Assert.True(world.CountItem(world.Player, "SwampHeart") >= 1);
+        Assert.Equal(QuestState.ReadyToTurnIn, world.Quests.GetState("HeartOfTheMire"));
+
+        Assert.True(world.Quests.TryResolveBranch(world.Player, "HeartOfTheMire", "A"));
+        world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
+        world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
+        Assert.Single(world.Victories);
+        Assert.True(world.Save.HasCompletedCampaign);
+        Assert.Equal(0, world.Victories[0].NewGamePlusCycle);
 
         SaveData next = Assert.IsType<SaveData>(world.Save.CreateNewGamePlusSave(world.Player));
         Assert.Equal(1, next.NewGamePlusCycle);
@@ -746,6 +761,7 @@ public sealed class EndToEndAuditTests
                 _warnings.Add);
             _assets = new AssetManager(manifest, AssetManager.GetDefaultRawContentDirectory(), graphicsDevice: null, warningSink: _warnings.Add);
 
+            _quests = new QuestService(_entities, _events, _questDefinitions, _enemies);
             ZoneMapLayout layout = CreateFloorLayout(bossSpawn);
             _zoneTransitions = new ZoneTransitionService(
                 _entities,
@@ -753,7 +769,8 @@ public sealed class EndToEndAuditTests
                 _zones,
                 _enemies,
                 _ => layout,
-                _warnings.Add);
+                _warnings.Add,
+                _quests);
 
             if (!_zoneTransitions.LoadZone(startZone, DefaultEntryTag, EntityManager.InvalidEntity))
             {
@@ -762,12 +779,11 @@ public sealed class EndToEndAuditTests
 
             _bestiary = new BestiaryService(_entities, _events);
             _inventory = new InventoryService(_entities, _items, _upgrades, RelicCatalog.Default);
-            _quests = new QuestService(_entities, _events, _questDefinitions, _enemies);
             _shop = new ShopService(_entities, _events, _shops, _items, _upgrades);
             _worldProps = new WorldPropSystem(_entities, _events, _input, _bestiary);
             _loot = new LootSystem(_entities, _events, _enemies, _dropTables, _input, new Random(1337), _items);
             _progression = new ProgressionSystem(_entities, _events, _enemies, _skills);
-            _telemetry = new RunTelemetry(_entities, _events);
+            _telemetry = new RunTelemetry(_entities, _events, _quests);
             _save = new SaveService(
                 _entities,
                 _quests,

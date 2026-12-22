@@ -12,11 +12,13 @@ public sealed class RunTelemetryTests : IDisposable
     private readonly EventBus _events = new();
     private readonly RunTelemetry _telemetry;
     private readonly List<CampaignVictoryEvent> _victories = new();
+    private readonly List<BossDefeatedEvent> _bossDeaths = new();
 
     public RunTelemetryTests()
     {
         _telemetry = new RunTelemetry(_entities, _events);
         _events.Subscribe<CampaignVictoryEvent>(_victories.Add);
+        _events.Subscribe<BossDefeatedEvent>(_bossDeaths.Add);
     }
 
     public void Dispose()
@@ -44,8 +46,11 @@ public sealed class RunTelemetryTests : IDisposable
         _events.Publish(new EntityDiedEvent(player, enemy));
 
         Assert.Equal(2, _telemetry.EnemiesSlain);
-        Assert.True(_telemetry.HasVictory);
-        Assert.Single(_victories);
+        Assert.False(_telemetry.HasVictory);
+        Assert.Empty(_victories);
+        BossDefeatedEvent defeated = Assert.Single(_bossDeaths);
+        Assert.Equal(boss, defeated.BossEntityId);
+        Assert.Equal(player, defeated.KillerId);
     }
 
     [Fact]
@@ -88,7 +93,7 @@ public sealed class RunTelemetryTests : IDisposable
     }
 
     [Fact]
-    public void BossDeathPublishesVictoryOnceWithTheRunCounters()
+    public void BossDeathPublishesBossDefeatedAndNotVictoryOnce()
     {
         int player = CreatePlayer();
         int enemy = CreateEnemy("MireGhoul");
@@ -100,6 +105,37 @@ public sealed class RunTelemetryTests : IDisposable
         _events.Publish(new EntityDiedEvent(enemy, player));
         _events.Publish(new EntityDiedEvent(boss, player));
         _events.Publish(new EntityDiedEvent(boss, player));
+
+        Assert.False(_telemetry.HasVictory);
+        Assert.Empty(_victories);
+        BossDefeatedEvent defeated = Assert.Single(_bossDeaths);
+        Assert.Equal(boss, defeated.BossEntityId);
+        Assert.Equal(player, defeated.KillerId);
+    }
+
+    [Fact]
+    public void HeartOfTheMireCompletionPublishesVictoryOnceWithTheRunCounters()
+    {
+        int player = CreatePlayer();
+        int enemy = CreateEnemy("MireGhoul");
+        int boss = CreateEnemy("TheMireSovereign", isBoss: true);
+        _events.Publish(new HitDefendedEvent(player, enemy, DefenseOutcome.Parried));
+        _telemetry.Update(12.25f);
+        _telemetry.NewGamePlusCycle = 2;
+        _events.Publish(new EntityDiedEvent(enemy, player));
+        _events.Publish(new EntityDiedEvent(boss, player));
+
+        _events.Publish(new QuestCompletedEvent(player, "BreakTheBandits", branchConfirmed: true));
+        Assert.False(_telemetry.HasVictory);
+        Assert.Empty(_victories);
+
+        // A branch quest handed in without a confirmed branch does not end the campaign.
+        _events.Publish(new QuestCompletedEvent(player, "heartofthemire"));
+        Assert.False(_telemetry.HasVictory);
+        Assert.Empty(_victories);
+
+        _events.Publish(new QuestCompletedEvent(player, "heartofthemire", branchConfirmed: true));
+        _events.Publish(new QuestCompletedEvent(player, "HeartOfTheMire", branchConfirmed: true));
         _telemetry.PublishVictory();
 
         CampaignVictoryEvent victory = Assert.Single(_victories);
@@ -111,25 +147,11 @@ public sealed class RunTelemetryTests : IDisposable
     }
 
     [Fact]
-    public void HeartOfTheMireCompletionPublishesVictoryButOtherQuestsDoNot()
-    {
-        _events.Publish(new QuestCompletedEvent(CreatePlayer(), "BreakTheBandits"));
-        Assert.False(_telemetry.HasVictory);
-        Assert.Empty(_victories);
-
-        _events.Publish(new QuestCompletedEvent(1, "heartofthemire"));
-
-        Assert.True(_telemetry.HasVictory);
-        Assert.Single(_victories);
-    }
-
-    [Fact]
     public void ResetRunClearsCountersAndAllowsVictoryAgain()
     {
         int player = CreatePlayer();
-        int boss = CreateEnemy("TheMireSovereign", isBoss: true);
-        _events.Publish(new HitDefendedEvent(player, boss, DefenseOutcome.Parried));
-        _events.Publish(new EntityDiedEvent(boss, player));
+        _events.Publish(new HitDefendedEvent(player, player, DefenseOutcome.Parried));
+        _events.Publish(new QuestCompletedEvent(player, "HeartOfTheMire", branchConfirmed: true));
         _telemetry.Update(3f);
         Assert.Single(_victories);
 

@@ -173,12 +173,56 @@ public sealed class MultiZoneQuestlineTests
         Kill(entities, events, player, "CultistAcolyte", 1);
         Assert.True(service.TryTurnIn("CutOffTheCult", out _));
 
-        // MossWitch chain: item pickups -> SwampHeart and campaign completion.
+        // MossWitch chain: item pickups -> SwampHeart and branch-confirmed campaign completion (T11.6).
         CompleteQuest(service, "GatherGraveMoss", () => events.Publish(new ItemCollectedEvent(player, "GraveMoss", 2)));
         Assert.Equal(QuestState.Available, service.GetState("HeartOfTheMire"));
         Assert.False(service.IsCampaignComplete);
-        CompleteQuest(service, "HeartOfTheMire", () => events.Publish(new ItemCollectedEvent(player, "SwampHeart", 1)));
+        Assert.True(service.AcceptQuest("HeartOfTheMire"));
+        events.Publish(new ItemCollectedEvent(player, "SwampHeart", 1));
+        Assert.Equal(QuestState.ReadyToTurnIn, service.GetState("HeartOfTheMire"));
+        Assert.True(service.TryResolveBranch(player, "HeartOfTheMire", "A"));
         Assert.True(service.IsCampaignComplete);
+    }
+
+    [Fact]
+    public void SwampHeartDropsOnlyFromTheMireSovereign()
+    {
+        IReadOnlyDictionary<string, DropTableDefinition> tables = DropTableLoader.LoadDropTables();
+        List<string> sources = new();
+
+        foreach (KeyValuePair<string, DropTableDefinition> pair in tables)
+        {
+            bool hasHeart = false;
+
+            foreach (DropEntry drop in pair.Value.Drops)
+            {
+                if (string.Equals(drop.ItemId, "SwampHeart", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasHeart = true;
+                    break;
+                }
+            }
+
+            if (hasHeart)
+            {
+                sources.Add(pair.Key);
+            }
+        }
+
+        string source = Assert.Single(sources);
+        Assert.Equal("TheMireSovereignDrops", source);
+    }
+
+    [Fact]
+    public void AshSwampAndItsPortalAreGatedByGatherGraveMoss()
+    {
+        ZoneDefinition woods = ZoneLoaderService.LoadZones()["CursedWoods"];
+        ZoneDefinition swamp = ZoneLoaderService.LoadZones()["AshSwamp"];
+        ZonePortalDefinition swampPortal = woods.Portals[1];
+
+        Assert.Equal("AshSwamp", swampPortal.TargetZoneId);
+        Assert.Equal("GatherGraveMoss", swampPortal.PrerequisiteQuestId);
+        Assert.Equal("GatherGraveMoss", swamp.BossRequiredQuestId);
     }
 
     [Fact]

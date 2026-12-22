@@ -58,6 +58,20 @@ public sealed class CampaignSmokeTests
         world.AdvancePortalCooldown();
         Assert.False(world.ZoneTransitionSystem.IsCoolingDown);
 
+        // The AshSwamp portal stays sealed until the MossWitch chain is done (T11.6).
+        Assert.True(world.MovePlayerOntoPortal(SwampZoneId));
+        world.ZoneTransitionSystem.Update(0f);
+        Assert.Equal(WoodsZoneId, world.ZoneTransitions.ActiveZoneId);
+        Assert.Equal(1, world.ZoneTransitionSystem.TransitionCount);
+        Assert.Contains(world.PropMessages, message => message.Kind == WorldPropMessageKind.PortalLocked);
+
+        // Leave the portal, finish GatherGraveMoss and walk through again.
+        world.MovePlayerAwayFromPortals();
+        world.ZoneTransitionSystem.Update(0f);
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(world.Player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
+
         Assert.True(world.MovePlayerOntoPortal(SwampZoneId));
         world.ZoneTransitionSystem.Update(0f);
 
@@ -66,13 +80,19 @@ public sealed class CampaignSmokeTests
         Assert.Equal(2, world.ZoneTransitionSystem.TransitionCount);
         Assert.True(world.ZoneTransitions.LastSpawnResult.EnemyCount > 0);
         Assert.NotEqual(EntityManager.InvalidEntity, world.FindBoss());
+        Assert.Contains(world.PropMessages, message => message.Kind == WorldPropMessageKind.BossArenaWarning);
         Assert.Empty(world.Warnings);
     }
 
     [Fact]
-    public void DefeatingTheMireSovereignPublishesVictoryAndMarksTheCampaignCompleted()
+    public void DefeatingTheMireSovereignDropsSwampHeartAndHeartBranchTurnInEndsTheCampaign()
     {
         using CampaignWorld world = new();
+
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(world.Player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
+        Assert.True(world.Quests.AcceptQuest("HeartOfTheMire"));
 
         Assert.True(world.ZoneTransitions.LoadZone(SwampZoneId, "from_woods", world.Player));
         int boss = world.FindBoss();
@@ -90,11 +110,27 @@ public sealed class CampaignSmokeTests
         world.Events.Publish(new EntityDiedEvent(boss, world.Player));
         world.Events.Publish(new EntityDiedEvent(boss, world.Player));
 
+        // Boss death alone ends nothing; it drops the heart and publishes BossDefeatedEvent.
+        Assert.Empty(world.Victories);
+        Assert.False(world.Telemetry.HasVictory);
+        Assert.False(world.Save.HasCompletedCampaign);
+
+        int drop = world.FindDrop("SwampHeart");
+        Assert.NotEqual(EntityManager.InvalidEntity, drop);
+        world.Entities.GetPool<TransformComponent>().Get(world.Player).Position =
+            world.Entities.GetPool<TransformComponent>().Get(drop).Position;
+        world.World.Update(FrameTime);
+        Assert.Equal(QuestState.ReadyToTurnIn, world.Quests.GetState("HeartOfTheMire"));
+
+        Assert.True(world.Quests.TryResolveBranch(world.Player, "HeartOfTheMire", "A"));
+        world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
+        world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
+
         CampaignVictoryEvent victory = Assert.Single(world.Victories);
         Assert.Equal(0, victory.NewGamePlusCycle);
         Assert.Equal(2, victory.EnemiesSlain);
         Assert.Equal(1, victory.ParriesLanded);
-        Assert.Equal(12.5f, victory.PlayTimeSeconds, 3);
+        Assert.True(victory.PlayTimeSeconds >= 12.5f);
 
         Assert.True(world.Save.HasCompletedCampaign);
         Assert.Equal(0, world.Save.NewGamePlusCycle);
@@ -103,7 +139,61 @@ public sealed class CampaignSmokeTests
         Assert.True(snapshot.HasCompletedCampaign);
         Assert.Equal(2, snapshot.EnemiesSlain);
         Assert.Equal(1, snapshot.ParriesLanded);
-        Assert.Equal(12.5f, snapshot.PlayTimeSeconds, 3);
+
+        SaveData next = Assert.IsType<SaveData>(world.Save.CreateNewGamePlusSave(world.Player));
+        Assert.Equal(1, next.NewGamePlusCycle);
+        Assert.True(next.HasCompletedCampaign);
+    }
+
+    [Fact]
+    public void LockedArenaSpawnsNoBossAndBossDeathBeforeAcceptanceStillCompletesAfterTakingTheQuest()
+    {
+        using CampaignWorld world = new();
+
+        // Without the MossWitch chain the arena spawns no boss and shows no warning.
+        Assert.True(world.ZoneTransitions.LoadZone(SwampZoneId, "from_woods", world.Player));
+        Assert.Equal(EntityManager.InvalidEntity, world.FindBoss());
+        Assert.DoesNotContain(world.PropMessages, message => message.Kind == WorldPropMessageKind.BossArenaWarning);
+
+        // Unlock the arena, enter it and kill the boss before accepting HeartOfTheMire.
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(world.Player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
+        Assert.True(world.ZoneTransitions.LoadZone(SwampZoneId, "from_woods", world.Player));
+        int boss = world.FindBoss();
+        Assert.NotEqual(EntityManager.InvalidEntity, boss);
+        Assert.Contains(world.PropMessages, message => message.Kind == WorldPropMessageKind.BossArenaWarning);
+
+        world.Entities.GetPool<StatsComponent>().Get(boss).CurrentHealth = 0f;
+        world.Events.Publish(new EntityDiedEvent(boss, world.Player));
+        Assert.Empty(world.Victories);
+        Assert.False(world.Save.HasCompletedCampaign);
+
+        int drop = world.FindDrop("SwampHeart");
+        Assert.NotEqual(EntityManager.InvalidEntity, drop);
+        world.Entities.GetPool<TransformComponent>().Get(world.Player).Position =
+            world.Entities.GetPool<TransformComponent>().Get(drop).Position;
+        world.World.Update(FrameTime);
+
+        // Accepting the quest after picking up the heart counts it once, with no duplicate.
+        Assert.True(world.Quests.AcceptQuest("HeartOfTheMire"));
+        Assert.Equal(QuestState.ReadyToTurnIn, world.Quests.GetState("HeartOfTheMire"));
+        InventoryComponent inventory = world.Entities.GetPool<InventoryComponent>().Get(world.Player);
+        int hearts = 0;
+
+        for (int i = 0; i < inventory.Items.Count; i++)
+        {
+            if (inventory.Items[i].ItemId == "SwampHeart")
+            {
+                hearts += inventory.Items[i].Quantity;
+            }
+        }
+
+        Assert.Equal(1, hearts);
+        Assert.True(world.Quests.TryResolveBranch(world.Player, "HeartOfTheMire", "B"));
+        world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
+        Assert.Single(world.Victories);
+        Assert.True(world.Save.HasCompletedCampaign);
     }
 
     [Fact]
@@ -210,6 +300,9 @@ public sealed class CampaignSmokeTests
         Assert.Equal(2, equipment.MainHandUpgradeLevel);
 
         world.ZoneTransitions.NewGamePlusCycle = world.Save.NewGamePlusCycle;
+        Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
+        world.Events.Publish(new ItemCollectedEvent(world.Player, "GraveMoss", 2));
+        Assert.True(world.Quests.TryTurnIn("GatherGraveMoss", out _));
         Assert.True(world.ZoneTransitions.LoadZone(SwampZoneId, "from_woods", world.Player));
         int boss = world.FindBoss();
         StatsComponent bossStats = world.Entities.GetPool<StatsComponent>().Get(boss);
@@ -270,6 +363,7 @@ public sealed class CampaignSmokeTests
         private readonly Camera2D _camera = new();
         private readonly List<string> _warnings = new();
         private readonly List<CampaignVictoryEvent> _victories = new();
+        private readonly List<WorldPropMessageEvent> _propMessages = new();
         private readonly IReadOnlyDictionary<string, ClassDefinition> _classes;
         private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
         private readonly IReadOnlyDictionary<string, ZoneDefinition> _zones;
@@ -314,7 +408,7 @@ public sealed class CampaignSmokeTests
             _worldProps = new WorldPropSystem(_entities, _events, _input, _bestiary);
             _loot = new LootSystem(_entities, _events, _enemies, _dropTables, _input, new Random(1337), _items);
             _progression = new ProgressionSystem(_entities, _events, _enemies, _skills);
-            _telemetry = new RunTelemetry(_entities, _events);
+            _telemetry = new RunTelemetry(_entities, _events, _quests);
             _save = new SaveService(
                 _entities,
                 _quests,
@@ -334,10 +428,12 @@ public sealed class CampaignSmokeTests
                 _zones,
                 _enemies,
                 LoadLayoutHeadless,
-                _warnings.Add);
-            _zoneTransitionSystem = new ZoneTransitionSystem(_entities, _zoneTransitions, _input, _camera);
+                _warnings.Add,
+                _quests);
+            _zoneTransitionSystem = new ZoneTransitionSystem(_entities, _zoneTransitions, _input, _camera, _events, _quests);
 
             _events.Subscribe<CampaignVictoryEvent>(_victories.Add);
+            _events.Subscribe<WorldPropMessageEvent>(_propMessages.Add);
 
             if (!_zoneTransitions.LoadZone(StartZoneId, "default", EntityManager.InvalidEntity))
             {
@@ -397,6 +493,8 @@ public sealed class CampaignSmokeTests
 
         public IReadOnlyList<CampaignVictoryEvent> Victories => _victories;
 
+        public IReadOnlyList<WorldPropMessageEvent> PropMessages => _propMessages;
+
         public IReadOnlyDictionary<string, EnemyDefinition> Enemies => _enemies;
 
         public IReadOnlyList<string> Warnings => _warnings;
@@ -425,6 +523,27 @@ public sealed class CampaignSmokeTests
             }
 
             return false;
+        }
+
+        public void MovePlayerAwayFromPortals()
+        {
+            _entities.GetPool<TransformComponent>().Get(Player).Position = new Vector2(-9999f, -9999f);
+        }
+
+        public int FindDrop(string itemId)
+        {
+            ComponentPool<WorldDropComponent> drops = _entities.GetPool<WorldDropComponent>();
+            ReadOnlySpan<int> entities = drops.Entities;
+
+            for (int i = 0; i < entities.Length; i++)
+            {
+                if (string.Equals(drops.Get(entities[i]).ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entities[i];
+                }
+            }
+
+            return EntityManager.InvalidEntity;
         }
 
         public void AdvancePortalCooldown()

@@ -141,7 +141,8 @@ public sealed class BossEncounterTests
         }
 
         Assert.Equal(QuestState.ReadyToTurnIn, questService.GetState("HeartOfTheMire"));
-        Assert.True(questService.TryTurnIn("HeartOfTheMire", out _));
+        Assert.False(questService.TryTurnIn("HeartOfTheMire", out _));
+        Assert.True(questService.TryResolveBranch(player, "HeartOfTheMire", "A"));
         Assert.True(questService.IsCampaignComplete);
 
         loot.Dispose();

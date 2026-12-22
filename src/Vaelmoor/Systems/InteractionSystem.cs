@@ -196,7 +196,7 @@ public sealed class InteractionSystem : ISystem
                         GrantRewards(player, branch.Rewards);
 
                         // The auto-save (T5.3) and other side effects hear about the hand-in through the bus.
-                        _events.Publish(new QuestCompletedEvent(player, branchDefinition.Id));
+                        _events.Publish(new QuestCompletedEvent(player, branchDefinition.Id, branchConfirmed: true));
                         changed = true;
                     }
                 }

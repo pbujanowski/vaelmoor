@@ -190,9 +190,29 @@ public readonly struct CampfireRestedEvent
 }
 
 /// <summary>
-/// Published once per run when the campaign is completed (T8.5): *"The Mire Sovereign"* dies or the
-/// <c>HeartOfTheMire</c> quest is handed in. The HUD, the save service and the game state manager subscribe to it
-/// instead of being called by the telemetry tracker directly (AGENTS.md event-driven rule).
+/// Published by <see cref="Services.RunTelemetry"/> once when the boss of a zone dies (T11.6). It does not end
+/// the campaign; subscribers such as <see cref="Services.QuestService"/> record the defeat as a world flag.
+/// </summary>
+public readonly struct BossDefeatedEvent
+{
+    public BossDefeatedEvent(int bossEntityId, int killerId)
+    {
+        BossEntityId = bossEntityId;
+        KillerId = killerId;
+    }
+
+    /// <summary>Entity id of the defeated boss.</summary>
+    public int BossEntityId { get; }
+
+    /// <summary>Entity id of the killer; <see cref="EntityManager.InvalidEntity"/> when unknown.</summary>
+    public int KillerId { get; }
+}
+
+/// <summary>
+/// Published once per run when the campaign is completed (T8.5, T11.6): the quest flagged
+/// <c>completesCampaign</c> is handed in with a confirmed branch. Boss death alone never publishes it. The HUD, the
+/// save service and the game state manager subscribe to it instead of being called by the telemetry tracker
+/// directly (AGENTS.md event-driven rule).
 /// </summary>
 public readonly struct CampaignVictoryEvent
 {

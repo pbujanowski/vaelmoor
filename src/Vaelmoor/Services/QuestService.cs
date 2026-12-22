@@ -242,6 +242,9 @@ public sealed class ActiveQuest
 /// </summary>
 public sealed class QuestService : IDisposable
 {
+    private const string BossDefeatedWorldFlag = "mire_sovereign_defeated";
+    private const string BossQuestItemId = "SwampHeart";
+
     private readonly EntityManager _entities;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, QuestDefinition> _quests;
@@ -312,6 +315,7 @@ public sealed class QuestService : IDisposable
 
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
         _events.Subscribe<ItemCollectedEvent>(OnItemCollected);
+        _events.Subscribe<BossDefeatedEvent>(OnBossDefeated);
     }
 
     /// <summary>Accepted quests in the order they were taken. Read-only to callers.</summary>
@@ -330,10 +334,19 @@ public sealed class QuestService : IDisposable
         {
             for (int i = 0; i < _campaignQuests.Length; i++)
             {
-                if (_completedQuestIds.Contains(_campaignQuests[i].Id))
+                QuestDefinition quest = _campaignQuests[i];
+
+                if (!_completedQuestIds.Contains(quest.Id))
                 {
-                    return true;
+                    continue;
                 }
+
+                if (quest.Branches.Count > 0 && !_resolvedBranches.ContainsKey(quest.Id))
+                {
+                    continue;
+                }
+
+                return true;
             }
 
             return false;
@@ -465,7 +478,12 @@ public sealed class QuestService : IDisposable
             return false;
         }
 
-        _activeQuests.Add(new ActiveQuest(definition));
+        ActiveQuest accepted = new(definition);
+        _activeQuests.Add(accepted);
+
+        // Items picked up before the quest was accepted (or left behind by an already defeated boss) still count,
+        // so the acceptance order can never lose or duplicate the boss quest item (T11.6).
+        SyncCollectObjectivesFromInventory(accepted);
         return true;
     }
 
@@ -480,6 +498,12 @@ public sealed class QuestService : IDisposable
         ActiveQuest? active = FindActiveQuest(questId);
 
         if (active is null || active.State != QuestState.ReadyToTurnIn)
+        {
+            return false;
+        }
+
+        // A campaign quest with branches completes only through an explicit branch resolution (T11.6).
+        if (active.Definition.CompletesCampaign && active.Definition.Branches.Count > 0)
         {
             return false;
         }
@@ -995,10 +1019,90 @@ public sealed class QuestService : IDisposable
     {
         _events.Unsubscribe<EntityDiedEvent>(OnEntityDied);
         _events.Unsubscribe<ItemCollectedEvent>(OnItemCollected);
+        _events.Unsubscribe<BossDefeatedEvent>(OnBossDefeated);
         _activeQuests.Clear();
         _completedQuestIds.Clear();
         _worldFlags.Clear();
         _resolvedBranches.Clear();
+    }
+
+    /// <summary>Marks the boss of the campaign as defeated without ending the campaign (T11.6).</summary>
+    private void OnBossDefeated(BossDefeatedEvent evt)
+    {
+        _worldFlags.Add(BossDefeatedWorldFlag);
+    }
+
+    /// <summary>
+    /// Seeds <see cref="QuestObjectiveType.CollectItem"/> objectives from the player's current inventory and recovers
+    /// the boss quest item once when the boss is already defeated (T11.6).
+    /// </summary>
+    private void SyncCollectObjectivesFromInventory(ActiveQuest quest)
+    {
+        IReadOnlyList<QuestObjectiveDefinition> objectives = quest.Definition.Objectives;
+
+        if (objectives.Count == 0)
+        {
+            return;
+        }
+
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int p = 0; p < players.Length; p++)
+        {
+            int player = players[p];
+
+            if (!_inventories.TryGet(player, out InventoryComponent inventory))
+            {
+                continue;
+            }
+
+            for (int j = 0; j < objectives.Count; j++)
+            {
+                QuestObjectiveDefinition objective = objectives[j];
+
+                if (objective.Type != QuestObjectiveType.CollectItem)
+                {
+                    continue;
+                }
+
+                int count = CountInventoryItem(inventory, objective.TargetId);
+
+                if (count == 0
+                    && _worldFlags.Contains(BossDefeatedWorldFlag)
+                    && string.Equals(objective.TargetId, BossQuestItemId, StringComparison.OrdinalIgnoreCase)
+                    && AddInventoryItem(inventory, objective.TargetId, 1))
+                {
+                    count = 1;
+                }
+
+                if (count > 0)
+                {
+                    quest.AddProgress(j, count);
+                }
+            }
+
+            break;
+        }
+
+        if (quest.AreObjectivesComplete)
+        {
+            quest.State = QuestState.ReadyToTurnIn;
+        }
+    }
+
+    private static int CountInventoryItem(InventoryComponent inventory, string itemId)
+    {
+        int total = 0;
+
+        for (int i = 0; i < inventory.Items.Count; i++)
+        {
+            if (string.Equals(inventory.Items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                total += inventory.Items[i].Quantity;
+            }
+        }
+
+        return total;
     }
 
     /// <summary>Counts one player kill against matching <see cref="QuestObjectiveType.KillArchetype"/> objectives.</summary>
