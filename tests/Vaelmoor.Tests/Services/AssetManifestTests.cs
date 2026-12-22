@@ -197,7 +197,7 @@ public sealed class AssetManifestTests : IDisposable
         Assert.Empty(warnings);
         Assert.True(manifest.TryGet("player_vanguard", out _));
         Assert.True(manifest.TryGet("enemy/direwolf", out _));
-        Assert.True(manifest.TryGet("tile_swamp_ground", out _));
+        Assert.False(manifest.TryGet("tile_swamp_ground", out _));
         Assert.True(manifest.TryGet("sfx_sword_swing", out _));
         Assert.True(manifest.TryGet("sfx_parry", out _));
         Assert.True(manifest.TryGet("bgm_ash_swamp", out _));

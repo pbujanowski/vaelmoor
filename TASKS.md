@@ -67,6 +67,8 @@
 - [x] **T8.6:** Main Menu Campfire Diorama, Pause Menu & Persistent `SettingsService`
 
 ## Phase 9: Verification & QA
+- [x] **V1:** Architecture, Zero-Allocation Hot Paths & ECS Hygiene Audit (`ArchitectureAuditTests`)
+- [x] **V2:** Data Integrity, Asset Resolution, Localization & Save/Load Audit (`DataIntegrityTests`)
 - [x] **V3:** Headless End-to-End Gameplay Audit (`EndToEndAuditTests`) & Wiring Verification
 
 ## Phase 10: Polish, Immersion, Audio & Character Identity
@@ -78,5 +80,24 @@
 - [x] **T10.6:** Discrete Step-by-Step Navigation in Shop & Menus
 - [x] **T10.7:** Character Creator (Name, Gender, Appearance) & Diverse NPCs
 - [x] **T10.8:** NPC Quest Dialogues, Rumors & Conversational Flow
-- [ ] **T10.9:** External Asset Ingestion Pipeline & Palette Harmonizer
+- [x] **T10.9:** External Asset Ingestion Pipeline & Palette Harmonizer *(superseded and closed by T11.1)*
 - [x] **T10.10:** GamePad Haptic Rumble Feedback & Settings Toggle
+
+## Phase 11: Vertical Slice, Onboarding & Game Feel
+- [x] **T11.1:** External Asset Ingestion Completion & Repository Hygiene
+- [ ] **T11.2:** Data-Driven Combat Tuning & Feedback Closure
+- [ ] **T11.3:** Enemy Role AI & Encounter Identity
+- [ ] **T11.4:** First-Run Onboarding & Contextual Guidance
+- [ ] **T11.5:** Field Journal, Zone Map & Objective Wayfinding
+- [ ] **T11.6:** Campaign Flow, Boss Gating & Victory Integrity
+- [ ] **T11.7:** Vertical Slice Playtest Telemetry & Balance Baseline
+
+## Phase 12: Character Identity, Silhouette & Customization
+- [ ] **T12.1:** Gendered Silhouette Overhaul (Player Sprite Pipeline)
+- [ ] **T12.2:** Expanded Appearance Presets & Character Creator Preview
+- [ ] **T12.3:** Character Art QA Harness & Silhouette Readability
+
+## Phase 13: Visual Fidelity, Texel Grid & World Art
+- [ ] **T13.1:** Integer Pixel Scale & Camera Framing (Texel-to-Screen Grid)
+- [ ] **T13.2:** Unified Asset Texel Density & Resolution Policy
+- [ ] **T13.3:** World & Environment Art Readability Pass (128px Tier)

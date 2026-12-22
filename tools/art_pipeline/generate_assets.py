@@ -2360,9 +2360,6 @@ def build_sprites() -> dict[str, Canvas]:
     sprites["zone_swamp_ground"] = draw_ground(
         (0x2E, 0x38, 0x33), seed=37, amplitude=0.11, speckle=(0x3B, 0x48, 0x42), speckle_count=70, feature="swamp"
     )
-    sprites["tile_swamp_ground"] = draw_ground(
-        (0x2F, 0x39, 0x32), seed=53, amplitude=0.10, speckle=(0x3C, 0x47, 0x3F), speckle_count=60, feature="swamp"
-    )
 
     return sprites
 
