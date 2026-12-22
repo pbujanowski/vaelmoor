@@ -244,6 +244,7 @@ public sealed class DefenseSystem : ISystem
                     _defenses.Get(evt.DefenderId).ParryWindowRemaining = 0f;
                 }
 
+                _events.Publish(new ParrySuccessEvent(evt.DefenderId, evt.AttackerId));
                 Stagger(evt.AttackerId, ParryStaggerDuration);
                 ApplyShieldBash(evt.DefenderId, evt.AttackerId);
                 ApplyParryRelicReward(evt.DefenderId);

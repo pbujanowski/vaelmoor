@@ -119,6 +119,7 @@ public sealed class BossSystem : ISystem
                 bossData.NextAbilityIsRoar = false;
                 bossData.AbilityCooldown = AbilityInterval;
                 RaisePlayersZoneDarkness();
+                _events.Publish(new BossPhaseChangedEvent(boss, bossData.CurrentPhase));
             }
 
             // Tick weak point window.

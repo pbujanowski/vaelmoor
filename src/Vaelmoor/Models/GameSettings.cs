@@ -115,6 +115,9 @@ public sealed class GameSettings
     /// <summary>Whether the HUD control legend is shown (T7.3).</summary>
     public bool ShowControlLegend { get; set; } = true;
 
+    /// <summary>Whether GamePad haptic vibration feedback is enabled (T10.10).</summary>
+    public bool VibrationEnabled { get; set; } = true;
+
     /// <summary>Parsed resolution; an invalid <see cref="WindowResolution"/> yields the 1920x1080 default.</summary>
     [JsonIgnore]
     public Point Resolution

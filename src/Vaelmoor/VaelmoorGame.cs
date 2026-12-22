@@ -286,6 +286,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             displayApplier: _ => ApplyDisplaySettings(),
             warningSink: Warn);
         _settingsService.ApplyAll(applyDisplay: false);
+        _input.Settings = _settingsService;
         EnsureMenuAmbient();
         _states = new GameStateManager(this, _input)
         {
@@ -316,14 +317,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
     protected override void Update(GameTime gameTime)
     {
-        _input.Update();
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _input.Update(dt);
 
         if (_input.IsDebugTogglePressed)
         {
             _debugRenderer.Toggle();
         }
 
-        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
         _states.Update(dt);
 
         base.Update(gameTime);
@@ -360,6 +361,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _ui.Dispose();
         _pixel.Dispose();
         _viewportManager.Dispose();
+        _input.StopRumble();
+        _input.Dispose();
         _settingsService?.Save();
         base.UnloadContent();
     }
@@ -502,6 +505,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         {
             if (enteredState)
             {
+                _input.StopRumble();
                 EnsureMenuAmbient();
             }
 
@@ -534,6 +538,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
             if (enteredState)
             {
+                _input.StopRumble();
                 _pauseMenu.Open();
                 _pauseMenu.SetLastRestZone(_lastCampfireZoneId);
                 return;
@@ -871,6 +876,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         entities.AddComponent(player, new TransformComponent(position));
         entities.AddComponent(player, new VelocityComponent(PlayerSpeed));
         entities.AddComponent(player, new PlayerTagComponent());
+        _input.PlayerEntityId = player;
         entities.AddComponent(player, new FactionComponent(Faction.Player));
         entities.AddComponent(player, new ColliderComponent(
             new Rectangle(0, 0, PlayerColliderWidth, PlayerColliderHeight),

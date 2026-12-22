@@ -54,12 +54,37 @@ public sealed class InputService
     public const Buttons LegendToggleButton = Buttons.DPadDown;
     public const Buttons PauseButton = Buttons.Start;
 
+    // T10.10 haptic pulses: (low frequency, high frequency, duration in seconds).
+    public const float LightHitLowFrequency = 0.15f;
+    public const float LightHitHighFrequency = 0.25f;
+    public const float LightHitDuration = 0.08f;
+    public const float HeavyHitLowFrequency = 0.35f;
+    public const float HeavyHitHighFrequency = 0.45f;
+    public const float HeavyHitDuration = 0.14f;
+    public const float ParryLowFrequency = 0.40f;
+    public const float ParryHighFrequency = 0.75f;
+    public const float ParryDuration = 0.16f;
+    public const float PlayerDamagedLowFrequency = 0.55f;
+    public const float PlayerDamagedHighFrequency = 0.35f;
+    public const float PlayerDamagedDuration = 0.20f;
+    public const float BossPhaseLowFrequency = 0.85f;
+    public const float BossPhaseHighFrequency = 0.60f;
+    public const float BossPhaseDuration = 0.40f;
+
+    /// <summary>Damage amount at or above which a hit counts as heavy for haptic feedback (T10.10).</summary>
+    public const float HeavyHitThreshold = 20f;
+
     // Every enum value is copied once at static init, so the device scan never allocates inside Update().
     private static readonly Keys[] _allKeys = Enum.GetValues<Keys>();
     private static readonly Buttons[] _allButtons = Enum.GetValues<Buttons>();
 
     private readonly IInputSource _source;
     private readonly EventBus? _events;
+    private SettingsService? _settings;
+    private float _rumbleTimer;
+    private float _lowFreq;
+    private float _highFreq;
+    private bool _motorsRunning;
 
     private const int MaxTypedCharacters = 16;
 
@@ -68,17 +93,51 @@ public sealed class InputService
     private GamePadState _previousGamePad;
     private bool _hasPreviousSnapshot;
 
-    public InputService(EventBus? events = null)
-        : this(new MonoGameInputSource(), events)
+    public InputService(EventBus? events = null, SettingsService? settings = null)
+        : this(new MonoGameInputSource(), events, settings)
     {
     }
 
-    public InputService(IInputSource source, EventBus? events = null)
+    public InputService(IInputSource source, EventBus? events = null, SettingsService? settings = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         _source = source;
         _events = events;
+        _settings = settings;
+
+        if (_events is not null)
+        {
+            _events.Subscribe<DamageDealtEvent>(OnDamageDealt);
+            _events.Subscribe<ParrySuccessEvent>(OnParrySuccess);
+            _events.Subscribe<PlayerDamagedEvent>(OnPlayerDamaged);
+            _events.Subscribe<BossPhaseChangedEvent>(OnBossPhaseChanged);
+            _events.Subscribe<PlayerDiedEvent>(OnPlayerDied);
+        }
     }
+
+    /// <summary>Settings governing haptic feedback; <see langword="null"/> keeps vibration enabled (T10.10).</summary>
+    public SettingsService? Settings
+    {
+        get => _settings;
+        set => _settings = value;
+    }
+
+    /// <summary>
+    /// Entity id of the player for haptic filtering; negative accepts events from any source (T10.10).
+    /// </summary>
+    public int PlayerEntityId { get; set; } = -1;
+
+    /// <summary>Remaining haptic pulse time in seconds (T10.10).</summary>
+    public float RumbleTimer => _rumbleTimer;
+
+    /// <summary>Low-frequency motor strength of the active haptic pulse (T10.10).</summary>
+    public float RumbleLowFrequency => _lowFreq;
+
+    /// <summary>High-frequency motor strength of the active haptic pulse (T10.10).</summary>
+    public float RumbleHighFrequency => _highFreq;
+
+    /// <summary>True while the controller motors are driven non-zero (T10.10).</summary>
+    public bool IsRumbleActive => _motorsRunning;
 
     /// <summary>Device the player used last; starts on <see cref="InputDeviceType.Keyboard"/> (T7.3).</summary>
     public InputDeviceType ActiveDevice { get; private set; } = InputDeviceType.Keyboard;
@@ -142,8 +201,14 @@ public sealed class InputService
     /// <summary>Number of characters typed this frame (T10.7).</summary>
     public int TypedCharacterCount { get; private set; }
 
-    /// <summary>Reads the devices and updates every intent. Call once per frame.</summary>
+    /// <summary>Reads the devices and updates every intent without advancing haptic timers.</summary>
     public void Update()
+    {
+        Update(0f);
+    }
+
+    /// <summary>Reads the devices, updates every intent and decays the haptic pulse. Call once per frame.</summary>
+    public void Update(float dt)
     {
         InputSnapshot snapshot = _source.Poll();
 
@@ -195,6 +260,130 @@ public sealed class InputService
         _previousKeyboard = keyboard;
         _previousGamePad = gamePad;
         _hasPreviousSnapshot = true;
+
+        UpdateRumble(dt);
+    }
+
+    /// <summary>Stops the active pulse and zeroes both motors (T10.10).</summary>
+    public void StopRumble()
+    {
+        _rumbleTimer = 0f;
+        _lowFreq = 0f;
+        _highFreq = 0f;
+
+        if (_motorsRunning)
+        {
+            GamePad.SetVibration(PlayerIndex.One, 0f, 0f);
+            _motorsRunning = false;
+        }
+    }
+
+    /// <summary>Removes every gameplay event subscription held for haptic feedback (T10.10).</summary>
+    public void Dispose()
+    {
+        if (_events is null)
+        {
+            return;
+        }
+
+        _events.Unsubscribe<DamageDealtEvent>(OnDamageDealt);
+        _events.Unsubscribe<ParrySuccessEvent>(OnParrySuccess);
+        _events.Unsubscribe<PlayerDamagedEvent>(OnPlayerDamaged);
+        _events.Unsubscribe<BossPhaseChangedEvent>(OnBossPhaseChanged);
+        _events.Unsubscribe<PlayerDiedEvent>(OnPlayerDied);
+    }
+
+    private void UpdateRumble(float dt)
+    {
+        bool enabled = _settings is null || _settings.Settings.VibrationEnabled;
+
+        if (!enabled || ActiveDevice != InputDeviceType.GamePad)
+        {
+            StopRumble();
+            return;
+        }
+
+        if (_rumbleTimer <= 0f)
+        {
+            StopRumble();
+            return;
+        }
+
+        _rumbleTimer = MathF.Max(_rumbleTimer - MathF.Max(dt, 0f), 0f);
+
+        if (_rumbleTimer <= 0f)
+        {
+            StopRumble();
+            return;
+        }
+
+        GamePad.SetVibration(PlayerIndex.One, _lowFreq, _highFreq);
+        _motorsRunning = true;
+    }
+
+    private void TriggerRumble(float low, float high, float duration)
+    {
+        // A stronger pulse overrides a weaker active pulse; a weaker one never cuts a stronger pulse short.
+        if (_rumbleTimer > 0f && (low + high) <= (_lowFreq + _highFreq))
+        {
+            return;
+        }
+
+        _lowFreq = low;
+        _highFreq = high;
+        _rumbleTimer = duration;
+    }
+
+    private void OnDamageDealt(DamageDealtEvent evt)
+    {
+        if (PlayerEntityId >= 0 && evt.SourceId != PlayerEntityId)
+        {
+            return;
+        }
+
+        if (evt.IsCrit || evt.Amount >= HeavyHitThreshold)
+        {
+            TriggerRumble(HeavyHitLowFrequency, HeavyHitHighFrequency, HeavyHitDuration);
+        }
+        else
+        {
+            TriggerRumble(LightHitLowFrequency, LightHitHighFrequency, LightHitDuration);
+        }
+    }
+
+    private void OnParrySuccess(ParrySuccessEvent evt)
+    {
+        if (PlayerEntityId >= 0 && evt.DefenderId != PlayerEntityId)
+        {
+            return;
+        }
+
+        TriggerRumble(ParryLowFrequency, ParryHighFrequency, ParryDuration);
+    }
+
+    private void OnPlayerDamaged(PlayerDamagedEvent evt)
+    {
+        if (PlayerEntityId >= 0 && evt.PlayerId != PlayerEntityId)
+        {
+            return;
+        }
+
+        TriggerRumble(PlayerDamagedLowFrequency, PlayerDamagedHighFrequency, PlayerDamagedDuration);
+    }
+
+    private void OnBossPhaseChanged(BossPhaseChangedEvent evt)
+    {
+        TriggerRumble(BossPhaseLowFrequency, BossPhaseHighFrequency, BossPhaseDuration);
+    }
+
+    private void OnPlayerDied(PlayerDiedEvent evt)
+    {
+        if (PlayerEntityId >= 0 && evt.PlayerId != PlayerEntityId)
+        {
+            return;
+        }
+
+        TriggerRumble(BossPhaseLowFrequency, BossPhaseHighFrequency, BossPhaseDuration);
     }
 
     /// <summary>

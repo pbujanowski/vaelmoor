@@ -329,6 +329,128 @@ public sealed class InputDeviceHudTests
         }
     }
 
+    [Fact]
+    public void RumblePulseDecaysAndZeroesTheMotors()
+    {
+        _source.GamePad = GamePad(buttons: Buttons.X);
+        _service.Update();
+        Assert.Equal(InputDeviceType.GamePad, _service.ActiveDevice);
+
+        _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: false, Vector2.Zero));
+        _service.Update(0.03f);
+
+        Assert.Equal(InputService.LightHitLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.LightHitHighFrequency, _service.RumbleHighFrequency, 3);
+        Assert.Equal(InputService.LightHitDuration - 0.03f, _service.RumbleTimer, 3);
+        Assert.True(_service.IsRumbleActive);
+
+        _service.Update(0.2f);
+
+        Assert.Equal(0f, _service.RumbleTimer);
+        Assert.Equal(0f, _service.RumbleLowFrequency);
+        Assert.Equal(0f, _service.RumbleHighFrequency);
+        Assert.False(_service.IsRumbleActive);
+    }
+
+    [Fact]
+    public void HeavyAndCriticalHitsUseTheStrongerPulse()
+    {
+        _events.Publish(new DamageDealtEvent(1, 2, InputService.HeavyHitThreshold, isCrit: false, Vector2.Zero));
+
+        Assert.Equal(InputService.HeavyHitLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.HeavyHitHighFrequency, _service.RumbleHighFrequency, 3);
+        Assert.Equal(InputService.HeavyHitDuration, _service.RumbleTimer, 3);
+    }
+
+    [Fact]
+    public void StrongerPulseOverridesWeakerActivePulse()
+    {
+        _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: false, Vector2.Zero));
+        _events.Publish(new ParrySuccessEvent(1, 2));
+
+        Assert.Equal(InputService.ParryLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.ParryHighFrequency, _service.RumbleHighFrequency, 3);
+        Assert.Equal(InputService.ParryDuration, _service.RumbleTimer, 3);
+
+        _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: false, Vector2.Zero));
+
+        Assert.Equal(InputService.ParryLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.ParryDuration, _service.RumbleTimer, 3);
+    }
+
+    [Fact]
+    public void PlayerEventsUseTunedPulses()
+    {
+        _events.Publish(new PlayerDamagedEvent(1, 10f, Vector2.Zero));
+        Assert.Equal(InputService.PlayerDamagedLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.PlayerDamagedDuration, _service.RumbleTimer, 3);
+
+        _events.Publish(new BossPhaseChangedEvent(9, 2));
+        Assert.Equal(InputService.BossPhaseLowFrequency, _service.RumbleLowFrequency, 3);
+        Assert.Equal(InputService.BossPhaseDuration, _service.RumbleTimer, 3);
+
+        _events.Publish(new PlayerDiedEvent(1, 0, 0, Vector2.Zero));
+        Assert.Equal(InputService.BossPhaseHighFrequency, _service.RumbleHighFrequency, 3);
+    }
+
+    [Fact]
+    public void DisablingVibrationZeroesTheMotors()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "vaelmoor-rumble-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            SettingsService settings = new(new Vaelmoor.Models.GameSettings(), path);
+            _service.Settings = settings;
+            _source.GamePad = GamePad(buttons: Buttons.X);
+            _service.Update();
+
+            _events.Publish(new PlayerDamagedEvent(1, 10f, Vector2.Zero));
+            _service.Update(0.01f);
+            Assert.True(_service.IsRumbleActive);
+
+            settings.SetVibrationEnabled(false);
+            _service.Update(0.01f);
+
+            Assert.Equal(0f, _service.RumbleTimer);
+            Assert.Equal(0f, _service.RumbleLowFrequency);
+            Assert.Equal(0f, _service.RumbleHighFrequency);
+            Assert.False(_service.IsRumbleActive);
+            Assert.False(Vaelmoor.Models.GameSettings.Load(path).VibrationEnabled);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Fact]
+    public void RumbleUpdateAllocatesNothing()
+    {
+        _source.GamePad = GamePad(buttons: Buttons.X);
+        _service.Update();
+        _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: false, Vector2.Zero));
+        _service.Update(0.01f);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            if (_service.RumbleTimer <= 0.001f)
+            {
+                _events.Publish(new DamageDealtEvent(1, 2, 5f, isCrit: false, Vector2.Zero));
+            }
+
+            _service.Update(0.001f);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
     private static ControlLegendCache CreateLegend()
     {
         LocalizationService localization = new(new Dictionary<string, string>

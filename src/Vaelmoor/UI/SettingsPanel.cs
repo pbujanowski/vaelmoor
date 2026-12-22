@@ -46,8 +46,11 @@ public sealed class SettingsPanel : IDisposable
     /// <summary>Control legend visibility row index.</summary>
     public const int ControlLegendRow = 9;
 
+    /// <summary>Controller vibration toggle row index (T10.10).</summary>
+    public const int VibrationRow = 10;
+
     /// <summary>Total number of settings rows.</summary>
-    public const int RowCount = 10;
+    public const int RowCount = 11;
 
     /// <summary>Repeat delay while an axis stays pushed.</summary>
     public const float RepeatDelay = 0.25f;
@@ -233,6 +236,10 @@ public sealed class SettingsPanel : IDisposable
             case ControlLegendRow:
                 _settings.SetShowControlLegend(!settings.ShowControlLegend);
                 break;
+
+            case VibrationRow:
+                _settings.SetVibrationEnabled(!settings.VibrationEnabled);
+                break;
         }
     }
 
@@ -349,6 +356,10 @@ public sealed class SettingsPanel : IDisposable
 
             case ControlLegendRow:
                 DrawStringRight(spriteBatch, pixel, settings.ShowControlLegend ? _onLabel : _offLabel, right, y, _valueColor);
+                break;
+
+            case VibrationRow:
+                DrawStringRight(spriteBatch, pixel, settings.VibrationEnabled ? _onLabel : _offLabel, right, y, _valueColor);
                 break;
         }
     }
@@ -515,6 +526,7 @@ public sealed class SettingsPanel : IDisposable
         _rowLabels[UiScaleRow] = _localization.Get("settings.uiScale");
         _rowLabels[DarknessRow] = _localization.Get("settings.darkness");
         _rowLabels[ControlLegendRow] = _localization.Get("settings.controlLegend");
+        _rowLabels[VibrationRow] = _localization.Get("settings.vibration");
         _displayModeLabels[0] = _localization.Get("settings.display.windowed");
         _displayModeLabels[1] = _localization.Get("settings.display.borderless");
         _displayModeLabels[2] = _localization.Get("settings.display.exclusive");
