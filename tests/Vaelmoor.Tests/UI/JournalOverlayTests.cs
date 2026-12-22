@@ -13,6 +13,7 @@ namespace Vaelmoor.Tests.UI;
 
 public sealed class JournalOverlayTests
 {
+    private static readonly string[] _gateAShortcut = { "GateA" };
     [Fact]
     public void JournalKeyAndGamePadButtonToggleThroughInputService()
     {
@@ -132,7 +133,7 @@ public sealed class JournalOverlayTests
         entities.GetPool<TransformComponent>().Get(player).Position = new Vector2((3.5f) * layout.TileSize, (4.5f) * layout.TileSize);
 
         WorldPropSystem worldProps = new(entities, events);
-        worldProps.RestoreUnlockedShortcuts(new[] { "GateA" });
+        worldProps.RestoreUnlockedShortcuts(_gateAShortcut);
         LocalizationService localization = CreateLocalization();
         JournalOverlay journal = new(
             quests: null,
