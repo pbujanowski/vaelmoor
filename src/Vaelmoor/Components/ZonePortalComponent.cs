@@ -20,10 +20,18 @@ public struct ZonePortalComponent
     /// <summary>True for doors and gates that need the interact key; false for walk-over border transitions.</summary>
     public bool RequiresInteract;
 
-    public ZonePortalComponent(string targetZoneId, string targetEntryTag, bool requiresInteract = false)
+    /// <summary>Optional prerequisite quest id; the portal stays sealed until that quest is completed (T11.5).</summary>
+    public string PrerequisiteQuestId;
+
+    public ZonePortalComponent(
+        string targetZoneId,
+        string targetEntryTag,
+        bool requiresInteract = false,
+        string prerequisiteQuestId = "")
     {
         TargetZoneId = targetZoneId ?? string.Empty;
         TargetEntryTag = string.IsNullOrWhiteSpace(targetEntryTag) ? DefaultEntryTag : targetEntryTag;
         RequiresInteract = requiresInteract;
+        PrerequisiteQuestId = prerequisiteQuestId ?? string.Empty;
     }
 }

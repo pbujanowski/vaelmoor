@@ -343,6 +343,9 @@ public sealed class QuestService : IDisposable
     /// <summary>Number of quest definitions known to the service.</summary>
     public int QuestCount => _quests.Count;
 
+    /// <summary>Every quest definition known to the service, for the field journal (T11.5).</summary>
+    public IReadOnlyDictionary<string, QuestDefinition> Definitions => _quests;
+
     /// <summary>
     /// State of a quest. Unknown or blank ids report <see cref="QuestState.Available"/>, so a broken NPC entry can
     /// never crash the interaction and <see cref="AcceptQuest"/> simply refuses it.

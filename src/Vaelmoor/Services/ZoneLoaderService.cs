@@ -79,13 +79,20 @@ public sealed class ZoneDefinition
 /// <summary>One portal of a zone: its map tile and the zone and entry tag the player arrives at.</summary>
 public sealed class ZonePortalDefinition
 {
-    public ZonePortalDefinition(int tileX, int tileY, string targetZoneId, string targetEntryTag, bool requiresInteract)
+    public ZonePortalDefinition(
+        int tileX,
+        int tileY,
+        string targetZoneId,
+        string targetEntryTag,
+        bool requiresInteract,
+        string prerequisiteQuestId = "")
     {
         TileX = tileX;
         TileY = tileY;
         TargetZoneId = targetZoneId ?? string.Empty;
         TargetEntryTag = targetEntryTag ?? string.Empty;
         RequiresInteract = requiresInteract;
+        PrerequisiteQuestId = prerequisiteQuestId ?? string.Empty;
     }
 
     public int TileX { get; }
@@ -100,6 +107,9 @@ public sealed class ZonePortalDefinition
 
     /// <summary>True for doors and gates that need the interact key.</summary>
     public bool RequiresInteract { get; }
+
+    /// <summary>Optional prerequisite quest id that seals the portal until completed (T11.5).</summary>
+    public string PrerequisiteQuestId { get; }
 }
 
 /// <summary>One named quest giver of a zone, placed at its map tile.</summary>
@@ -1001,7 +1011,8 @@ public static class ZoneLoaderService
             entities.AddComponent(entity, new ZonePortalComponent(
                 portal.TargetZoneId,
                 portal.TargetEntryTag,
-                portal.RequiresInteract));
+                portal.RequiresInteract,
+                portal.PrerequisiteQuestId));
             count++;
         }
 
@@ -1453,7 +1464,8 @@ public static class ZoneLoaderService
                 string.IsNullOrWhiteSpace(dto.TargetEntryTag)
                     ? ZonePortalComponent.DefaultEntryTag
                     : dto.TargetEntryTag.Trim(),
-                dto.RequiresInteract));
+                dto.RequiresInteract,
+                dto.PrerequisiteQuestId?.Trim() ?? string.Empty));
         }
 
         return portals.ToArray();
@@ -1728,6 +1740,8 @@ public static class ZoneLoaderService
         public string? TargetEntryTag { get; set; }
 
         public bool RequiresInteract { get; set; }
+
+        public string? PrerequisiteQuestId { get; set; }
     }
 
     private sealed class NpcDto

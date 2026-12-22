@@ -61,6 +61,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ShopService _shopService = null!;
     private ShopOverlay _shopOverlay = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
+    private JournalOverlay _journalOverlay = null!;
     private SaveService _save = null!;
     private SettingsService _settingsService = null!;
     private MainMenuOverlay _mainMenu = null!;
@@ -266,7 +267,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<NpcInteractedEvent>(OnNpcInteracted);
         _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
 
-        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager);
+        _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager, _zones);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
@@ -290,7 +291,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         EnsureMenuAmbient();
         _states = new GameStateManager(this, _input)
         {
-            PauseToggleGuard = () => _pauseMenu is null || !_pauseMenu.IsSubPanelOpen,
+            PauseToggleGuard = () => (_pauseMenu is null || !_pauseMenu.IsSubPanelOpen)
+                && (_journalOverlay is null || !_journalOverlay.IsOpen),
         };
         _states.SetCanContinue(_save.HasSave);
         _mainMenu = new MainMenuOverlay(_localization, GraphicsDevice, _viewportManager, _save, _settingsService, _classes);
@@ -311,6 +313,17 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _input,
             _viewportManager);
         _bestiaryOverlay = new BestiaryOverlay(_bestiary, GraphicsDevice, _localization, _viewportManager);
+        _journalOverlay = new JournalOverlay(
+            _quests,
+            _localization,
+            _zones,
+            _zoneTransitions,
+            _worldProps,
+            _bestiary,
+            _items,
+            _world.Entities,
+            GraphicsDevice,
+            _viewportManager);
 
         base.LoadContent();
     }
@@ -346,6 +359,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _pauseMenu.Dispose();
         _shopOverlay.Dispose();
         _bestiaryOverlay.Dispose();
+        _journalOverlay.Dispose();
         _death.Dispose();
         _audio.Dispose();
         _assets.Dispose();
@@ -592,6 +606,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        // The journal overlay owns the input and freezes the world while it is shown (T11.5).
+        if (_journalOverlay.IsOpen || (_input.IsJournalPressed && !_bestiaryOverlay.IsOpen))
+        {
+            _journalOverlay.Update(dt, _input);
+            return;
+        }
+
         // The bestiary overlay owns the input and freezes the world while it is shown.
         if (_bestiaryOverlay.IsOpen || _input.IsBestiaryPressed)
         {
@@ -782,9 +803,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Draw();
         _floatingText.Draw();
         _debugRenderer.Draw();
-        _hud.SetGuidanceSuppressed(state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _death.IsPlayerDead);
+        _hud.SetGuidanceSuppressed(state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _journalOverlay.IsOpen || _death.IsPlayerDead);
         _hud.Draw();
         _bestiaryOverlay.Draw();
+        _journalOverlay.Draw();
         _shopOverlay.Draw();
 
         if (_death.IsPlayerDead)

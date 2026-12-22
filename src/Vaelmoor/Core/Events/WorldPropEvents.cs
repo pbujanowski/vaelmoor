@@ -13,6 +13,9 @@ public enum WorldPropMessageKind
 
     /// <summary>Lore discovered from a corpse clue or altar.</summary>
     LoreDiscovered,
+
+    /// <summary>A portal stayed sealed because its prerequisite quest is not complete (T11.5).</summary>
+    PortalLocked,
 }
 
 /// <summary>

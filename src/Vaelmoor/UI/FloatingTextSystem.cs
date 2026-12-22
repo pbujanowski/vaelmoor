@@ -48,6 +48,9 @@ public enum FloatingTextKind
 
     /// <summary>Bestiary lore discovered from a corpse clue or lore altar (T8.4).</summary>
     LoreDiscovered,
+
+    /// <summary>Portal refused to open until its prerequisite quest is completed (T11.5).</summary>
+    PortalLocked,
 }
 
 /// <summary>One pooled popup of the floating combat text (T5.4). Pure data; the system owns the timers.</summary>
@@ -153,6 +156,9 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     /// <summary>Localization key of the lore discovery banner (T8.4).</summary>
     public const string LoreDiscoveredLocalizationKey = "world.prop.loreDiscovered";
 
+    /// <summary>Localization key of the sealed-portal feedback (T11.5).</summary>
+    public const string PortalLockedLocalizationKey = "world.portal.locked";
+
     private static readonly Color _damageColor = new(255, 236, 228);
     private static readonly Color _critColor = new(255, 220, 96);
     private static readonly Color _backstabColor = new(255, 168, 72);
@@ -166,6 +172,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
     private static readonly Color _gateLockedColor = new(226, 170, 92);
     private static readonly Color _gateUnlockedColor = new(150, 230, 170);
     private static readonly Color _loreDiscoveredColor = new(210, 180, 255);
+    private static readonly Color _portalLockedColor = new(226, 170, 92);
 
     private static readonly Dictionary<char, string[]> _glyphs = CreateGlyphs();
 
@@ -314,6 +321,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.GateLocked => GateLockedLocalizationKey,
             FloatingTextKind.GateUnlocked => GateUnlockedLocalizationKey,
             FloatingTextKind.LoreDiscovered => LoreDiscoveredLocalizationKey,
+            FloatingTextKind.PortalLocked => PortalLockedLocalizationKey,
             _ => string.Empty,
         };
     }
@@ -376,6 +384,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
             FloatingTextKind.GateLocked => _gateLockedColor,
             FloatingTextKind.GateUnlocked => _gateUnlockedColor,
             FloatingTextKind.LoreDiscovered => _loreDiscoveredColor,
+            FloatingTextKind.PortalLocked => _portalLockedColor,
             _ => _damageColor,
         };
     }
@@ -567,6 +576,7 @@ public sealed class FloatingTextSystem : ISystem, IDisposable
         {
             WorldPropMessageKind.GateUnlocked => FloatingTextKind.GateUnlocked,
             WorldPropMessageKind.LoreDiscovered => FloatingTextKind.LoreDiscovered,
+            WorldPropMessageKind.PortalLocked => FloatingTextKind.PortalLocked,
             _ => FloatingTextKind.GateLocked,
         };
 

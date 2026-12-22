@@ -150,6 +150,7 @@ public sealed class HudRenderer : IDisposable
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
     private readonly InventoryService _inventoryService;
     private readonly QuestService _quests;
+    private readonly ZoneDefinition[] _zoneArray;
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<NPCComponent> _npcs;
     private readonly ComponentPool<CampfireComponent> _campfires;
@@ -179,6 +180,13 @@ public sealed class HudRenderer : IDisposable
     private string _questHeaderLabel = string.Empty;
     private string _bossWeakPointLabel = string.Empty;
     private string _questNoneLabel = string.Empty;
+    private string _questStateInProgressLabel = string.Empty;
+    private string _questStateReadyLabel = string.Empty;
+    private string _questStateCompletedLabel = string.Empty;
+    private string _questStateLockedLabel = string.Empty;
+    private string _questStateAvailableLabel = string.Empty;
+    private bool _hasWayfinding;
+    private Vector2 _wayfindingDirection;
     private string _inventoryTitleLabel = string.Empty;
     private string _inventoryEmptyLabel = string.Empty;
     private string _inventoryHintLabel = string.Empty;
@@ -227,7 +235,8 @@ public sealed class HudRenderer : IDisposable
         InventoryService inventoryService,
         QuestService quests,
         EventBus events,
-        ViewportManager? viewportManager = null)
+        ViewportManager? viewportManager = null,
+        IReadOnlyDictionary<string, ZoneDefinition>? zones = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -246,6 +255,17 @@ public sealed class HudRenderer : IDisposable
         _items = items;
         _inventoryService = inventoryService;
         _quests = quests;
+        List<ZoneDefinition> zoneList = new();
+
+        if (zones is not null)
+        {
+            foreach (KeyValuePair<string, ZoneDefinition> pair in zones)
+            {
+                zoneList.Add(pair.Value);
+            }
+        }
+
+        _zoneArray = zoneList.ToArray();
         _transforms = entities.GetPool<TransformComponent>();
         _npcs = entities.GetPool<NPCComponent>();
         _bosses = entities.GetPool<BossComponent>();
@@ -629,6 +649,7 @@ public sealed class HudRenderer : IDisposable
 
         _elapsedSeconds += MathF.Max(dt, 0f);
         RefreshRelicLinesIfNeeded();
+        UpdateWayfinding();
         UpdateOnboarding(dt, input);
 
         // The legend toggle must work even while the inventory overlay owns the other inputs.
@@ -1075,6 +1096,11 @@ public sealed class HudRenderer : IDisposable
         _questHeaderLabel = _localization.Get("hud.quest.header");
         _bossWeakPointLabel = _localization.Get("hud.boss.weakPoint");
         _questNoneLabel = _localization.Get("hud.quest.none");
+        _questStateInProgressLabel = _localization.Get("hud.quest.state.inProgress");
+        _questStateReadyLabel = _localization.Get("hud.quest.state.ready");
+        _questStateCompletedLabel = _localization.Get("hud.quest.state.completed");
+        _questStateLockedLabel = _localization.Get("hud.quest.state.locked");
+        _questStateAvailableLabel = _localization.Get("hud.quest.state.available");
         _inventoryTitleLabel = _localization.Get("hud.inventory.title");
         _inventoryEmptyLabel = _localization.Get("hud.inventory.empty");
         _inventoryHintLabel = _localization.Get("hud.inventory.hint");
@@ -1452,7 +1478,7 @@ public sealed class HudRenderer : IDisposable
 
         for (int i = 0; i < questCount; i++)
         {
-            lineCount += 1 + active[i].Definition.Objectives.Count;
+            lineCount += 2 + active[i].Definition.Objectives.Count;
         }
 
         if (lineCount == 0)
@@ -1465,6 +1491,13 @@ public sealed class HudRenderer : IDisposable
 
         DrawPanel(panel);
         DrawText(_questHeaderLabel, panel.X + PanelPadding, panel.Y + PanelPadding, _hintColor);
+
+        if (_hasWayfinding)
+        {
+            float angle = MathF.Atan2(_wayfindingDirection.Y, _wayfindingDirection.X);
+            Vector2 arrowCenter = new(panel.Right - PanelPadding - ScaleUi(10), panel.Y + PanelPadding + (LineHeight / 2));
+            _spriteBatch.Draw(_pixel, arrowCenter, null, _hintColor, angle, new Vector2(0.5f, 0.5f), new Vector2(ScaleUi(14), ScaleUi(3)), SpriteEffects.None, 0f);
+        }
 
         int y = panel.Y + PanelPadding + LineHeight;
 
@@ -1480,6 +1513,8 @@ public sealed class HudRenderer : IDisposable
             IReadOnlyList<QuestObjectiveDefinition> objectives = quest.Definition.Objectives;
 
             DrawText(_localization.Get(quest.Definition.TitleKey), panel.X + PanelPadding, y, _labelColor);
+            y += LineHeight;
+            DrawText(GetQuestStateLabel(quest.State), panel.X + PanelPadding + ScaleUi(8), y, _hintColor);
             y += LineHeight;
 
             for (int j = 0; j < objectives.Count; j++)
@@ -1595,6 +1630,213 @@ public sealed class HudRenderer : IDisposable
         }
 
         return classId ?? string.Empty;
+    }
+
+    private string GetQuestStateLabel(QuestState state)
+    {
+        return state switch
+        {
+            QuestState.InProgress => _questStateInProgressLabel,
+            QuestState.ReadyToTurnIn => _questStateReadyLabel,
+            QuestState.Completed => _questStateCompletedLabel,
+            QuestState.Locked => _questStateLockedLabel,
+            _ => _questStateAvailableLabel,
+        };
+    }
+
+    /// <summary>
+    /// Direction toward the portal that leads to the current active quest's objective zone, or hidden when the
+    /// player already stands in that zone (T11.5). Reads plain arrays and pools only, so it never allocates.
+    /// </summary>
+    private void UpdateWayfinding()
+    {
+        _hasWayfinding = false;
+
+        if (_zoneArray.Length == 0)
+        {
+            return;
+        }
+
+        IReadOnlyList<ActiveQuest> active = _quests.ActiveQuests;
+
+        if (active.Count == 0)
+        {
+            return;
+        }
+
+        int player = FindPlayer();
+
+        if (player < 0 || !_transforms.TryGet(player, out TransformComponent transform) || !_players.TryGet(player, out _))
+        {
+            return;
+        }
+
+        string currentZoneId = _zones.TryGet(player, out ZoneComponent zoneComponent)
+            ? zoneComponent.ZoneId
+            : string.Empty;
+        QuestDefinition definition = active[0].Definition;
+        string targetZoneId = FindObjectiveZoneId(definition);
+
+        if (targetZoneId.Length == 0 || string.Equals(targetZoneId, currentZoneId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            ZoneDefinition zone = _zoneArray[i];
+
+            if (!string.Equals(zone.Id, currentZoneId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            for (int p = 0; p < zone.Portals.Count; p++)
+            {
+                ZonePortalDefinition portal = zone.Portals[p];
+                bool direct = string.Equals(portal.TargetZoneId, targetZoneId, StringComparison.OrdinalIgnoreCase);
+
+                if (!direct && !HasPortalToZone(portal.TargetZoneId, targetZoneId))
+                {
+                    continue;
+                }
+
+                Vector2 portalPosition = new(
+                    (portal.TileX + 0.5f) * ZoneLoaderService.MapTileSize,
+                    (portal.TileY + 0.5f) * ZoneLoaderService.MapTileSize);
+                Vector2 delta = portalPosition - transform.Position;
+
+                if (delta.LengthSquared() <= 0.0001f)
+                {
+                    return;
+                }
+
+                _wayfindingDirection = Vector2.Normalize(delta);
+                _hasWayfinding = true;
+                return;
+            }
+
+            return;
+        }
+    }
+
+    private bool HasPortalToZone(string fromZoneId, string targetZoneId)
+    {
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            ZoneDefinition zone = _zoneArray[i];
+
+            if (!string.Equals(zone.Id, fromZoneId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            for (int p = 0; p < zone.Portals.Count; p++)
+            {
+                if (string.Equals(zone.Portals[p].TargetZoneId, targetZoneId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private string FindObjectiveZoneId(QuestDefinition definition)
+    {
+        if (definition.Objectives.Count == 0)
+        {
+            return FindGiverZoneId(definition.Id);
+        }
+
+        QuestObjectiveDefinition objective = definition.Objectives[0];
+
+        if (objective.Type == QuestObjectiveType.KillArchetype
+            && Enum.TryParse(objective.TargetId, ignoreCase: true, out EnemyArchetype archetype))
+        {
+            string zoneId = FindZoneWithArchetype(archetype, string.Empty);
+
+            if (zoneId.Length > 0)
+            {
+                return zoneId;
+            }
+        }
+        else if (objective.Type == QuestObjectiveType.KillEnemy)
+        {
+            string zoneId = FindZoneWithEnemy(objective.TargetId);
+
+            if (zoneId.Length > 0)
+            {
+                return zoneId;
+            }
+        }
+        else if (objective.Type == QuestObjectiveType.CollectItem)
+        {
+            for (int i = 0; i < _zoneArray.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(_zoneArray[i].BossEnemyId))
+                {
+                    return _zoneArray[i].Id;
+                }
+            }
+        }
+
+        return FindGiverZoneId(definition.Id);
+    }
+
+    private string FindZoneWithArchetype(EnemyArchetype archetype, string currentZoneId)
+    {
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            ZoneDefinition zone = _zoneArray[i];
+
+            if (zone.EnemyWeights.TryGetValue(archetype, out int weight) && weight > 0
+                && !string.Equals(zone.Id, currentZoneId, StringComparison.OrdinalIgnoreCase))
+            {
+                return zone.Id;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private string FindZoneWithEnemy(string enemyId)
+    {
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            if (string.Equals(_zoneArray[i].BossEnemyId, enemyId, StringComparison.OrdinalIgnoreCase))
+            {
+                return _zoneArray[i].Id;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private string FindGiverZoneId(string questId)
+    {
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            ZoneDefinition zone = _zoneArray[i];
+
+            for (int n = 0; n < zone.Npcs.Count; n++)
+            {
+                string chainId = zone.Npcs[n].QuestId;
+
+                for (int depth = 0; depth < 16 && !string.IsNullOrWhiteSpace(chainId); depth++)
+                {
+                    if (string.Equals(chainId, questId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return zone.Id;
+                    }
+
+                    chainId = _quests.GetFollowingQuestId(chainId);
+                }
+            }
+        }
+
+        return string.Empty;
     }
 
     private string GetObjectiveLabel(QuestObjectiveDefinition objective)
