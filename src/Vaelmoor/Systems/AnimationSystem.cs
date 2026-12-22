@@ -322,6 +322,12 @@ public static class WeaponPoseRules
 /// </summary>
 public static class KinematicsRules
 {
+    /// <summary>Duration of the damage hit flash on a struck entity, in seconds (T11.2).</summary>
+    public const float HitFlashDuration = 0.12f;
+
+    /// <summary>Warm flash tint applied to a struck entity (T11.2).</summary>
+    public static readonly Color HitFlashColor = new(255, 228, 196);
+
     /// <summary>Vertical bob amplitude of the walk cycle, in world units.</summary>
     public const float WalkBobAmplitude = 1.5f;
 
@@ -665,7 +671,7 @@ public static class EquipmentVisualRules
 /// footsteps). Runs after the interaction system and before cleanup (AGENTS.md system order). Only writes component
 /// pools, so it allocates nothing per frame.
 /// </summary>
-public sealed class AnimationSystem : ISystem
+public sealed class AnimationSystem : ISystem, IDisposable
 {
     private readonly ComponentPool<SpriteAnimationComponent> _animations;
     private readonly ComponentPool<ActionStateComponent> _actions;
@@ -676,6 +682,8 @@ public sealed class AnimationSystem : ISystem
     private readonly ComponentPool<ZoneComponent> _zones;
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly EventBus? _events;
+    private readonly Action<DamageDealtEvent>? _damageHandler;
+    private bool _disposed;
 
     public AnimationSystem(EntityManager entities, EventBus? events = null)
     {
@@ -690,6 +698,43 @@ public sealed class AnimationSystem : ISystem
         _zones = entities.GetPool<ZoneComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
         _events = events;
+
+        if (_events is not null)
+        {
+            _damageHandler = OnDamageDealt;
+            _events.Subscribe(_damageHandler);
+        }
+    }
+
+    /// <summary>Removes the damage-flash subscription (T11.2).</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        if (_events is not null && _damageHandler is not null)
+        {
+            _events.Unsubscribe(_damageHandler);
+        }
+    }
+
+    private void OnDamageDealt(DamageDealtEvent evt)
+    {
+        if (evt.Amount <= 0f || !_visuals.Contains(evt.TargetId))
+        {
+            return;
+        }
+
+        ref VisualTransformComponent visual = ref _visuals.Get(evt.TargetId);
+
+        if (visual.HitFlashRemaining <= 0f)
+        {
+            visual.HitFlashRemaining = KinematicsRules.HitFlashDuration;
+        }
     }
 
     public void Update(float dt)
@@ -760,6 +805,13 @@ public sealed class AnimationSystem : ISystem
             visual.RotationRadians = 0f;
             visual.FlashTint = Color.White;
             visual.FlashAlpha = 0f;
+
+            if (visual.HitFlashRemaining > 0f)
+            {
+                visual.FlashTint = KinematicsRules.HitFlashColor;
+                visual.FlashAlpha = Math.Clamp(visual.HitFlashRemaining / KinematicsRules.HitFlashDuration, 0f, 1f);
+                visual.HitFlashRemaining = MathF.Max(visual.HitFlashRemaining - dt, 0f);
+            }
 
             if (state.CurrentState is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep)
             {

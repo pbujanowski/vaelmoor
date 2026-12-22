@@ -151,12 +151,14 @@ public sealed class DefenseSystem : ISystem
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
     private readonly InputService _input;
+    private readonly CombatTuningConfig _tuning;
 
     public DefenseSystem(
         EntityManager entities,
         EventBus events,
         InputService input,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        CombatTuningConfig? combatConfig = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -177,6 +179,7 @@ public sealed class DefenseSystem : ISystem
         _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _input = input;
+        _tuning = combatConfig ?? DataLoader.CombatDefaults;
 
         _events.Subscribe<HitDefendedEvent>(OnHitDefended);
         _events.Subscribe<GuardClankEvent>(OnGuardClank);
@@ -225,8 +228,8 @@ public sealed class DefenseSystem : ISystem
         }
 
         ref DefenseComponent defense = ref _defenses.Get(evt.DefenderId);
-        float gain = (MathF.Max(evt.GuardDamage, 0f) * GuardBreakGainPerHit) + GuardBreakFlatGain;
-        defense.GuardBreakMeter = Math.Clamp(defense.GuardBreakMeter + gain, 0f, GuardBreakThreshold);
+        float gain = (MathF.Max(evt.GuardDamage, 0f) * _tuning.Defense.GuardBreakGainPerHit) + _tuning.Defense.GuardBreakFlatGain;
+        defense.GuardBreakMeter = Math.Clamp(defense.GuardBreakMeter + gain, 0f, _tuning.Defense.GuardBreakThreshold);
     }
 
     /// <summary>Spends block stamina on a blocked hit, or staggers the attacker on a parry.</summary>
@@ -245,7 +248,7 @@ public sealed class DefenseSystem : ISystem
                 }
 
                 _events.Publish(new ParrySuccessEvent(evt.DefenderId, evt.AttackerId));
-                Stagger(evt.AttackerId, ParryStaggerDuration);
+                Stagger(evt.AttackerId, _tuning.Defense.ParryStaggerDuration);
                 ApplyShieldBash(evt.DefenderId, evt.AttackerId);
                 ApplyParryRelicReward(evt.DefenderId);
                 break;
@@ -276,7 +279,7 @@ public sealed class DefenseSystem : ISystem
             return;
         }
 
-        float damage = rank >= 2 ? ShieldBashDamageRank2 : ShieldBashDamageRank1;
+        float damage = rank >= 2 ? _tuning.Defense.ShieldBashDamageRank2 : _tuning.Defense.ShieldBashDamageRank1;
         attackerStats.CurrentHealth = MathF.Max(attackerStats.CurrentHealth - damage, 0f);
 
         Vector2 knockbackDirection = Vector2.UnitX;
@@ -289,7 +292,7 @@ public sealed class DefenseSystem : ISystem
 
         if (_velocities.Contains(attacker))
         {
-            _velocities.Get(attacker).Velocity += knockbackDirection * ShieldBashKnockbackForce;
+            _velocities.Get(attacker).Velocity += knockbackDirection * _tuning.Defense.ShieldBashKnockbackForce;
         }
 
         _events.Publish(new DamageDealtEvent(defender, attacker, damage, false, knockbackDirection));
@@ -316,12 +319,12 @@ public sealed class DefenseSystem : ISystem
 
         float reduction = rank switch
         {
-            1 => IronResolveReductionRank1,
-            >= 2 => IronResolveReductionRank2,
+            1 => _tuning.Defense.IronResolveReductionRank1,
+            >= 2 => _tuning.Defense.IronResolveReductionRank2,
             _ => 0f,
         };
 
-        float cost = BlockStaminaCost * MathF.Max(1f - reduction, 0f);
+        float cost = _tuning.Defense.BlockStaminaCost * MathF.Max(1f - reduction, 0f);
 
         ref StatsComponent stats = ref _stats.Get(defender);
         stats.CurrentStamina = MathF.Max(stats.CurrentStamina - cost, 0f);
@@ -331,7 +334,7 @@ public sealed class DefenseSystem : ISystem
             _defenses.Get(defender).BlockHeld = false;
             _defenses.Get(defender).IsBlocking = false;
             _defenses.Get(defender).ParryWindowRemaining = 0f;
-            Stagger(defender, StaminaBreakStaggerDuration);
+            Stagger(defender, _tuning.Defense.StaminaBreakStaggerDuration);
         }
     }
 
@@ -375,7 +378,7 @@ public sealed class DefenseSystem : ISystem
         bool blocking = _actions.Contains(entity) && _actions.Get(entity).CurrentState == ActionState.Blocking;
 
         defense.BlockHeld = blocking;
-        defense.BlockedDamageMultiplier = BlockedDamageMultiplier;
+        defense.BlockedDamageMultiplier = _tuning.Defense.BlockedDamageMultiplier;
         defense.IsBlocking = blocking && defense.Style == DefensiveStyle.ParryBlock;
 
         if (!defense.IsBlocking)
@@ -396,7 +399,7 @@ public sealed class DefenseSystem : ISystem
 
         if (defense.WasAttackingLastFrame && !attacking)
         {
-            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, PostAttackGuardDrop);
+            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, _tuning.Defense.PostAttackGuardDrop);
         }
 
         defense.WasAttackingLastFrame = attacking;
@@ -432,19 +435,19 @@ public sealed class DefenseSystem : ISystem
 
         // A full meter breaks the guard even if the guard just came down (attack, dodge or stagger
         // started on the same frame as the clank); otherwise the meter would decay away unspent.
-        if (defense.GuardBreakMeter >= GuardBreakThreshold && !IsStaggered(entity))
+        if (defense.GuardBreakMeter >= _tuning.Defense.GuardBreakThreshold && !IsStaggered(entity))
         {
             defense.GuardBreakMeter = 0f;
             defense.IsGuarding = false;
-            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, PostAttackGuardDrop);
-            Stagger(entity, GuardBreakStaggerDuration);
+            defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, _tuning.Defense.PostAttackGuardDrop);
+            Stagger(entity, _tuning.Defense.GuardBreakStaggerDuration);
             PublishGuardBreak(entity);
             return;
         }
 
         if (!defense.IsGuarding)
         {
-            defense.GuardBreakMeter = MathF.Max(defense.GuardBreakMeter - (GuardBreakDecayPerSecond * dt), 0f);
+            defense.GuardBreakMeter = MathF.Max(defense.GuardBreakMeter - (_tuning.Defense.GuardBreakDecayPerSecond * dt), 0f);
             return;
         }
     }
@@ -495,7 +498,7 @@ public sealed class DefenseSystem : ISystem
     }
 
     /// <summary>Vanguard parry: a fresh block press opens the window in which a frontal hit is parried.</summary>
-    private static void OpenParryWindow(ref DefenseComponent defense, bool blockJustPressed)
+    private void OpenParryWindow(ref DefenseComponent defense, bool blockJustPressed)
     {
         if (!defense.IsBlocking)
         {
@@ -504,7 +507,7 @@ public sealed class DefenseSystem : ISystem
 
         if (blockJustPressed)
         {
-            defense.ParryWindowRemaining = ParryWindow;
+            defense.ParryWindowRemaining = _tuning.Defense.ParryWindow;
         }
     }
 
@@ -527,7 +530,7 @@ public sealed class DefenseSystem : ISystem
 
         Vector2 origin = _transforms.Get(entity).Position;
         Vector2 facing = NormalizeOrDown(_transforms.Get(entity).FacingDirection);
-        float radius = LanternWardRadius;
+        float radius = _tuning.Defense.LanternWardRadius;
         float radiusSquared = radius * radius;
 
         ReadOnlySpan<int> candidates = _factions.Entities;
@@ -554,7 +557,7 @@ public sealed class DefenseSystem : ISystem
 
             Vector2 direction = toCandidate / MathF.Sqrt(distanceSquared);
 
-            if (Vector2.Dot(facing, direction) < MeleeCombatSystem.ConeDotThreshold)
+            if (Vector2.Dot(facing, direction) < _tuning.Melee.ConeDotThreshold)
             {
                 continue;
             }
@@ -567,15 +570,15 @@ public sealed class DefenseSystem : ISystem
             // Apply a short slow; refreshed each frame while blocking.
             if (_slows.TryGet(candidate, out SlowComponent existing))
             {
-                existing.RemainingSeconds = MathF.Max(existing.RemainingSeconds, LanternWardSlowDuration);
-                existing.SpeedMultiplier = LanternWardSlowMultiplier;
+                existing.RemainingSeconds = MathF.Max(existing.RemainingSeconds, _tuning.Defense.LanternWardSlowDuration);
+                existing.SpeedMultiplier = _tuning.Defense.LanternWardSlowMultiplier;
                 _slows.Add(candidate, existing);
-                _velocities.Get(candidate).BaseSpeed = existing.OriginalBaseSpeed * LanternWardSlowMultiplier;
+                _velocities.Get(candidate).BaseSpeed = existing.OriginalBaseSpeed * _tuning.Defense.LanternWardSlowMultiplier;
             }
             else
             {
-                _slows.Add(candidate, new SlowComponent(_velocities.Get(candidate).BaseSpeed, LanternWardSlowMultiplier, LanternWardSlowDuration));
-                _velocities.Get(candidate).BaseSpeed *= LanternWardSlowMultiplier;
+                _slows.Add(candidate, new SlowComponent(_velocities.Get(candidate).BaseSpeed, _tuning.Defense.LanternWardSlowMultiplier, _tuning.Defense.LanternWardSlowDuration));
+                _velocities.Get(candidate).BaseSpeed *= _tuning.Defense.LanternWardSlowMultiplier;
             }
         }
     }
@@ -602,25 +605,25 @@ public sealed class DefenseSystem : ISystem
             return;
         }
 
-        if (!TryFindNearestAttacker(entity, ShadowstepRange, out int attacker))
+        if (!TryFindNearestAttacker(entity, _tuning.Defense.ShadowstepRange, out int attacker))
         {
             return;
         }
 
         ref StatsComponent stats = ref _stats.Get(entity);
 
-        if (stats.CurrentStamina < ShadowstepStaminaCost)
+        if (stats.CurrentStamina < _tuning.Defense.ShadowstepStaminaCost)
         {
             return;
         }
 
-        stats.CurrentStamina -= ShadowstepStaminaCost;
+        stats.CurrentStamina -= _tuning.Defense.ShadowstepStaminaCost;
 
         TransformComponent attackerTransform = _transforms.Get(attacker);
-        Vector2 behind = attackerTransform.Position - (NormalizeOrDown(attackerTransform.FacingDirection) * ShadowstepDistance);
+        Vector2 behind = attackerTransform.Position - (NormalizeOrDown(attackerTransform.FacingDirection) * _tuning.Defense.ShadowstepDistance);
         _transforms.Get(entity).Position = behind;
 
-        defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining, ShadowstepInvulnerability);
+        defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining, _tuning.Defense.ShadowstepInvulnerability);
 
         // ShadowVeil: invisibility and awareness reset when the lantern is unlit.
         if (_skills.TryGet(entity, out SkillComponent skillComponent))
@@ -629,7 +632,7 @@ public sealed class DefenseSystem : ISystem
 
             if (rank > 0)
             {
-                float duration = rank >= 2 ? ShadowVeilDurationRank2 : ShadowVeilDurationRank1;
+                float duration = rank >= 2 ? _tuning.Defense.ShadowVeilDurationRank2 : _tuning.Defense.ShadowVeilDurationRank1;
 
                 if (_stealths.Contains(entity))
                 {
@@ -666,9 +669,9 @@ public sealed class DefenseSystem : ISystem
         }
 
         defense.DodgePerkApplied = true;
-        defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining, SnapShotInvulnerability);
+        defense.InvulnerabilityRemaining = MathF.Max(defense.InvulnerabilityRemaining, _tuning.Defense.SnapShotInvulnerability);
 
-        if (!TryFindNearestEnemyInFront(entity, SnapShotRange, out int target))
+        if (!TryFindNearestEnemyInFront(entity, _tuning.Defense.SnapShotRange, out int target))
         {
             return;
         }
@@ -681,9 +684,9 @@ public sealed class DefenseSystem : ISystem
             entity,
             target,
             direction,
-            SnapShotDamage,
-            SnapShotSlowFactor,
-            SnapShotSlowDuration));
+            _tuning.Defense.SnapShotDamage,
+            _tuning.Defense.SnapShotSlowFactor,
+            _tuning.Defense.SnapShotSlowDuration));
     }
 
     /// <summary>An entity that keeps blocking without stamina is staggered instead of defending.</summary>
@@ -798,7 +801,7 @@ public sealed class DefenseSystem : ISystem
                 continue;
             }
 
-            if (distanceSquared > 0f && Vector2.Dot(facing, Vector2.Normalize(toCandidate)) < SnapShotConeDotThreshold)
+            if (distanceSquared > 0f && Vector2.Dot(facing, Vector2.Normalize(toCandidate)) < _tuning.Defense.SnapShotConeDotThreshold)
             {
                 continue;
             }

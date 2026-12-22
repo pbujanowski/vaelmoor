@@ -39,8 +39,29 @@ public interface IAudioOutput : IDisposable
 /// </summary>
 public sealed class AudioService : IDisposable
 {
-    /// <summary>Cue of a melee or ranged attack that connected.</summary>
+    /// <summary>Legacy cue of a melee or ranged swing; kept for compatibility with existing callers.</summary>
     public const string SwingCue = "sfx_sword_swing";
+
+    /// <summary>Cue of a light hit impact (T11.2).</summary>
+    public const string HitLightCue = "sfx_hit_light";
+
+    /// <summary>Cue of a heavy hit impact (T11.2).</summary>
+    public const string HitHeavyCue = "sfx_hit_heavy";
+
+    /// <summary>Cue of a strike absorbed by a raised block (T11.2).</summary>
+    public const string BlockThudCue = "sfx_block_thud";
+
+    /// <summary>Cue of a backstab or critical hit (T11.2).</summary>
+    public const string BackstabCriticalCue = "sfx_backstab_critical";
+
+    /// <summary>Cue of a class dodge (T11.2); the universal backstep keeps <see cref="BackstepCue"/>.</summary>
+    public const string DodgeCue = "sfx_dodge";
+
+    /// <summary>Cue of a non-player attacker starting an attack windup (T11.2).</summary>
+    public const string EnemyAttackWindupCue = "sfx_enemy_attack_windup";
+
+    /// <summary>Damage at or above which a hit plays the heavy impact cue (T11.2).</summary>
+    public const float HeavyHitThreshold = 20f;
 
     /// <summary>Cue of a blocked or parried hit.</summary>
     public const string ParryCue = "sfx_parry";
@@ -105,6 +126,8 @@ public sealed class AudioService : IDisposable
     private readonly Action<GuardBreakEvent> _guardBreakHandler;
     private readonly Action<BackstepEvent> _backstepHandler;
     private readonly Action<TelegraphGlintEvent> _telegraphGlintHandler;
+    private readonly Action<DodgeEvent> _dodgeHandler;
+    private readonly Action<EnemyAttackWindupEvent> _enemyAttackWindupHandler;
     private readonly Action<FootstepEvent> _footstepHandler;
     private readonly Action<ZoneChangedEvent> _zoneHandler;
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
@@ -145,6 +168,8 @@ public sealed class AudioService : IDisposable
         _guardBreakHandler = OnGuardBreak;
         _backstepHandler = OnBackstep;
         _telegraphGlintHandler = OnTelegraphGlint;
+        _dodgeHandler = OnDodge;
+        _enemyAttackWindupHandler = OnEnemyAttackWindup;
         _footstepHandler = OnFootstep;
         _zoneHandler = OnZoneChanged;
         _dreadThresholdHandler = OnDreadThresholdChanged;
@@ -159,6 +184,8 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_guardBreakHandler);
         events.Subscribe(_backstepHandler);
         events.Subscribe(_telegraphGlintHandler);
+        events.Subscribe(_dodgeHandler);
+        events.Subscribe(_enemyAttackWindupHandler);
         events.Subscribe(_footstepHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_dreadThresholdHandler);
@@ -348,6 +375,8 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_guardBreakHandler);
         _events.Unsubscribe(_backstepHandler);
         _events.Unsubscribe(_telegraphGlintHandler);
+        _events.Unsubscribe(_dodgeHandler);
+        _events.Unsubscribe(_enemyAttackWindupHandler);
         _events.Unsubscribe(_footstepHandler);
         _events.Unsubscribe(_zoneHandler);
         _events.Unsubscribe(_dreadThresholdHandler);
@@ -361,7 +390,10 @@ public sealed class AudioService : IDisposable
     private void OnDamageDealt(DamageDealtEvent evt)
     {
         Vector2 position = TryGetPosition(evt.SourceId, out Vector2 sourcePosition) ? sourcePosition : _listener;
-        PlayCue(SwingCue, position, GetDamagePitch(evt.Amount));
+        string cue = evt.IsCrit
+            ? BackstabCriticalCue
+            : evt.Amount >= HeavyHitThreshold ? HitHeavyCue : HitLightCue;
+        PlayCue(cue, position, GetDamagePitch(evt.Amount));
     }
 
     private void OnEntityDied(EntityDiedEvent evt)
@@ -378,8 +410,14 @@ public sealed class AudioService : IDisposable
 
     private void OnHitDefended(HitDefendedEvent evt)
     {
+        if (evt.Outcome == DefenseOutcome.Evaded)
+        {
+            return;
+        }
+
         Vector2 position = TryGetPosition(evt.DefenderId, out Vector2 defenderPosition) ? defenderPosition : _listener;
-        PlayCue(ParryCue, position, 0f);
+        string cue = evt.Outcome == DefenseOutcome.Parried ? ParryCue : BlockThudCue;
+        PlayCue(cue, position, 0f);
     }
 
     /// <summary>Metallic clank of a strike that hit a raised guard (T7.1b).</summary>
@@ -399,6 +437,18 @@ public sealed class AudioService : IDisposable
     private void OnBackstep(BackstepEvent evt)
     {
         PlayCue(BackstepCue, evt.Position, 0f);
+    }
+
+    /// <summary>Quick footwork cue of a class dodge entering its active window (T11.2).</summary>
+    private void OnDodge(DodgeEvent evt)
+    {
+        PlayCue(DodgeCue, evt.Position, 0f);
+    }
+
+    /// <summary>Windup warning of a non-player attacker so the player can read and answer it (T11.2).</summary>
+    private void OnEnemyAttackWindup(EnemyAttackWindupEvent evt)
+    {
+        PlayCue(EnemyAttackWindupCue, evt.Position, 0f);
     }
 
     /// <summary>Bright ping of the one-frame windup glint (T7.2).</summary>

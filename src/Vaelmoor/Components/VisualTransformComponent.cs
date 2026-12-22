@@ -89,8 +89,11 @@ public struct VisualTransformComponent
     /// <summary>Tint of the one-frame telegraph glint; white when no glint is active.</summary>
     public Color FlashTint;
 
-    /// <summary>Strength of the telegraph glint in the <c>0..1</c> range; zero at rest.</summary>
+    /// <summary>Strength of the telegraph glint or hit flash in the <c>0..1</c> range; zero at rest.</summary>
     public float FlashAlpha;
+
+    /// <summary>Seconds left of the hit flash started by <see cref="DamageDealtEvent"/>; zero at rest (T11.2).</summary>
+    public float HitFlashRemaining;
 
     /// <summary>Seconds until the next surface-aware footstep cue; zero while standing still.</summary>
     public float FootstepTimer;
@@ -111,6 +114,7 @@ public struct VisualTransformComponent
         RotationRadians = 0f;
         FlashTint = Color.White;
         FlashAlpha = 0f;
+        HitFlashRemaining = 0f;
         FootstepTimer = 0f;
         WalkCycleTime = 0f;
     }

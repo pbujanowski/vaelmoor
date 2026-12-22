@@ -85,6 +85,12 @@ public sealed class AssetIntegrityTests
     {
         "sfx_sword_swing",
         "sfx_parry",
+        "sfx_hit_light",
+        "sfx_hit_heavy",
+        "sfx_block_thud",
+        "sfx_backstab_critical",
+        "sfx_dodge",
+        "sfx_enemy_attack_windup",
         "sfx_guard_clank",
         "sfx_guard_break",
         "sfx_backstep",

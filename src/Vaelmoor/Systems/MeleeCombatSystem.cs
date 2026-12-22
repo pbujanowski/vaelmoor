@@ -96,6 +96,7 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
+    private readonly CombatTuningConfig _tuning;
 
     // Reused every swing; the list never reallocates once it has grown to the largest multi-hit swing.
     private readonly List<PendingHit> _pendingHits = new(InitialHitCapacity);
@@ -109,7 +110,8 @@ public sealed class MeleeCombatSystem : ISystem
         EventBus events,
         Camera2D? camera = null,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        CombatTuningConfig? combatConfig = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -132,6 +134,13 @@ public sealed class MeleeCombatSystem : ISystem
         _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _camera = camera;
+        _tuning = combatConfig ?? DataLoader.CombatDefaults;
+
+        WeaponRange = _tuning.Melee.DefaultWeaponRange;
+        KnockbackForce = _tuning.Melee.DefaultKnockbackForce;
+        BaseDamage = _tuning.Melee.DefaultBaseDamage;
+        StrengthDamageScale = _tuning.Melee.DefaultStrengthDamageScale;
+        DexterityDamageScale = _tuning.Melee.DefaultDexterityDamageScale;
     }
 
     /// <summary>Melee reach in pixels. Defaults to <see cref="DefaultWeaponRange"/>.</summary>
@@ -238,19 +247,19 @@ public sealed class MeleeCombatSystem : ISystem
                 ? Vector2.Normalize(toTarget)
                 : facing;
 
-            if (Vector2.Dot(facing, hitDirection) < ConeDotThreshold)
+            if (Vector2.Dot(facing, hitDirection) < _tuning.Melee.ConeDotThreshold)
             {
                 continue;
             }
 
             bool isBackstab = factions[i].IsUnaware
-                || Vector2.Dot(facing, NormalizeOrDown(targetTransform.FacingDirection)) > BackstabFacingDotThreshold;
+                || Vector2.Dot(facing, NormalizeOrDown(targetTransform.FacingDirection)) > _tuning.Melee.BackstabFacingDotThreshold;
 
             float damage = CalculateDamage(attacker);
 
             if (isBackstab)
             {
-                damage *= BackstabMultiplier * (1f + GetWeaponBackstabBonus(attacker));
+                damage *= _tuning.Melee.BackstabMultiplier * (1f + GetWeaponBackstabBonus(attacker));
             }
 
             if (targetStats.IsLanternExposed || targetStats.IsIgnited)
@@ -280,13 +289,13 @@ public sealed class MeleeCombatSystem : ISystem
             if (outcome == DefenseOutcome.Guarded && _velocities.Contains(attacker))
             {
                 // A clanged strike bounces the attacker back, so a frontal guard visibly repels the swing.
-                _velocities.Get(attacker).Velocity -= hitDirection * GuardRecoilForce;
+                _velocities.Get(attacker).Velocity -= hitDirection * _tuning.Melee.GuardRecoilForce;
             }
 
             if (dealsDamage)
             {
                 // Equipped shield and armor subtract flat Defense from a landed hit, but never below the floor.
-                damage = MathF.Max(damage - CalculateEquipmentDefense(target), MinimumLandedDamage);
+                damage = MathF.Max(damage - CalculateEquipmentDefense(target), _tuning.Melee.MinimumLandedDamage);
 
                 // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
                 damage *= StealthSystem.GetIncomingDamageMultiplier(targetStats.CurrentDread);
@@ -300,8 +309,8 @@ public sealed class MeleeCombatSystem : ISystem
 
                     if (venomRank > 0)
                     {
-                        float dps = venomRank >= 2 ? VenomEdgeDamageRank2 : VenomEdgeDamageRank1;
-                        float remaining = VenomEdgeDuration;
+                        float dps = venomRank >= 2 ? _tuning.Melee.VenomEdgeDamageRank2 : _tuning.Melee.VenomEdgeDamageRank1;
+                        float remaining = _tuning.Melee.VenomEdgeDuration;
                         float pending = 0f;
 
                         if (_poisons.TryGet(target, out PoisonComponent existing))
@@ -340,13 +349,28 @@ public sealed class MeleeCombatSystem : ISystem
 
         _actions.Get(attacker).HasHitThisSwing = true;
 
-        if (_players.Contains(attacker))
+        if (_players.Contains(attacker) && AnyPendingHitDealsDamage())
         {
             TriggerPlayerHitFeedback();
         }
 
         PublishPendingHits();
         return true;
+    }
+
+    private bool AnyPendingHitDealsDamage()
+    {
+        for (int i = 0; i < _pendingHits.Count; i++)
+        {
+            DefenseOutcome outcome = _pendingHits[i].Outcome;
+
+            if (outcome is DefenseOutcome.None or DefenseOutcome.Blocked or DefenseOutcome.Guarded)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void PublishPendingHits()
@@ -602,7 +626,7 @@ public sealed class MeleeCombatSystem : ISystem
         }
 
         guardDamage = MathF.Max(damage, 0f);
-        damage *= MathF.Max(GuardDamageMultiplier, 0f);
+        damage *= MathF.Max(_tuning.Melee.GuardDamageMultiplier, 0f);
         return DefenseOutcome.Guarded;
     }
 
@@ -615,15 +639,15 @@ public sealed class MeleeCombatSystem : ISystem
         }
     }
 
-    private static bool IsFrontal(Vector2 defenderFacing, Vector2 hitDirection)
+    private bool IsFrontal(Vector2 defenderFacing, Vector2 hitDirection)
     {
-        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) > DefenseSystem.FrontalBlockDotThreshold;
+        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) > _tuning.Defense.FrontalBlockDotThreshold;
     }
 
     /// <summary>True when the hit comes from inside the guard arc of the defender (T7.1b).</summary>
-    private static bool IsInsideGuardArc(Vector2 defenderFacing, Vector2 hitDirection)
+    private bool IsInsideGuardArc(Vector2 defenderFacing, Vector2 hitDirection)
     {
-        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) >= DefenseSystem.GuardArcDotThreshold;
+        return Vector2.Dot(NormalizeOrDown(defenderFacing), -hitDirection) >= _tuning.Defense.GuardArcDotThreshold;
     }
 
     private bool IsDead(int entity)
@@ -757,8 +781,8 @@ public sealed class MeleeCombatSystem : ISystem
 
     private void TriggerPlayerHitFeedback()
     {
-        HitstopRemaining = HitstopDuration;
-        _camera?.Shake(CameraShakeIntensity, CameraShakeDuration);
+        HitstopRemaining = _tuning.Melee.HitstopDuration;
+        _camera?.Shake(_tuning.Melee.CameraShakeIntensity, _tuning.Melee.CameraShakeDuration);
     }
 
     private static Vector2 NormalizeOrDown(Vector2 facing)
