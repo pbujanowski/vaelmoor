@@ -108,7 +108,7 @@
 - [x] **T14.3:** Unified NPC Dialogue Flow & Merchant Quest/Trade Integration
 - [x] **T14.4:** World-Space Interaction Prompts & Proximity NPC Nameplates
 - [x] **T14.5:** UI Layout Consistency, Text Wrapping & Overlap Guard
-- [ ] **T14.6:** Equipped Gear Visualization in Inventory & Active Loadout HUD
+- [x] **T14.6:** Equipped Gear Visualization in Inventory & Active Loadout HUD
 
 ## Phase 15: Equipment Visuals, Sprite-Sheet Animations & Living World
 - [ ] **T15.1:** Unique 64x64 Item Sprites, In-Hand Gear & Modular Armor Layer
