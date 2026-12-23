@@ -37,6 +37,9 @@ import zlib
 from pathlib import Path
 
 STANDARD_SIZE = 128
+
+# Small-frame category canvas: 32x32 = 16u world drop footprint at 2 px/u (T13.2).
+LOOT_SIZE = 32
 BOSS_SIZE = 256
 WEAPON_SIZE = 64
 SIZE = STANDARD_SIZE
@@ -2509,20 +2512,21 @@ def draw_portal() -> Canvas:
 
 
 def draw_loot() -> Canvas:
-    c = Canvas(STANDARD_SIZE)
+    # Authored directly at the 2 px/u tier: 32x32 canvas for the 16u world drop footprint (T13.2).
+    c = Canvas(LOOT_SIZE)
     # Strapped leather satchel / strongbox.
-    c.poly([(44, 72), (84, 72), (88, 90), (40, 90)], LEATHER_LIGHT)
-    c.rect(42, 88, 86, 106, LEATHER)
-    c.rect(42, 88, 86, 92, WOOD_DARK)
-    c.rect(46, 74, 52, 104, RUST)
-    c.rect(76, 74, 82, 104, RUST)
-    c.rect(59, 80, 69, 95, AMBER)
-    c.rect(61, 82, 67, 89, AMBER_LIGHT)
+    c.poly([(11, 18), (21, 18), (22, 22), (10, 22)], LEATHER_LIGHT)
+    c.rect(10, 22, 21, 27, LEATHER)
+    c.rect(10, 22, 21, 23, WOOD_DARK)
+    c.rect(12, 19, 13, 26, RUST)
+    c.rect(18, 19, 19, 26, RUST)
+    c.rect(15, 20, 17, 24, AMBER)
+    c.rect(15, 21, 16, 22, AMBER_LIGHT)
     c.shade()
     c.outline(thickness=1)
-    c.rect(63, 83, 65, 86, EMBER_CORE)
-    c.rect(35, 63, 38, 66, AMBER_LIGHT)
-    c.rect(91, 67, 94, 70, AMBER)
+    c.rect(15, 21, 15, 22, EMBER_CORE)
+    c.rect(8, 16, 9, 17, AMBER_LIGHT)
+    c.rect(23, 17, 24, 18, AMBER)
     return c
 
 

@@ -99,5 +99,5 @@
 
 ## Phase 13: Visual Fidelity, Texel Grid & World Art
 - [x] **T13.1:** Integer Pixel Scale & Camera Framing (Texel-to-Screen Grid)
-- [ ] **T13.2:** Unified Asset Texel Density & Resolution Policy
+- [x] **T13.2:** Unified Asset Texel Density & Resolution Policy
 - [ ] **T13.3:** World & Environment Art Readability Pass (128px Tier)

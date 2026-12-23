@@ -8,7 +8,7 @@
 
 ## 2. Visual Art Rules (Pixel Art)
 - **Master Palette:** `docs/assets/vaelmoor_palette.hex` (32 colors, enforced via `tools/art_pipeline/ingest_assets.py`).
-- **Dimensions:** Ground tiles `128x128` (world `64x64`), Characters/NPCs/Enemies `128x128` (`_down`, `_up`, `_side`), Bosses `256x256`, Handheld weapons/shields `64x64` (pointing straight up).
+- **Dimensions:** Ground tiles `128x128` (world `64x64`), Characters/NPCs/Enemies `128x128` (`_down`, `_up`, `_side`), Bosses `256x256`, Handheld weapons/shields `64x64` (pointing straight up, drawn at `32u`). World drops `32x32` (world `16x16`). Every category follows the `2 px/u` rule in `docs/ASSET_RESOLUTION_POLICY.md`.
 - **Sprite Prompt Suffix:** `16-bit dark fantasy pixel art, grimdark gothic aesthetic, muted earthy palette of ash grey, peat brown, moss green and tarnished iron, crisp 1px dark outline, top-down 3/4 RPG perspective, clean pixel grid, no anti-aliasing, solid magenta background #FF00FF`
 - **Tile Prompt Suffix:** `16-bit dark fantasy pixel art, grimdark gothic aesthetic, muted earthy palette of ash grey, peat brown, moss green and tarnished iron, seamless top-down RPG ground tile, clean pixel grid, no anti-aliasing, no borders`
 
