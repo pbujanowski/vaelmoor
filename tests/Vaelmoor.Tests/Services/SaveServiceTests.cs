@@ -160,6 +160,61 @@ public sealed class SaveServiceTests : IDisposable
     }
 
     [Fact]
+    public void VersionOneSaveLoadsWithDefaultSliceCounters()
+    {
+        Directory.CreateDirectory(_saveDirectory);
+        File.WriteAllText(_service.SaveFilePath, "{ \"version\": 1, \"classId\": \"Vanguard\", \"level\": 3 }");
+
+        SaveData? data = _service.Load();
+
+        Assert.NotNull(data);
+        Assert.Equal(1, data!.Version);
+        Assert.Equal(3, data.Level);
+        Assert.Equal(0f, data.DamageDealt);
+        Assert.Equal(0, data.Deaths);
+        Assert.Equal(0, data.BossAttempts);
+        Assert.Equal(0, data.QuestsAccepted);
+        Assert.Equal(0, data.GoldEarned);
+        Assert.Empty(data.ZoneTimeSeconds);
+        Assert.Equal(2, SaveData.CurrentVersion);
+    }
+
+    [Fact]
+    public void SliceCountersRoundTripThroughCaptureAndApply()
+    {
+        int player = CreatePlayer();
+        RunTelemetry telemetry = new(_entities, _events);
+        SaveService service = new(_entities, _questService, _inventoryService, _saveDirectory, telemetry: telemetry);
+        int enemy = CreateEnemy();
+
+        _events.Publish(new DamageDealtEvent(player, enemy, 44f, false, Microsoft.Xna.Framework.Vector2.Zero));
+        _events.Publish(new DamageDealtEvent(enemy, player, 11f, false, Microsoft.Xna.Framework.Vector2.Zero));
+        _events.Publish(new ConsumableUsedEvent(player, HealingDraught, 20f));
+        _events.Publish(new QuestAcceptedEvent(player, "Hunt"));
+        _events.Publish(new ZoneChangedEvent("CursedWoods", "ambient_woods"));
+        telemetry.Update(12f);
+
+        Assert.True(service.Save(player, "CursedWoods"));
+        SaveData data = Assert.IsType<SaveData>(service.Load());
+        Assert.Equal(44f, data.DamageDealt, 3);
+        Assert.Equal(11f, data.DamageTaken, 3);
+        Assert.Equal(20f, data.HealingDone, 3);
+        Assert.Equal(1, data.ItemUses);
+        Assert.Equal(1, data.QuestsAccepted);
+        Assert.Equal(12f, data.ZoneTimeSeconds["CursedWoods"], 3);
+
+        telemetry.ResetRun();
+        Assert.True(service.Apply(player, data));
+
+        Assert.Equal(44f, telemetry.DamageDealt, 3);
+        Assert.Equal(11f, telemetry.DamageTaken, 3);
+        Assert.Equal(1, telemetry.ItemUses);
+        Assert.Equal(1, telemetry.QuestsAccepted);
+        Assert.Equal(12f, telemetry.GetZoneTime("CursedWoods"), 3);
+        telemetry.Dispose();
+    }
+
+    [Fact]
     public void LoadReturnsNullWithoutASaveFile()
     {
         Assert.Null(_service.Load());

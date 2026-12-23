@@ -54,8 +54,8 @@ public sealed class ActiveQuestSaveData
 /// </summary>
 public sealed class SaveData
 {
-    /// <summary>Save format version written by this build.</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>Save format version written by this build (2 adds optional run summary counters, T11.7).</summary>
+    public const int CurrentVersion = 2;
 
     /// <summary>Format version of the file; a newer file is refused instead of misread.</summary>
     public int Version { get; set; } = CurrentVersion;
@@ -164,6 +164,48 @@ public sealed class SaveData
 
     /// <summary>Play time of the run in seconds (T8.5).</summary>
     public float PlayTimeSeconds { get; set; }
+
+    /// <summary>Damage dealt by the player during the run (T11.7); old saves load it as zero.</summary>
+    public float DamageDealt { get; set; }
+
+    /// <summary>Damage taken by the player during the run (T11.7); old saves load it as zero.</summary>
+    public float DamageTaken { get; set; }
+
+    /// <summary>Health restored by consumables during the run (T11.7); old saves load it as zero.</summary>
+    public float HealingDone { get; set; }
+
+    /// <summary>Consumables used during the run (T11.7); old saves load it as zero.</summary>
+    public int ItemUses { get; set; }
+
+    /// <summary>Lantern fuel burned during the run (T11.7); old saves load it as zero.</summary>
+    public float LanternFuelConsumed { get; set; }
+
+    /// <summary>Player deaths during the run (T11.7); old saves load it as zero.</summary>
+    public int Deaths { get; set; }
+
+    /// <summary>Boss fight attempts during the run (T11.7); old saves load it as zero.</summary>
+    public int BossAttempts { get; set; }
+
+    /// <summary>Quests accepted during the run (T11.7); old saves load it as zero.</summary>
+    public int QuestsAccepted { get; set; }
+
+    /// <summary>Quests completed during the run (T11.7); old saves load it as zero.</summary>
+    public int QuestsCompleted { get; set; }
+
+    /// <summary>Gold earned during the run (T11.7); old saves load it as zero.</summary>
+    public int GoldEarned { get; set; }
+
+    /// <summary>Gold spent during the run (T11.7); old saves load it as zero.</summary>
+    public int GoldSpent { get; set; }
+
+    /// <summary>Highest Dread reached by the player during the run (T11.7); old saves load it as zero.</summary>
+    public float HighestDread { get; set; }
+
+    /// <summary>Quest branches resolved during the run (T11.7); old saves load it as zero.</summary>
+    public int QuestBranchesResolved { get; set; }
+
+    /// <summary>Seconds spent per zone id during the run (T11.7); old saves load it as empty.</summary>
+    public Dictionary<string, float> ZoneTimeSeconds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>First-run hint step that was completed last (T11.4); 0 for a new game, 6 when all hints are done.</summary>
     public int OnboardingStep { get; set; }
