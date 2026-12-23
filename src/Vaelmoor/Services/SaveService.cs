@@ -262,6 +262,20 @@ public sealed class SaveService : IDisposable
             data.EnemiesSlain = _telemetry.EnemiesSlain;
             data.ParriesLanded = _telemetry.ParriesLanded;
             data.PlayTimeSeconds = _telemetry.PlayTimeSeconds;
+            data.DamageDealt = _telemetry.DamageDealt;
+            data.DamageTaken = _telemetry.DamageTaken;
+            data.HealingDone = _telemetry.HealingDone;
+            data.ItemUses = _telemetry.ItemUses;
+            data.LanternFuelConsumed = _telemetry.LanternFuelConsumed;
+            data.Deaths = _telemetry.Deaths;
+            data.BossAttempts = _telemetry.BossAttempts;
+            data.QuestsAccepted = _telemetry.QuestsAccepted;
+            data.QuestsCompleted = _telemetry.QuestsCompleted;
+            data.GoldEarned = _telemetry.GoldEarned;
+            data.GoldSpent = _telemetry.GoldSpent;
+            data.HighestDread = _telemetry.HighestDread;
+            data.QuestBranchesResolved = _telemetry.QuestBranchesResolved;
+            _telemetry.CopyZoneTimes(data.ZoneTimeSeconds);
         }
 
         return data;
@@ -403,7 +417,24 @@ public sealed class SaveService : IDisposable
         if (_telemetry is not null)
         {
             _telemetry.NewGamePlusCycle = NewGamePlusCycle;
-            _telemetry.Restore(data.EnemiesSlain, data.ParriesLanded, data.PlayTimeSeconds);
+            _telemetry.Restore(
+                data.EnemiesSlain,
+                data.ParriesLanded,
+                data.PlayTimeSeconds,
+                data.DamageDealt,
+                data.DamageTaken,
+                data.HealingDone,
+                data.ItemUses,
+                data.LanternFuelConsumed,
+                data.Deaths,
+                data.BossAttempts,
+                data.QuestsAccepted,
+                data.QuestsCompleted,
+                data.QuestBranchesResolved,
+                data.GoldEarned,
+                data.GoldSpent,
+                data.HighestDread,
+                data.ZoneTimeSeconds);
         }
 
         return true;

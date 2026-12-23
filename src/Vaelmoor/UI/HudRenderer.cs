@@ -208,6 +208,10 @@ public sealed class HudRenderer : IDisposable
     private string _victoryEnemiesLabel = string.Empty;
     private string _victoryParriesLabel = string.Empty;
     private string _victoryTimeLabel = string.Empty;
+    private string _victoryDeathsLabel = string.Empty;
+    private string _victoryDamageTakenLabel = string.Empty;
+    private string _victoryZoneTimesLabel = string.Empty;
+    private string _victoryBranchesLabel = string.Empty;
     private string _victoryFlagsLabel = string.Empty;
     private string _victoryActionNewGamePlusLabel = string.Empty;
     private string _victoryActionMenuLabel = string.Empty;
@@ -215,12 +219,20 @@ public sealed class HudRenderer : IDisposable
     private string _victoryEnemiesLine = string.Empty;
     private string _victoryParriesLine = string.Empty;
     private string _victoryTimeLine = string.Empty;
+    private string _victoryDeathsLine = string.Empty;
+    private string _victoryDamageTakenLine = string.Empty;
+    private string _victoryZoneTimesLine = string.Empty;
+    private string _victoryBranchesLine = string.Empty;
     private string _victoryFlagsLine = string.Empty;
 
     private int _victoryCycle;
     private int _victoryEnemies;
     private int _victoryParries;
     private float _victoryPlayTime;
+    private int _victoryDeaths;
+    private float _victoryDamageTaken;
+    private int _victoryBranches;
+    private string _victoryZoneTimes = string.Empty;
     private int _victoryFlags;
     private bool _hasVictoryData;
     private float _victoryRepeatTimer;
@@ -851,12 +863,16 @@ public sealed class HudRenderer : IDisposable
         widest = Math.Max(widest, MeasureTextWidth(_victoryEnemiesLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryParriesLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryTimeLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryDeathsLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryDamageTakenLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryZoneTimesLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryBranchesLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryFlagsLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryActionNewGamePlusLabel));
         widest = Math.Max(widest, MeasureTextWidth(_victoryActionMenuLabel));
 
         int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(360));
-        int panelHeight = (PanelPadding * 2) + (LineHeight * 9) + ScaleUi(16);
+        int panelHeight = (PanelPadding * 2) + (LineHeight * 13) + ScaleUi(16);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
         _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
@@ -872,6 +888,14 @@ public sealed class HudRenderer : IDisposable
         DrawText(_victoryParriesLine, panel.X + PanelPadding, y, _labelColor);
         y += LineHeight;
         DrawText(_victoryTimeLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryDeathsLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryDamageTakenLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryZoneTimesLine, panel.X + PanelPadding, y, _labelColor);
+        y += LineHeight;
+        DrawText(_victoryBranchesLine, panel.X + PanelPadding, y, _labelColor);
         y += LineHeight;
         DrawText(_victoryFlagsLine, panel.X + PanelPadding, y, _labelColor);
         y += LineHeight + ScaleUi(8);
@@ -974,6 +998,10 @@ public sealed class HudRenderer : IDisposable
         _victoryEnemies = Math.Max(evt.EnemiesSlain, 0);
         _victoryParries = Math.Max(evt.ParriesLanded, 0);
         _victoryPlayTime = float.IsFinite(evt.PlayTimeSeconds) && evt.PlayTimeSeconds > 0f ? evt.PlayTimeSeconds : 0f;
+        _victoryDeaths = Math.Max(evt.Deaths, 0);
+        _victoryDamageTaken = float.IsFinite(evt.DamageTaken) && evt.DamageTaken > 0f ? evt.DamageTaken : 0f;
+        _victoryBranches = Math.Max(evt.QuestBranches, 0);
+        _victoryZoneTimes = evt.ZoneTimeSummary ?? string.Empty;
         _victoryFlags = _quests.WorldFlags.Count;
         _hasVictoryData = true;
         VictorySelectedAction = 0;
@@ -987,6 +1015,10 @@ public sealed class HudRenderer : IDisposable
         _victoryEnemiesLine = _victoryEnemiesLabel + ": " + _victoryEnemies.ToString(CultureInfo.InvariantCulture);
         _victoryParriesLine = _victoryParriesLabel + ": " + _victoryParries.ToString(CultureInfo.InvariantCulture);
         _victoryTimeLine = _victoryTimeLabel + ": " + FormatPlayTime(_victoryPlayTime);
+        _victoryDeathsLine = _victoryDeathsLabel + ": " + _victoryDeaths.ToString(CultureInfo.InvariantCulture);
+        _victoryDamageTakenLine = _victoryDamageTakenLabel + ": " + ((int)MathF.Round(_victoryDamageTaken)).ToString(CultureInfo.InvariantCulture);
+        _victoryZoneTimesLine = _victoryZoneTimesLabel + ": " + _victoryZoneTimes;
+        _victoryBranchesLine = _victoryBranchesLabel + ": " + _victoryBranches.ToString(CultureInfo.InvariantCulture);
         _victoryFlagsLine = _victoryFlagsLabel + ": " + _victoryFlags.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -1117,6 +1149,10 @@ public sealed class HudRenderer : IDisposable
         _victoryEnemiesLabel = _localization.Get("ui.victory.enemiesSlain");
         _victoryParriesLabel = _localization.Get("ui.victory.parriesLanded");
         _victoryTimeLabel = _localization.Get("ui.victory.time");
+        _victoryDeathsLabel = _localization.Get("ui.victory.deaths");
+        _victoryDamageTakenLabel = _localization.Get("ui.victory.damageTaken");
+        _victoryZoneTimesLabel = _localization.Get("ui.victory.zoneTimes");
+        _victoryBranchesLabel = _localization.Get("ui.victory.questBranches");
         _victoryFlagsLabel = _localization.Get("ui.victory.worldFlags");
         _victoryActionNewGamePlusLabel = _localization.Get("ui.victory.action.newGamePlus");
         _victoryActionMenuLabel = _localization.Get("ui.victory.action.returnToMenu");

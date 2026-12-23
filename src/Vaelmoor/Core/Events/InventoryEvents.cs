@@ -23,3 +23,26 @@ public readonly struct ItemCollectedEvent
     /// <summary>Number of items added to the inventory by this pickup.</summary>
     public int Quantity { get; }
 }
+
+/// <summary>
+/// Published by <see cref="Services.InventoryService"/> when a consumable is used (T11.7).
+/// <see cref="Services.RunTelemetry"/> subscribes to it to count item uses and healing done.
+/// </summary>
+public readonly struct ConsumableUsedEvent
+{
+    public ConsumableUsedEvent(int entityId, string itemId, float healthRestored)
+    {
+        EntityId = entityId;
+        ItemId = itemId ?? string.Empty;
+        HealthRestored = healthRestored;
+    }
+
+    /// <summary>Entity that used the consumable.</summary>
+    public int EntityId { get; }
+
+    /// <summary>Identifier of the consumed item.</summary>
+    public string ItemId { get; }
+
+    /// <summary>Health actually restored, clamped to the missing health.</summary>
+    public float HealthRestored { get; }
+}

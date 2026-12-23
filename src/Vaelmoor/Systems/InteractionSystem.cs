@@ -181,6 +181,7 @@ public sealed class InteractionSystem : ISystem
                     && _quests.AcceptQuest(questId))
                 {
                     RecordTransition(questId, QuestState.InProgress);
+                    _events.Publish(new QuestAcceptedEvent(player, questId));
                     changed = true;
                 }
 

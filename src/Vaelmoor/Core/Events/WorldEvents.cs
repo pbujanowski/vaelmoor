@@ -216,12 +216,24 @@ public readonly struct BossDefeatedEvent
 /// </summary>
 public readonly struct CampaignVictoryEvent
 {
-    public CampaignVictoryEvent(int newGamePlusCycle, int enemiesSlain, int parriesLanded, float playTimeSeconds)
+    public CampaignVictoryEvent(
+        int newGamePlusCycle,
+        int enemiesSlain,
+        int parriesLanded,
+        float playTimeSeconds,
+        int deaths = 0,
+        float damageTaken = 0f,
+        int questBranches = 0,
+        string zoneTimeSummary = "")
     {
         NewGamePlusCycle = newGamePlusCycle;
         EnemiesSlain = enemiesSlain;
         ParriesLanded = parriesLanded;
         PlayTimeSeconds = playTimeSeconds;
+        Deaths = deaths;
+        DamageTaken = damageTaken;
+        QuestBranches = questBranches;
+        ZoneTimeSummary = zoneTimeSummary ?? string.Empty;
     }
 
     /// <summary>Ashen Pilgrimage cycle the completed run belonged to; zero for the first run.</summary>
@@ -235,6 +247,18 @@ public readonly struct CampaignVictoryEvent
 
     /// <summary>Play time of the run in seconds.</summary>
     public float PlayTimeSeconds { get; }
+
+    /// <summary>Player deaths during the run (T11.7).</summary>
+    public int Deaths { get; }
+
+    /// <summary>Damage taken by the player during the run (T11.7).</summary>
+    public float DamageTaken { get; }
+
+    /// <summary>Quest branches resolved during the run (T11.7).</summary>
+    public int QuestBranches { get; }
+
+    /// <summary>Pre-formatted "Zone mm:ss" list of the run, built once at victory (T11.7).</summary>
+    public string ZoneTimeSummary { get; }
 }
 
 /// <summary>

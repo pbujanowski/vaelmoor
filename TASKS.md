@@ -90,7 +90,7 @@
 - [x] **T11.4:** First-Run Onboarding & Contextual Guidance
 - [x] **T11.5:** Field Journal, Zone Map & Objective Wayfinding
 - [x] **T11.6:** Campaign Flow, Boss Gating & Victory Integrity
-- [ ] **T11.7:** Vertical Slice Playtest Telemetry & Balance Baseline
+- [x] **T11.7:** Vertical Slice Playtest Telemetry & Balance Baseline
 
 ## Phase 12: Character Identity, Silhouette & Customization
 - [ ] **T12.1:** Gendered Silhouette Overhaul (Player Sprite Pipeline)

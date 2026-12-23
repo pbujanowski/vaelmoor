@@ -28,12 +28,14 @@ public sealed class InventoryService
     private readonly ComponentPool<CampfireComponent> _campfires;
     private readonly UpgradeCatalog _upgrades;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
+    private readonly EventBus? _events;
 
     public InventoryService(
         EntityManager entities,
         IReadOnlyDictionary<string, ItemDefinition> items,
         UpgradeCatalog? upgrades = null,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        EventBus? events = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(items);
@@ -49,6 +51,7 @@ public sealed class InventoryService
         _campfires = entities.GetPool<CampfireComponent>();
         _upgrades = upgrades ?? UpgradeCatalog.Empty;
         _relics = relics ?? new Dictionary<string, RelicDefinition>(StringComparer.OrdinalIgnoreCase);
+        _events = events;
     }
 
     /// <summary>
@@ -218,6 +221,7 @@ public sealed class InventoryService
         }
 
         ref StatsComponent stats = ref _stats.Get(entityId);
+        float healthBefore = stats.CurrentHealth;
 
         if (item.RestoreHealth > 0f)
         {
@@ -259,6 +263,7 @@ public sealed class InventoryService
         }
 
         RemoveOne(inventory, slotIndex);
+        _events?.Publish(new ConsumableUsedEvent(entityId, item.Id, MathF.Max(stats.CurrentHealth - healthBefore, 0f)));
         return true;
     }
 
