@@ -149,6 +149,7 @@ public sealed class MainMenuOverlay : IDisposable
     private string _creatorHintLabel = string.Empty;
     private Texture2D? _previewTexture;
     private string _previewKey = string.Empty;
+    private string _previewDirection = "down";
     private MenuNavigationHelper _navigation;
     private bool _disposed;
 
@@ -205,6 +206,48 @@ public sealed class MainMenuOverlay : IDisposable
 
     /// <summary>Character name chosen in the creator (T10.7).</summary>
     public string SelectedPlayerName => _selectedName;
+
+    /// <summary>Sprite key currently used for the creator preview (T12.2).</summary>
+    public string PreviewKey => _previewKey;
+
+    /// <summary>Alias for the creator preview sprite key (T12.2).</summary>
+    public string PreviewSpriteKey => _previewKey;
+
+    /// <summary>Alias for the creator preview texture key (T12.2).</summary>
+    public string PreviewTextureKey => _previewKey;
+
+    /// <summary>Loaded preview texture, or null in headless mode (T12.2).</summary>
+    public Texture2D? PreviewTexture => _previewTexture;
+
+    /// <summary>Direction shown in the creator preview: down, up, or side (T12.2).</summary>
+    public string PreviewDirection => _previewDirection;
+
+    /// <summary>Alias for the preview direction (T12.2).</summary>
+    public string SelectedPreviewDirection => _previewDirection;
+
+    /// <summary>Numeric preview direction index: 0 down, 1 up, 2 side (T12.2).</summary>
+    public int PreviewDirectionIndex => _previewDirection switch
+    {
+        "up" => 1,
+        "side" => 2,
+        _ => 0,
+    };
+
+    /// <summary>Cycles the preview direction (T12.2).</summary>
+    public void CyclePreviewDirection(int direction = 1)
+    {
+        string[] directions = { "down", "up", "side" };
+        int index = Array.IndexOf(directions, _previewDirection);
+        if (index < 0)
+        {
+            index = 0;
+        }
+
+        index = (index + direction + directions.Length) % directions.Length;
+        _previewDirection = directions[index];
+        RefreshCreatorValues();
+        UpdatePreviewTexture();
+    }
 
     /// <summary>Currently focused creator row: 0 class, 1 gender, 2 appearance, 3 name (T10.7).</summary>
     public int CreatorRow => _creatorRow;
@@ -753,7 +796,8 @@ public sealed class MainMenuOverlay : IDisposable
         int width = HudRenderer.ScaleUi(305 * ClassCount + 14 * (ClassCount - 1));
         int left = last.Right - width;
         int top = last.Bottom + HudRenderer.ScaleUi(10);
-        int panelHeight = (PanelPadding * 2) + (HudRenderer.LineHeight * 5);
+        int previewSize = HudRenderer.ScaleUi(184);
+        int panelHeight = Math.Max((PanelPadding * 2) + (HudRenderer.LineHeight * 5), previewSize + (PanelPadding * 2));
         Rectangle panel = new(left, top, width, panelHeight);
         _spriteBatch!.Draw(_pixel!, panel, _panelColor);
         DrawBorder(panel, _panelBorderColor);
@@ -776,7 +820,6 @@ public sealed class MainMenuOverlay : IDisposable
             HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, value, x + HudRenderer.ScaleUi(120), rowY, focused ? _titleColor : _labelColor);
         }
 
-        int previewSize = HudRenderer.ScaleUi(92);
         int previewX = panel.Right - PanelPadding - previewSize;
         int previewY = panel.Y + ((panel.Height - previewSize) / 2);
         Rectangle previewRect = new(previewX, previewY, previewSize, previewSize);
@@ -806,7 +849,8 @@ public sealed class MainMenuOverlay : IDisposable
 
     private void UpdatePreviewTexture()
     {
-        string key = PlayerProfileRules.GetSpriteBaseKey(_classIds[_selectedClass], _selectedGender, _selectedVariant);
+        string baseKey = PlayerProfileRules.GetSpriteBaseKey(_classIds[_selectedClass], _selectedGender, _selectedVariant);
+        string key = baseKey + "_" + _previewDirection;
 
         if (string.Equals(key, _previewKey, StringComparison.Ordinal))
         {
@@ -822,7 +866,7 @@ public sealed class MainMenuOverlay : IDisposable
             return;
         }
 
-        string path = Path.Combine(AppContext.BaseDirectory, "Content", "Raw", "Sprites", key + "_down.png");
+        string path = Path.Combine(AppContext.BaseDirectory, "Content", "Raw", "Sprites", key + ".png");
 
         if (!File.Exists(path))
         {

@@ -18,7 +18,7 @@ namespace Vaelmoor.Tests;
 /// </summary>
 public sealed class AssetIntegrityTests
 {
-    private const double MaxPaletteDistance = 40.0;
+    internal const double MaxPaletteDistance = 40.0;
 
     private static readonly string _manifestDirectory = Path.Combine(
         AppContext.BaseDirectory,
@@ -115,7 +115,7 @@ public sealed class AssetIntegrityTests
     };
 
     /// <summary>Style-locked Vaelmoor dark-fantasy color palette from <c>docs/art_bible_prompts.md</c>.</summary>
-    private static readonly Color[] _vaelmoorPalette =
+    internal static readonly Color[] _vaelmoorPalette =
     {
         new(0x12, 0x10, 0x16), // Ink / outline
         new(0x53, 0x5D, 0x6B), // Steel
@@ -758,7 +758,7 @@ public sealed class AssetIntegrityTests
             || key.StartsWith("npc_", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static double NearestPaletteDistance(Color pixel)
+    internal static double NearestPaletteDistance(Color pixel)
     {
         double bestSquared = double.MaxValue;
 
