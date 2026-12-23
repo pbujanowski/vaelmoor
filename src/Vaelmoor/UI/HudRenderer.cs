@@ -359,11 +359,23 @@ public sealed class HudRenderer : IDisposable
     /// <summary>Selected inventory row; always clamped to the current item count.</summary>
     public int SelectedInventorySlot { get; private set; }
 
+    /// <summary>
+    /// Height of an active bottom-right banner in UI-layout pixels (T14.5); the control legend shifts up by this
+    /// height plus a gap so the two never intersect. Zero when no banner is active.
+    /// </summary>
+    public int BottomRightBannerHeight { get; set; }
+
     /// <summary>Height of one text line in 1080p screen pixels, including the gap to the next line.</summary>
     public static int LineHeight => (GlyphHeight * TextScale) + ScaleUi(4);
 
     /// <summary>Screen advance of one glyph cell, including its spacing.</summary>
     public static int GlyphAdvance => (GlyphWidth + GlyphSpacing) * TextScale;
+
+    /// <summary>Top Y of the onboarding tutorial prompt in 1080p screen pixels (T14.5), below the quest tracker.</summary>
+    public const int TutorialPromptY = 84;
+
+    /// <summary>Gap between a bottom-right banner and the control legend in 1080p screen pixels (T14.5).</summary>
+    public const int ControlLegendBannerGap = 12;
 
     /// <summary>Scales a pre-1080p pixel value by <see cref="UiScale"/> (1.5x at 1080p); non-finite scales yield 0.</summary>
     public static int ScaleUi(int basePixels, float scale = UiScale)
@@ -461,6 +473,48 @@ public sealed class HudRenderer : IDisposable
         return new Rectangle((virtualWidth - width) / 2, (virtualHeight - height) / 2, width, height);
     }
 
+    /// <summary>Anchors a panel to the top-center of the virtual viewport at <paramref name="y"/> (T14.5).</summary>
+    public static Rectangle AnchorTopCenter(int virtualWidth, int width, int height, int y)
+    {
+        if (virtualWidth <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        int clampedWidth = Math.Clamp(width, 0, virtualWidth);
+        return new Rectangle((virtualWidth - clampedWidth) / 2, y, clampedWidth, height);
+    }
+
+    /// <summary>Bounds of the onboarding tutorial prompt at <see cref="TutorialPromptY"/> (T14.5).</summary>
+    public static Rectangle GetTutorialPromptBounds(Point virtualViewport, int width, int height)
+    {
+        if (virtualViewport.X <= 0 || virtualViewport.Y <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        return AnchorTopCenter(virtualViewport.X, width, height, TutorialPromptY);
+    }
+
+    /// <summary>
+    /// Bounds of the bottom-right control legend (T14.5). An active bottom-right banner of
+    /// <paramref name="bottomBannerHeight"/> shifts the legend upward by the banner height plus a gap.
+    /// </summary>
+    public static Rectangle GetControlLegendBounds(Point virtualViewport, int width, int height, int bottomBannerHeight = 0)
+    {
+        if (virtualViewport.X <= 0 || virtualViewport.Y <= 0)
+        {
+            return Rectangle.Empty;
+        }
+
+        int shift = bottomBannerHeight > 0 ? bottomBannerHeight + ScaleUi(ControlLegendBannerGap) : 0;
+        return new Rectangle(
+            virtualViewport.X - Margin - width,
+            virtualViewport.Y - Margin - height - shift,
+            width,
+            height);
+    }
+
     /// <summary>Squared pixel width of a text run drawn with the built-in debug font.</summary>
     public static int MeasureTextWidth(string? text)
     {
@@ -487,6 +541,28 @@ public sealed class HudRenderer : IDisposable
         }
 
         for (int i = 0; i < text.Length; i++)
+        {
+            DrawOverlayGlyph(spriteBatch, pixel, text[i], x, y, color);
+            x += GlyphAdvance;
+        }
+
+        return x - (GlyphSpacing * TextScale);
+    }
+
+    /// <summary>Draws a slice of an existing string without allocating a substring (T14.5).</summary>
+    public static int DrawOverlayText(SpriteBatch spriteBatch, Texture2D pixel, string? text, int start, int length, int x, int y, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(spriteBatch);
+        ArgumentNullException.ThrowIfNull(pixel);
+
+        if (string.IsNullOrEmpty(text) || length <= 0 || start < 0 || start >= text.Length)
+        {
+            return x;
+        }
+
+        int end = Math.Min(text.Length, start + length);
+
+        for (int i = start; i < end; i++)
         {
             DrawOverlayGlyph(spriteBatch, pixel, text[i], x, y, color);
             x += GlyphAdvance;
@@ -1317,8 +1393,9 @@ public sealed class HudRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws the cached first-run hint panel at the bottom-center of the viewport (T11.4). It never pauses the world
-    /// and uses only the cached strings of <see cref="OnboardingDirector"/>, so drawing allocates nothing.
+    /// Draws the cached first-run hint panel at the top-center of the viewport (T11.4, T14.5), clear of the
+    /// bottom-right control legend. Body text wraps to the panel width with <see cref="UiTextLayout"/>, so no string
+    /// is built and nothing allocates.
     /// </summary>
     private void DrawOnboardingPrompt(Point virtualViewport)
     {
@@ -1329,27 +1406,58 @@ public sealed class HudRenderer : IDisposable
 
         string title = _onboarding.Title;
         ReadOnlySpan<string> lines = _onboarding.BodyLines;
-        int contentWidth = MeasureTextWidth(title);
+        // Keep the centered prompt clear of the top-right quest tracker: the right edge must stay left of its panel.
+        int trackerLeft = virtualViewport.X - Margin - QuestPanelWidth - ScaleUi(12);
+        int centeredMax = 2 * (trackerLeft - (virtualViewport.X / 2));
+        int maxPanelWidth = Math.Min(virtualViewport.X - (Margin * 2), centeredMax);
+        maxPanelWidth = Math.Max(PanelPadding * 2, maxPanelWidth);
+        int maxTextWidth = Math.Max(1, maxPanelWidth - (PanelPadding * 2));
+        int contentWidth = Math.Min(MeasureTextWidth(title), maxTextWidth);
 
         for (int i = 0; i < lines.Length; i++)
         {
-            contentWidth = Math.Max(contentWidth, MeasureTextWidth(lines[i]));
+            contentWidth = Math.Max(contentWidth, Math.Min(MeasureTextWidth(lines[i]), maxTextWidth));
         }
 
         int panelWidth = contentWidth + (PanelPadding * 2);
-        int panelHeight = (PanelPadding * 2) + LineHeight + (lines.Length * LineHeight) + ScaleUi(2);
-        Rectangle panel = AnchorBottomCenter(virtualViewport.X, virtualViewport.Y, panelWidth, panelHeight, Margin);
-
-        DrawPanel(panel);
-        int y = panel.Y + PanelPadding;
-        DrawText(title, panel.X + ((panel.Width - MeasureTextWidth(title)) / 2), y, _onboardingTitleColor);
-        y += LineHeight;
+        Span<TextLineSlice> titleLines = stackalloc TextLineSlice[8];
+        int titleCount = UiTextLayout.WrapText(title, maxTextWidth, 1f, titleLines);
+        titleCount = Math.Min(titleCount, titleLines.Length);
+        int bodyCount = 0;
 
         for (int i = 0; i < lines.Length; i++)
         {
-            string line = lines[i];
-            DrawText(line, panel.X + ((panel.Width - MeasureTextWidth(line)) / 2), y, _labelColor);
+            bodyCount += UiTextLayout.WrapText(lines[i], maxTextWidth, 1f, Span<TextLineSlice>.Empty);
+        }
+
+        int panelHeight = (PanelPadding * 2) + ((titleCount + bodyCount + 1) * LineHeight) + ScaleUi(2);
+        Rectangle panel = GetTutorialPromptBounds(virtualViewport, panelWidth, panelHeight);
+
+        DrawPanel(panel);
+        int y = panel.Y + PanelPadding;
+
+        for (int i = 0; i < titleCount; i++)
+        {
+            TextLineSlice slice = titleLines[i];
+            int x = panel.X + ((panel.Width - UiTextLayout.MeasureLineWidth(slice)) / 2);
+            DrawOverlayText(_spriteBatch, _pixel, title, slice.Start, slice.Length, x, y, _onboardingTitleColor);
             y += LineHeight;
+        }
+
+        Span<TextLineSlice> bodyLines = stackalloc TextLineSlice[32];
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int count = UiTextLayout.WrapText(lines[i], maxTextWidth, 1f, bodyLines);
+            int stored = Math.Min(count, bodyLines.Length);
+
+            for (int j = 0; j < stored; j++)
+            {
+                TextLineSlice slice = bodyLines[j];
+                int x = panel.X + ((panel.Width - UiTextLayout.MeasureLineWidth(slice)) / 2);
+                DrawOverlayText(_spriteBatch, _pixel, lines[i], slice.Start, slice.Length, x, y, _labelColor);
+                y += LineHeight;
+            }
         }
     }
 
@@ -1430,7 +1538,7 @@ public sealed class HudRenderer : IDisposable
         int panelWidth = (PanelPadding * 2) + badgeWidth + LegendColumnGap + labelTextWidth;
         int panelHeight = (PanelPadding * 2) + (ControlLegendCache.SlotCount * badgeHeight)
             + ((ControlLegendCache.SlotCount - 1) * LegendRowGap);
-        Rectangle panel = AnchorBottomRight(virtualViewport.X, virtualViewport.Y, panelWidth, panelHeight, Margin);
+        Rectangle panel = GetControlLegendBounds(virtualViewport, panelWidth, panelHeight, BottomRightBannerHeight);
 
         float alpha = _legend.Alpha;
         _spriteBatch.Draw(_pixel, panel, _legendBackingColor * alpha);

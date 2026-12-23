@@ -206,6 +206,12 @@ public sealed class InputService
     /// <summary>Backspace press for character-creator name editing (T10.7).</summary>
     public bool IsBackspacePressed { get; private set; }
 
+    /// <summary>Vertical overlay scroll up press (T14.5): PageUp or GamePad DPad up is not free, so keyboard only.</summary>
+    public bool IsScrollUpPressed { get; private set; }
+
+    /// <summary>Vertical overlay scroll down press (T14.5): PageDown.</summary>
+    public bool IsScrollDownPressed { get; private set; }
+
     /// <summary>Characters typed this frame for name entry (T10.7); zero-allocation view over an internal buffer.</summary>
     public ReadOnlySpan<char> TypedCharacters => _typedChars.AsSpan(0, TypedCharacterCount);
 
@@ -267,6 +273,8 @@ public sealed class InputService
         IsBackPressed = IsKeyPressed(keyboard, previousKeyboard, PauseKey)
             || IsButtonPressed(gamePad, previousGamePad, DodgeButton);
         IsBackspacePressed = IsKeyPressed(keyboard, previousKeyboard, Keys.Back);
+        IsScrollUpPressed = IsKeyPressed(keyboard, previousKeyboard, Keys.PageUp);
+        IsScrollDownPressed = IsKeyPressed(keyboard, previousKeyboard, Keys.PageDown);
         TypedCharacterCount = ReadTypedCharacters(keyboard, previousKeyboard);
         UpdateActiveDevice(keyboard, gamePad);
 
