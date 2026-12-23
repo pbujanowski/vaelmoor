@@ -105,7 +105,7 @@
 ## Phase 14: UX, Save Slots, Dialogues & Diegetic Clarity
 - [x] **T14.1:** Death Camera Lock & Ground Facing Reticle Removal
 - [x] **T14.2:** Dynamic Multi-Slot Save System & Save Browser UI
-- [ ] **T14.3:** Unified NPC Dialogue Flow & Merchant Quest/Trade Integration
+- [x] **T14.3:** Unified NPC Dialogue Flow & Merchant Quest/Trade Integration
 - [ ] **T14.4:** World-Space Interaction Prompts & Proximity NPC Nameplates
 - [ ] **T14.5:** UI Layout Consistency, Text Wrapping & Overlap Guard
 - [ ] **T14.6:** Equipped Gear Visualization in Inventory & Active Loadout HUD

@@ -51,6 +51,11 @@ public sealed class InteractionSystem : ISystem
         new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
     };
 
+    private static readonly DialogueOption[] _tradeOnlyOptions =
+    {
+        new(DialogueOverlay.TradeOptionId, DialogueOverlay.TradeLabelKey),
+    };
+
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<NPCComponent> _npcs;
@@ -62,6 +67,7 @@ public sealed class InteractionSystem : ISystem
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly DialogueOverlay _dialogue;
     private int _dialoguePlayer = EntityManager.InvalidEntity;
+    private int _dialogueNpc = EntityManager.InvalidEntity;
 
     public InteractionSystem(
         EntityManager entities,
@@ -100,6 +106,9 @@ public sealed class InteractionSystem : ISystem
     /// <summary>State the quest moved to on the last confirmed dialogue; only meaningful when <see cref="LastTransitionedQuestId"/> is set.</summary>
     public QuestState LastTransitionState { get; private set; }
 
+    /// <summary>Shop id requested through the [Trade &amp; Forge] dialogue option (T14.3).</summary>
+    public string LastRequestedShopId { get; private set; } = string.Empty;
+
     /// <summary>Dialogue overlay currently driven by the interaction system (T10.8).</summary>
     public DialogueOverlay Dialogue => _dialogue;
 
@@ -112,6 +121,14 @@ public sealed class InteractionSystem : ISystem
     {
         if (_dialogue.IsVisible)
         {
+            if (_input.IsBackPressed)
+            {
+                _dialogue.Hide();
+                _dialoguePlayer = EntityManager.InvalidEntity;
+                _dialogueNpc = EntityManager.InvalidEntity;
+                return;
+            }
+
             _dialogue.Update(dt, _input);
 
             if (_input.IsInteractPressed)
@@ -172,7 +189,17 @@ public sealed class InteractionSystem : ISystem
 
         string optionId = _dialogue.ConfirmedOptionId;
         string branchId = _dialogue.ConfirmedBranchId;
+        int npcEntity = _dialogueNpc;
         bool changed = false;
+
+        if (string.Equals(optionId, DialogueOverlay.TradeOptionId, StringComparison.OrdinalIgnoreCase)
+            && TryRequestShop(player, npcEntity))
+        {
+            _dialogue.Hide();
+            _dialoguePlayer = EntityManager.InvalidEntity;
+            _dialogueNpc = EntityManager.InvalidEntity;
+            return false;
+        }
 
         switch (kind)
         {
@@ -221,7 +248,21 @@ public sealed class InteractionSystem : ISystem
 
         _dialogue.Hide();
         _dialoguePlayer = EntityManager.InvalidEntity;
+        _dialogueNpc = EntityManager.InvalidEntity;
         return changed;
+    }
+
+    /// <summary>Publishes the shop request when the NPC hosts a shop (T14.3).</summary>
+    private bool TryRequestShop(int player, int npcEntity)
+    {
+        if (!_npcs.TryGet(npcEntity, out NPCComponent npc) || string.IsNullOrWhiteSpace(npc.ShopId))
+        {
+            return false;
+        }
+
+        LastRequestedShopId = npc.ShopId;
+        _events.Publish(new ShopOpenRequestedEvent(player, npc.NpcId, npc.ShopId));
+        return true;
     }
 
     /// <summary>Opens the conversation matching the NPC's current quest state (T10.8).</summary>
@@ -230,7 +271,9 @@ public sealed class InteractionSystem : ISystem
         NPCComponent npc = _npcs.Get(npcEntity);
         LastInteractedNpc = npcEntity;
         LastTransitionedQuestId = string.Empty;
+        LastRequestedShopId = string.Empty;
         _dialoguePlayer = player;
+        _dialogueNpc = npcEntity;
 
         // The game listens for this event to open the shop overlay of a merchant NPC (T7.5).
         _events.Publish(new NpcInteractedEvent(player, npcEntity, npc.NpcId));
@@ -239,7 +282,7 @@ public sealed class InteractionSystem : ISystem
 
         if (string.IsNullOrWhiteSpace(npc.QuestId))
         {
-            ShowIdle(npc, string.Empty, GenericIdleChatterKey, portraitKey);
+            ShowIdle(npc, string.Empty, ResolveNpcIdleKey(npc, string.Empty), portraitKey);
             return;
         }
 
@@ -257,11 +300,11 @@ public sealed class InteractionSystem : ISystem
                         portraitKey,
                         questId,
                         available.IntroDialogueKey,
-                        _introOptions);
+                        WithMerchantOption(npc, _introOptions));
                 }
                 else
                 {
-                    ShowIdle(npc, questId, GenericIdleChatterKey, portraitKey);
+                    ShowIdle(npc, questId, ResolveNpcIdleKey(npc, string.Empty), portraitKey);
                 }
 
                 break;
@@ -275,7 +318,7 @@ public sealed class InteractionSystem : ISystem
                 break;
 
             default:
-                ShowIdle(npc, questId, ResolveIdleChatterKey(npc.QuestId), portraitKey);
+                ShowIdle(npc, questId, ResolveNpcIdleKey(npc, npc.QuestId), portraitKey);
                 break;
         }
     }
@@ -286,7 +329,7 @@ public sealed class InteractionSystem : ISystem
 
         if (active is null)
         {
-            ShowIdle(npc, questId, ResolveIdleChatterKey(npc.QuestId), portraitKey);
+            ShowIdle(npc, questId, ResolveNpcIdleKey(npc, npc.QuestId), portraitKey);
             return;
         }
 
@@ -309,7 +352,7 @@ public sealed class InteractionSystem : ISystem
             portraitKey,
             questId,
             active.Definition.InProgressDialogueKey,
-            _leaveOptions,
+            WithMerchantOption(npc, _leaveOptions),
             objectiveTarget,
             current,
             required);
@@ -319,7 +362,7 @@ public sealed class InteractionSystem : ISystem
     {
         if (!_quests.TryGetDefinition(questId, out QuestDefinition definition))
         {
-            ShowIdle(npc, questId, GenericIdleChatterKey, portraitKey);
+            ShowIdle(npc, questId, ResolveNpcIdleKey(npc, string.Empty), portraitKey);
             return;
         }
 
@@ -339,6 +382,9 @@ public sealed class InteractionSystem : ISystem
 
         if (matchingBranches is { Count: > 0 })
         {
+            IReadOnlyList<DialogueOption> branchOptions = string.IsNullOrWhiteSpace(npc.ShopId)
+                ? Array.Empty<DialogueOption>()
+                : _tradeOnlyOptions;
             _dialogue.ShowBranchDialogue(
                 npc.NpcId,
                 npc.NameKey,
@@ -346,7 +392,8 @@ public sealed class InteractionSystem : ISystem
                 questId,
                 definition.TurnInDialogueKey,
                 matchingBranches[0].ChoicePromptKey,
-                matchingBranches.ToArray());
+                matchingBranches.ToArray(),
+                branchOptions);
             return;
         }
 
@@ -357,7 +404,7 @@ public sealed class InteractionSystem : ISystem
             portraitKey,
             questId,
             definition.TurnInDialogueKey,
-            _confirmOptions);
+            WithMerchantOption(npc, _confirmOptions));
     }
 
     private void ShowIdle(NPCComponent npc, string questId, string idleKey, string portraitKey)
@@ -369,7 +416,37 @@ public sealed class InteractionSystem : ISystem
             portraitKey,
             questId,
             string.IsNullOrWhiteSpace(idleKey) ? GenericIdleChatterKey : idleKey,
-            _leaveOptions);
+            WithMerchantOption(npc, _leaveOptions));
+    }
+
+    /// <summary>Appends the merchant [Trade &amp; Forge] option when the NPC hosts a shop (T14.3).</summary>
+    private static DialogueOption[] WithMerchantOption(NPCComponent npc, DialogueOption[] baseOptions)
+    {
+        if (string.IsNullOrWhiteSpace(npc.ShopId))
+        {
+            return baseOptions;
+        }
+
+        DialogueOption[] options = new DialogueOption[baseOptions.Length + 1];
+        Array.Copy(baseOptions, options, baseOptions.Length);
+        options[baseOptions.Length] = new DialogueOption(DialogueOverlay.TradeOptionId, DialogueOverlay.TradeLabelKey);
+        return options;
+    }
+
+    /// <summary>Idle rumor of the NPC: quest idle chatter when available, then the NPC's own idle key (T14.3).</summary>
+    private string ResolveNpcIdleKey(NPCComponent npc, string questId)
+    {
+        if (!string.IsNullOrWhiteSpace(questId))
+        {
+            string questIdleKey = ResolveIdleChatterKey(questId);
+
+            if (!string.IsNullOrWhiteSpace(questIdleKey))
+            {
+                return questIdleKey;
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(npc.IdleChatterKey) ? GenericIdleChatterKey : npc.IdleChatterKey;
     }
 
     /// <summary>

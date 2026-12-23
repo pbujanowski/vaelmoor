@@ -60,6 +60,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private InventoryService _inventory = null!;
     private ShopService _shopService = null!;
     private ShopOverlay _shopOverlay = null!;
+    private DialogueRenderer _dialogueRenderer = null!;
+    private InteractionSystem _interaction = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
     private JournalOverlay _journalOverlay = null!;
     private SaveService _save = null!;
@@ -260,6 +262,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _localization);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
+        _interaction = pipeline.Interaction;
 
         // Campfire hub side effects stay event-driven: the zone reload, respawn and save system subscribe.
         _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
@@ -267,7 +270,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
-        _world.Events.Subscribe<NpcInteractedEvent>(OnNpcInteracted);
+        _world.Events.Subscribe<ShopOpenRequestedEvent>(OnShopRequested);
         _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager, _zones);
@@ -295,7 +298,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _states = new GameStateManager(this, _input)
         {
             PauseToggleGuard = () => (_pauseMenu is null || !_pauseMenu.IsSubPanelOpen)
-                && (_journalOverlay is null || !_journalOverlay.IsOpen),
+                && (_journalOverlay is null || !_journalOverlay.IsOpen)
+                && (_shopOverlay is null || !_shopOverlay.IsOpen)
+                && (_interaction is null || !_interaction.Dialogue.IsVisible),
         };
         _states.SetCanContinue(_save.HasSave);
         _mainMenu = new MainMenuOverlay(_localization, GraphicsDevice, _viewportManager, _save, _settingsService, _classes);
@@ -314,6 +319,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _inventory,
             _world.Events,
             _input,
+            _viewportManager);
+        _dialogueRenderer = new DialogueRenderer(
+            _interaction.Dialogue,
+            _world.Entities,
+            GraphicsDevice,
+            _localization,
             _viewportManager);
         _bestiaryOverlay = new BestiaryOverlay(_bestiary, GraphicsDevice, _localization, _viewportManager);
         _journalOverlay = new JournalOverlay(
@@ -355,13 +366,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
-        _world.Events.Unsubscribe<NpcInteractedEvent>(OnNpcInteracted);
+        _world.Events.Unsubscribe<ShopOpenRequestedEvent>(OnShopRequested);
         _world.Events.Unsubscribe<CampaignVictoryEvent>(OnCampaignVictory);
         _telemetry.Dispose();
         _save.Dispose();
         _mainMenu.Dispose();
         _pauseMenu.Dispose();
         _shopOverlay.Dispose();
+        _dialogueRenderer.Dispose();
         _bestiaryOverlay.Dispose();
         _journalOverlay.Dispose();
         _death.Dispose();
@@ -603,6 +615,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        // A conversation owns the input and freezes the world until the player confirms or closes it.
+        if (_interaction.Dialogue.IsVisible)
+        {
+            _interaction.Update(dt);
+            return;
+        }
+
         // The open inventory overlay owns the input: the world stays frozen, so W/S cannot walk and E cannot talk.
         if (_hud.IsInventoryOpen)
         {
@@ -809,8 +828,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Draw();
         _floatingText.Draw();
         _debugRenderer.Draw();
-        _hud.SetGuidanceSuppressed(state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _journalOverlay.IsOpen || _death.IsPlayerDead);
+        _hud.SetGuidanceSuppressed(state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _journalOverlay.IsOpen || _interaction.Dialogue.IsVisible || _death.IsPlayerDead);
         _hud.Draw();
+        _dialogueRenderer.Draw();
         _bestiaryOverlay.Draw();
         _journalOverlay.Draw();
         _shopOverlay.Draw();
@@ -1178,10 +1198,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
     }
 
-    /// <summary>Opens the shop overlay when the player talks to an NPC that hosts a shop (T7.5).</summary>
-    private void OnNpcInteracted(NpcInteractedEvent evt)
+    /// <summary>Opens the shop overlay when the player picks [Trade &amp; Forge] in a merchant dialogue (T14.3).</summary>
+    private void OnShopRequested(ShopOpenRequestedEvent evt)
     {
-        _shopOverlay?.OpenForNpc(evt.NpcId);
+        _shopOverlay?.Open(evt.ShopId);
     }
 
     /// <summary>Freezes the world behind the victory summary screen when the campaign completes (T8.5).</summary>

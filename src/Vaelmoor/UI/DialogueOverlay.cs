@@ -59,10 +59,14 @@ public sealed class DialogueOverlay
     /// <summary>Option id of the "[Leave]" choice.</summary>
     public const string LeaveOptionId = "leave";
 
+    /// <summary>Option id of the merchant "[Trade &amp; Forge]" choice (T14.3).</summary>
+    public const string TradeOptionId = "trade";
+
     public const string AcceptLabelKey = "dialogue.choice.accept";
     public const string DeclineLabelKey = "dialogue.choice.decline";
     public const string ConfirmLabelKey = "dialogue.choice.turnIn";
     public const string LeaveLabelKey = "dialogue.choice.leave";
+    public const string TradeLabelKey = "dialogue.choice.trade";
 
     private IReadOnlyList<QuestBranchDefinition> _choices = Array.Empty<QuestBranchDefinition>();
     private IReadOnlyList<DialogueOption> _options = Array.Empty<DialogueOption>();
@@ -116,7 +120,7 @@ public sealed class DialogueOverlay
     /// <summary>Option id the player confirmed, or an empty string while undecided.</summary>
     public string ConfirmedOptionId { get; private set; } = string.Empty;
 
-    private int OptionCount => Kind == DialogueKind.BranchChoice ? _choices.Count : _options.Count;
+    private int OptionCount => Kind == DialogueKind.BranchChoice ? _choices.Count + _options.Count : _options.Count;
 
     /// <summary>
     /// Shows a quest conversation with full NPC context, dialogue text key and explicit options (T10.8).
@@ -152,7 +156,10 @@ public sealed class DialogueOverlay
         _navigation.Reset();
     }
 
-    /// <summary>Shows a branching turn-in choice with NPC context and the quest's turn-in dialogue key (T10.8).</summary>
+    /// <summary>
+    /// Shows a branching turn-in choice with NPC context and the quest's turn-in dialogue key (T10.8). Extra action
+    /// options, such as a merchant's [Trade &amp; Forge], are listed after the branch choices (T14.3).
+    /// </summary>
     public void ShowBranchDialogue(
         string npcId,
         string npcNameKey,
@@ -160,7 +167,8 @@ public sealed class DialogueOverlay
         string questId,
         string textKey,
         string promptKey,
-        IReadOnlyList<QuestBranchDefinition> choices)
+        IReadOnlyList<QuestBranchDefinition> choices,
+        IReadOnlyList<DialogueOption>? options = null)
     {
         Kind = DialogueKind.BranchChoice;
         NpcId = npcId ?? string.Empty;
@@ -172,12 +180,12 @@ public sealed class DialogueOverlay
         ObjectiveTargetId = string.Empty;
         ObjectiveCurrent = 0;
         ObjectiveRequired = 0;
-        _options = Array.Empty<DialogueOption>();
+        _options = options ?? Array.Empty<DialogueOption>();
         _choices = choices ?? Array.Empty<QuestBranchDefinition>();
-        SelectedIndex = _choices.Count > 0 ? 0 : -1;
+        SelectedIndex = OptionCount > 0 ? 0 : -1;
         ConfirmedBranchId = string.Empty;
         ConfirmedOptionId = string.Empty;
-        IsVisible = _choices.Count > 0;
+        IsVisible = OptionCount > 0;
         _navigation.Reset();
     }
 
@@ -257,13 +265,18 @@ public sealed class DialogueOverlay
         ConfirmedBranchId = string.Empty;
         ConfirmedOptionId = string.Empty;
 
-        if (Kind == DialogueKind.BranchChoice)
+        if (Kind == DialogueKind.BranchChoice && SelectedIndex < _choices.Count)
         {
             ConfirmedBranchId = _choices[SelectedIndex].BranchId;
         }
-        else if (SelectedIndex < _options.Count)
+        else
         {
-            ConfirmedOptionId = _options[SelectedIndex].OptionId;
+            int optionIndex = Kind == DialogueKind.BranchChoice ? SelectedIndex - _choices.Count : SelectedIndex;
+
+            if (optionIndex >= 0 && optionIndex < _options.Count)
+            {
+                ConfirmedOptionId = _options[optionIndex].OptionId;
+            }
         }
 
         IsVisible = false;
