@@ -91,6 +91,83 @@ public sealed class InventoryService
         return equipped;
     }
 
+    /// <summary>Clears the equipped main-hand weapon slot.</summary>
+    public bool UnequipMainHand(int entityId)
+    {
+        if (!_entities.IsAlive(entityId) || !_equipment.Contains(entityId))
+        {
+            return false;
+        }
+
+        ref EquipmentComponent equipment = ref _equipment.Get(entityId);
+        equipment.MainHandItemId = string.Empty;
+        equipment.RecoveryMultiplier = 1f;
+        equipment.MainHandUpgradeLevel = 0;
+        equipment.MainHandDamageBonus = 0f;
+        equipment.MainHandWindupReduction = 0f;
+        return true;
+    }
+
+    /// <summary>Clears the equipped off-hand slot.</summary>
+    public bool UnequipOffHand(int entityId)
+    {
+        if (!_entities.IsAlive(entityId) || !_equipment.Contains(entityId))
+        {
+            return false;
+        }
+
+        ref EquipmentComponent equipment = ref _equipment.Get(entityId);
+        equipment.OffHandItemId = string.Empty;
+        return true;
+    }
+
+    /// <summary>Clears the equipped armor slot.</summary>
+    public bool UnequipArmor(int entityId)
+    {
+        if (!_entities.IsAlive(entityId) || !_equipment.Contains(entityId))
+        {
+            return false;
+        }
+
+        ref EquipmentComponent equipment = ref _equipment.Get(entityId);
+        equipment.ArmorItemId = string.Empty;
+        return true;
+    }
+
+    /// <summary>Unequips an item from whatever slot currently holds it (T14.6).</summary>
+    public bool UnequipItem(int entityId, string itemId)
+    {
+        if (!_entities.IsAlive(entityId) || string.IsNullOrWhiteSpace(itemId) || !_equipment.Contains(entityId))
+        {
+            return false;
+        }
+
+        EquipmentComponent equipment = _equipment.Get(entityId);
+        if (string.Equals(equipment.MainHandItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return UnequipMainHand(entityId);
+        }
+
+        if (string.Equals(equipment.OffHandItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return UnequipOffHand(entityId);
+        }
+
+        if (string.Equals(equipment.ArmorItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return UnequipArmor(entityId);
+        }
+
+        InventoryComponent inventory;
+        if (_inventories.TryGet(entityId, out inventory)
+            && string.Equals(inventory.EquippedRelicId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return UnequipRelic(entityId);
+        }
+
+        return false;
+    }
+
     /// <summary>Equips a cursed relic into the dedicated slot. Restricted to safe zones or campfire proximity.</summary>
     public bool EquipRelic(int entityId, string relicId)
     {

@@ -145,6 +145,8 @@ public sealed class HudRenderer : IDisposable
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<StealthComponent> _stealth;
     private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly Func<string, Texture2D?>? _getTexture;
     private readonly LocalizationService _localization;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
@@ -188,6 +190,10 @@ public sealed class HudRenderer : IDisposable
     private bool _hasWayfinding;
     private Vector2 _wayfindingDirection;
     private string _inventoryTitleLabel = string.Empty;
+    private string _mainHandSlotLabel = string.Empty;
+    private string _offHandSlotLabel = string.Empty;
+    private string _armorSlotLabel = string.Empty;
+    private string _relicSlotLabel = string.Empty;
     private string _inventoryEmptyLabel = string.Empty;
     private string _inventoryHintLabel = string.Empty;
     private string _inventoryCloseLabel = string.Empty;
@@ -200,6 +206,14 @@ public sealed class HudRenderer : IDisposable
     private string _relicCurseLine = string.Empty;
     private string _cachedRelicId = string.Empty;
     private bool _relicLinesCached;
+    private string _cachedGearMainHandId = string.Empty;
+    private string _cachedGearOffHandId = string.Empty;
+    private string _cachedGearRelicId = string.Empty;
+    private bool _cachedGearLanternLit;
+    private bool _gearLabelsCached;
+    private string _activeGearMainHandLabel = string.Empty;
+    private string _activeGearOffHandLabel = string.Empty;
+    private string _activeGearRelicLabel = string.Empty;
     private string _gameOverTitleLabel = string.Empty;
     private string _gameOverXpLostLabel = string.Empty;
     private string _gameOverRespawnLabel = string.Empty;
@@ -248,7 +262,8 @@ public sealed class HudRenderer : IDisposable
         QuestService quests,
         EventBus events,
         ViewportManager? viewportManager = null,
-        IReadOnlyDictionary<string, ZoneDefinition>? zones = null)
+        IReadOnlyDictionary<string, ZoneDefinition>? zones = null,
+        Func<string, Texture2D?>? getTexture = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -262,6 +277,7 @@ public sealed class HudRenderer : IDisposable
         _players = entities.GetPool<PlayerTagComponent>();
         _stealth = entities.GetPool<StealthComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
+        _equipment = entities.GetPool<EquipmentComponent>();
         _localization = localization;
         _events = events;
         _items = items;
@@ -306,6 +322,7 @@ public sealed class HudRenderer : IDisposable
 
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
+        _getTexture = getTexture;
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _pixel = new Texture2D(graphicsDevice, 1, 1);
         _pixel.SetData(new[] { Color.White });
@@ -737,6 +754,7 @@ public sealed class HudRenderer : IDisposable
 
         _elapsedSeconds += MathF.Max(dt, 0f);
         RefreshRelicLinesIfNeeded();
+        RefreshGearLabelsIfNeeded();
         UpdateWayfinding();
         UpdateOnboarding(dt, input);
 
@@ -813,7 +831,13 @@ public sealed class HudRenderer : IDisposable
         SelectedInventorySlot = ClampSelection(SelectedInventorySlot, inventory.Items.Count);
         InventorySlot slot = inventory.Items[SelectedInventorySlot];
 
-        bool applied = TryUseOrEquip(_inventoryService, player, slot.ItemId, _items);
+        EquipmentComponent equipment = default;
+        bool hasEquipment = _equipment.TryGet(player, out equipment);
+        bool isEquipped = hasEquipment && IsEquipped(equipment, inventory, slot.ItemId);
+
+        bool applied = isEquipped
+            ? _inventoryService.UnequipItem(player, slot.ItemId)
+            : TryUseOrEquip(_inventoryService, player, slot.ItemId, _items);
 
         // Using the last item of a stack removes the row, so the selection has to follow the shorter list.
         SelectedInventorySlot = ClampSelection(SelectedInventorySlot, inventory.Items.Count);
@@ -845,6 +869,151 @@ public sealed class HudRenderer : IDisposable
             _ => false,
         };
     }
+
+    /// <summary>Slots of the equipped-gear paperdoll (T14.6).</summary>
+    public enum EquipSlot
+    {
+        None = 0,
+        MainHand = 1,
+        OffHand = 2,
+        Armor = 3,
+        Relic = 4,
+    }
+
+    /// <summary>Lantern state shown by the active-gear widget (T14.6).</summary>
+    public enum LanternGearState
+    {
+        NotEquipped = 0,
+        EquippedUnlit = 1,
+        EquippedLit = 2,
+    }
+
+    /// <summary>Resolves which equipped slot owns <paramref name="itemId"/> (T14.6).</summary>
+    public static EquipSlot ResolveEquippedSlot(EquipmentComponent equipment, InventoryComponent? inventory, string? itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+        {
+            return EquipSlot.None;
+        }
+
+        if (string.Equals(equipment.MainHandItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return EquipSlot.MainHand;
+        }
+
+        if (string.Equals(equipment.OffHandItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return EquipSlot.OffHand;
+        }
+
+        if (string.Equals(equipment.ArmorItemId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return EquipSlot.Armor;
+        }
+
+        if (inventory is not null && string.Equals(inventory.EquippedRelicId, itemId, StringComparison.OrdinalIgnoreCase))
+        {
+            return EquipSlot.Relic;
+        }
+
+        return EquipSlot.None;
+    }
+
+    /// <summary>Alias for <see cref="ResolveEquippedSlot"/> (T14.6).</summary>
+    public static EquipSlot GetEquippedSlot(EquipmentComponent equipment, InventoryComponent? inventory, string? itemId)
+        => ResolveEquippedSlot(equipment, inventory, itemId);
+
+    /// <summary>Alias for <see cref="ResolveEquippedSlot"/> (T14.6).</summary>
+    public static EquipSlot GetEquippedSlot(EquipmentComponent equipment, string? itemId)
+        => ResolveEquippedSlot(equipment, null, itemId);
+
+    /// <summary>True when <paramref name="itemId"/> is currently equipped in any slot (T14.6).</summary>
+    public static bool IsEquipped(EquipmentComponent equipment, InventoryComponent? inventory, string? itemId)
+        => ResolveEquippedSlot(equipment, inventory, itemId) != EquipSlot.None;
+
+    /// <summary>True when <paramref name="itemId"/> is currently equipped in any slot (T14.6).</summary>
+    public static bool IsEquipped(EquipmentComponent equipment, string? itemId)
+        => IsEquipped(equipment, null, itemId);
+
+    /// <summary>Alias: equipped-item check (T14.6).</summary>
+    public static bool IsItemEquipped(EquipmentComponent equipment, InventoryComponent? inventory, string? itemId)
+        => IsEquipped(equipment, inventory, itemId);
+
+    /// <summary>Alias: equipped-item check (T14.6).</summary>
+    public static bool IsItemEquipped(EquipmentComponent equipment, string? itemId)
+        => IsEquipped(equipment, null, itemId);
+
+    /// <summary>Equipped item id for the main hand (T14.6).</summary>
+    public static string GetMainHandItemId(EquipmentComponent equipment)
+        => equipment.MainHandItemId ?? string.Empty;
+
+    /// <summary>Equipped item id for the off hand (T14.6).</summary>
+    public static string GetOffHandItemId(EquipmentComponent equipment)
+        => equipment.OffHandItemId ?? string.Empty;
+
+    /// <summary>Equipped item id for armor (T14.6).</summary>
+    public static string GetArmorItemId(EquipmentComponent equipment)
+        => equipment.ArmorItemId ?? string.Empty;
+
+    /// <summary>Equipped relic id (T14.6).</summary>
+    public static string GetEquippedRelicId(InventoryComponent? inventory)
+        => inventory?.EquippedRelicId ?? string.Empty;
+
+    /// <summary>Localized equipped tag for the bag list (T14.6).</summary>
+    public static string GetEquippedTag(LocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        return localization.Get("ui.equip.equippedTag");
+    }
+
+    /// <summary>Localized equipped tag for the bag list, or empty when not equipped (T14.6).</summary>
+    public static string GetEquippedTag(LocalizationService localization, bool isEquipped)
+    {
+        if (!isEquipped)
+        {
+            return string.Empty;
+        }
+
+        return GetEquippedTag(localization);
+    }
+
+    /// <summary>Constant equipped tags used by the bag list (T14.6).</summary>
+    public const string EquippedTagEn = "[E]";
+    public const string EquippedTagPl = "[ZAŁ.]";
+
+    /// <summary>True when a bag entry is the equipped item (tag matching) (T14.6).</summary>
+    public static bool IsEquippedTag(string? tag)
+    {
+        return string.Equals(tag, EquippedTagEn, StringComparison.Ordinal)
+            || string.Equals(tag, EquippedTagPl, StringComparison.Ordinal)
+            || string.Equals(tag, "[E]", StringComparison.Ordinal)
+            || string.Equals(tag, "[ZAŁ.]", StringComparison.Ordinal);
+    }
+
+    /// <summary>Resolves the lantern gear state for the active-gear widget (T14.6).</summary>
+    public static LanternGearState GetLanternGearState(EquipmentComponent equipment, StealthComponent stealth)
+    {
+        if (string.IsNullOrWhiteSpace(equipment.OffHandItemId)
+            || !string.Equals(equipment.OffHandItemId, "Lantern", StringComparison.OrdinalIgnoreCase))
+        {
+            // Off-hand may store a different lantern id; treat any item whose id contains Lantern as a lantern.
+            if (string.IsNullOrWhiteSpace(equipment.OffHandItemId)
+                || !equipment.OffHandItemId.Contains("Lantern", StringComparison.OrdinalIgnoreCase))
+            {
+                return LanternGearState.NotEquipped;
+            }
+        }
+
+        return stealth.IsLanternLit ? LanternGearState.EquippedLit : LanternGearState.EquippedUnlit;
+    }
+
+    /// <summary>Alias for <see cref="GetLanternGearState"/> (T14.6).</summary>
+    public static LanternGearState GetLanternState(EquipmentComponent equipment, StealthComponent stealth)
+        => GetLanternGearState(equipment, stealth);
+
+    /// <summary>Alias for <see cref="GetLanternGearState"/> (T14.6).</summary>
+    public static LanternGearState ResolveLanternState(EquipmentComponent equipment, StealthComponent stealth)
+        => GetLanternGearState(equipment, stealth);
 
     /// <summary>
     /// Main menu option under the class picker, for example <c>Continue</c> when a save slot exists (T5.3).
@@ -882,6 +1051,7 @@ public sealed class HudRenderer : IDisposable
         if (player >= 0)
         {
             DrawVitals(player);
+            DrawActiveGearWidget(player, viewport);
         }
 
         DrawQuestTracker(viewport.X);
@@ -1213,6 +1383,10 @@ public sealed class HudRenderer : IDisposable
         _inventoryEmptyLabel = _localization.Get("hud.inventory.empty");
         _inventoryHintLabel = _localization.Get("hud.inventory.hint");
         _inventoryCloseLabel = _localization.Get("hud.inventory.close");
+        _mainHandSlotLabel = _localization.Get("ui.equip.mainHand");
+        _offHandSlotLabel = _localization.Get("ui.equip.offHand");
+        _armorSlotLabel = _localization.Get("ui.equip.armor");
+        _relicSlotLabel = _localization.Get("ui.equip.relic");
         _relicTitleLabel = _localization.Get("hud.relic.title");
         _relicNoneLabel = _localization.Get("hud.relic.none");
         _relicBlessingLabel = _localization.Get("hud.relic.blessing");
@@ -1275,10 +1449,72 @@ public sealed class HudRenderer : IDisposable
         _relicCurseLine = string.Empty;
     }
 
+    private void RefreshGearLabelsIfNeeded()
+    {
+        int player = FindPlayer();
+        string mainHandId = string.Empty;
+        string offHandId = string.Empty;
+        string relicId = string.Empty;
+        bool lanternLit = false;
+
+        if (player >= 0)
+        {
+            if (_equipment.TryGet(player, out EquipmentComponent equipment))
+            {
+                mainHandId = equipment.MainHandItemId ?? string.Empty;
+                offHandId = equipment.OffHandItemId ?? string.Empty;
+            }
+
+            if (_inventories.TryGet(player, out InventoryComponent inventory))
+            {
+                relicId = inventory.EquippedRelicId ?? string.Empty;
+            }
+
+            if (_stealth.TryGet(player, out StealthComponent stealth))
+            {
+                lanternLit = stealth.IsLanternLit;
+            }
+        }
+
+        if (_gearLabelsCached
+            && string.Equals(_cachedGearMainHandId, mainHandId, StringComparison.Ordinal)
+            && string.Equals(_cachedGearOffHandId, offHandId, StringComparison.Ordinal)
+            && string.Equals(_cachedGearRelicId, relicId, StringComparison.Ordinal)
+            && _cachedGearLanternLit == lanternLit)
+        {
+            return;
+        }
+
+        _gearLabelsCached = true;
+        _cachedGearMainHandId = mainHandId;
+        _cachedGearOffHandId = offHandId;
+        _cachedGearRelicId = relicId;
+        _cachedGearLanternLit = lanternLit;
+
+        _activeGearMainHandLabel = mainHandId.Length > 0 ? mainHandId : _localization.Get("ui.hud.lanternNotEquipped");
+        // Off-hand label reflects lantern state.
+        if (offHandId.Contains("Lantern", StringComparison.OrdinalIgnoreCase))
+        {
+            _activeGearOffHandLabel = lanternLit ? "[LIT]" : "[UNLIT]";
+        }
+        else if (offHandId.Length > 0)
+        {
+            _activeGearOffHandLabel = offHandId;
+        }
+        else
+        {
+            _activeGearOffHandLabel = _localization.Get("ui.hud.lanternNotEquipped");
+        }
+
+        _activeGearRelicLabel = relicId.Length > 0 ? relicId : string.Empty;
+    }
+
     /// <summary>Refreshes the HUD labels and the legend after a language switch (T7.3).</summary>
     private void OnLocalizationChanged(LocalizationChangedEvent evt)
     {
         RefreshStaticLabels();
+        _gearLabelsCached = false;
+        RefreshGearLabelsIfNeeded();
         _legend.Refresh();
     }
 
@@ -1674,6 +1910,85 @@ public sealed class HudRenderer : IDisposable
     }
 
     /// <summary>Text-only inventory overlay: item rows, a highlighted selection and the equip/use hints.</summary>
+    private void DrawActiveGearWidget(int player, Point viewport)
+    {
+        // Compact equipped-gear paperdoll anchored under the vitals bars (top-left).
+        const int iconSize = 48;
+        int x = Margin;
+        int y = Margin + (BarHeight * 4) + (BarGap * 3) + (LanternIconSize * 2) + ScaleUi(12);
+
+        int textX;
+        Rectangle icon;
+
+        // Main hand
+        icon = new(x, y, iconSize, iconSize);
+        DrawGearIcon(icon, _cachedGearMainHandId);
+        textX = icon.Right + ScaleUi(6);
+        DrawText(_mainHandSlotLabel, textX, y, _hintColor);
+        DrawText(_cachedGearMainHandId.Length > 0 ? _cachedGearMainHandId : "-", textX, y + LineHeight, _labelColor);
+        y += iconSize + ScaleUi(4);
+
+        // Off hand
+        icon = new(x, y, iconSize, iconSize);
+        DrawGearIcon(icon, _cachedGearOffHandId);
+        textX = icon.Right + ScaleUi(6);
+        DrawText(_offHandSlotLabel, textX, y, _hintColor);
+        DrawText(_activeGearOffHandLabel.Length > 0 ? _activeGearOffHandLabel : "-", textX, y + LineHeight, _labelColor);
+        y += iconSize + ScaleUi(4);
+
+        // Armor
+        icon = new(x, y, iconSize, iconSize);
+        DrawGearIcon(icon, GetArmorLabel(player));
+        textX = icon.Right + ScaleUi(6);
+        DrawText(_armorSlotLabel, textX, y, _hintColor);
+        DrawText(GetArmorLabel(player), textX, y + LineHeight, _labelColor);
+        y += iconSize + ScaleUi(4);
+
+        // Relic
+        icon = new(x, y, iconSize, iconSize);
+        DrawGearIcon(icon, _cachedGearRelicId);
+        textX = icon.Right + ScaleUi(6);
+        DrawText(_relicSlotLabel, textX, y, _hintColor);
+        DrawText(_activeGearRelicLabel.Length > 0 ? _activeGearRelicLabel : "-", textX, y + LineHeight, _labelColor);
+        y += iconSize + ScaleUi(4);
+    }
+
+    private string GetArmorLabel(int player)
+    {
+        EquipmentComponent equipment = default;
+        if (player >= 0 && _equipment.TryGet(player, out equipment) && !string.IsNullOrWhiteSpace(equipment.ArmorItemId))
+        {
+            return equipment.ArmorItemId;
+        }
+
+        return "-";
+    }
+
+    private void DrawGearIcon(Rectangle destination, string? itemId)
+    {
+        Texture2D? texture = null;
+
+        if (_getTexture is not null && !string.IsNullOrWhiteSpace(itemId) && !string.Equals(itemId, "-", StringComparison.Ordinal))
+        {
+            texture = _getTexture(itemId);
+
+            if (texture is null)
+            {
+                texture = _getTexture(itemId.ToLowerInvariant());
+            }
+        }
+
+        if (texture is not null)
+        {
+            _spriteBatch.Draw(texture, destination, Color.White);
+            DrawBorder(destination, BorderThickness, _panelBorderColor);
+            return;
+        }
+
+        _spriteBatch.Draw(_pixel, destination, _barTrackColor);
+        DrawBorder(destination, BorderThickness, _panelBorderColor);
+    }
+
     private void DrawInventory(int player, Point virtualViewport)
     {
         InventoryComponent? inventory = null;
@@ -1711,6 +2026,14 @@ public sealed class HudRenderer : IDisposable
                 }
 
                 int x = DrawText(GetItemLabel(slot.ItemId), panel.X + PanelPadding + ScaleUi(4), y, _labelColor);
+
+                EquipmentComponent equipment = default;
+                bool hasEquipment = player >= 0 && _equipment.TryGet(player, out equipment);
+                bool isEquipped = hasEquipment && IsEquipped(equipment, hasInventory ? inventory : null, slot.ItemId);
+                if (isEquipped)
+                {
+                    DrawText(_localization.Get("ui.equip.equippedTag"), x + ScaleUi(8), y, _hintColor);
+                }
 
                 if (slot.Quantity > 1)
                 {
