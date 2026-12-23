@@ -31,7 +31,7 @@ public static class PlayerProfileRules
     // Pre-built base sprite keys: [class][gender][variant], so Update/Draw never allocate.
     private static readonly string[,,] _spriteBaseKeys = BuildSpriteBaseKeys();
 
-    /// <summary>Clamps an appearance variant to the valid 0..2 range.</summary>
+    /// <summary>Clamps an appearance preset to the valid 0..7 range (T12.2).</summary>
     public static int ClampVariant(int variant)
     {
         return Math.Clamp(variant, 0, AppearanceVariantCount - 1);
