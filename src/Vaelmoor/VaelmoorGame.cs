@@ -274,7 +274,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager, _zones);
-        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events)
+        _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events, localization: _localization, input: _input)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
         };
@@ -825,6 +825,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             return;
         }
 
+        _renderer.PromptsSuppressed = state != GameState.Playing || _shopOverlay.IsOpen || _bestiaryOverlay.IsOpen || _journalOverlay.IsOpen || _interaction.Dialogue.IsVisible || _hud.IsInventoryOpen || _death.IsPlayerDead;
         _renderer.Draw();
         _floatingText.Draw();
         _debugRenderer.Draw();

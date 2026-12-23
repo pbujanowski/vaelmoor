@@ -144,6 +144,12 @@ public sealed class InputService
     /// <summary>Device the player used last; starts on <see cref="InputDeviceType.Keyboard"/> (T7.3).</summary>
     public InputDeviceType ActiveDevice { get; private set; } = InputDeviceType.Keyboard;
 
+    /// <summary>Key badge shown for the interact prompt on the active device.</summary>
+    public string InteractKeyBadge => ActiveDevice == InputDeviceType.GamePad ? "A" : "E";
+
+    /// <summary>Formats a world-space interaction prompt for the active device, for example <c>E  Talk</c>.</summary>
+    public string FormatInteractionPrompt(string action) => InteractKeyBadge + "  " + (action ?? string.Empty);
+
     /// <summary>True for one frame when the legend toggle was pressed (H or DPad down).</summary>
     public bool IsLegendTogglePressed { get; private set; }
 

@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
+using Vaelmoor.UI;
 
 namespace Vaelmoor.Systems;
 
@@ -113,7 +114,22 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<VisualTransformComponent> _visuals;
     private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly ComponentPool<NPCComponent> _npcs;
+    private readonly ComponentPool<CampfireComponent> _campfires;
+    private readonly ComponentPool<WorldPropComponent> _worldProps;
+    private readonly ComponentPool<WorldDropComponent> _worldDrops;
+    private readonly ComponentPool<ZonePortalComponent> _portals;
+    private readonly LocalizationService? _localization;
+    private readonly InputService? _input;
     private readonly EventBus? _events;
+
+    private int _closestInteractable;
+    private string _closestInteractionPrompt = string.Empty;
+    private InputDeviceType _promptDevice = InputDeviceType.Keyboard;
+    private readonly string[] _promptStrings = new string[8];
+    private readonly Dictionary<int, string> _npcNameCache = new();
+    private bool _suppressPrompts;
+
     private readonly Camera2D _camera;
     private readonly SpriteBatch _spriteBatch;
     private readonly Texture2D _pixel;
@@ -166,7 +182,9 @@ public sealed class RenderSystem : IDisposable
         Camera2D camera,
         Func<string, Texture2D?>? textureLookup = null,
         Action<string>? warningSink = null,
-        EventBus? events = null)
+        EventBus? events = null,
+        LocalizationService? localization = null,
+        InputService? input = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -185,6 +203,13 @@ public sealed class RenderSystem : IDisposable
         _skills = entities.GetPool<SkillComponent>();
         _visuals = entities.GetPool<VisualTransformComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
+        _npcs = entities.GetPool<NPCComponent>();
+        _campfires = entities.GetPool<CampfireComponent>();
+        _worldProps = entities.GetPool<WorldPropComponent>();
+        _worldDrops = entities.GetPool<WorldDropComponent>();
+        _portals = entities.GetPool<ZonePortalComponent>();
+        _localization = localization;
+        _input = input;
         _events = events;
         _camera = camera;
         _textureLookup = textureLookup;
@@ -199,7 +224,15 @@ public sealed class RenderSystem : IDisposable
         if (_events is not null)
         {
             _events.Subscribe<GuardClankEvent>(OnGuardClank);
+            _events.Subscribe<InputDeviceChangedEvent>(OnInputDeviceChanged);
+            _events.Subscribe<LocalizationChangedEvent>(OnLocalizationChanged);
         }
+
+        _closestInteractable = EntityManager.InvalidEntity;
+        _closestInteractionPrompt = string.Empty;
+        _promptDevice = _input?.ActiveDevice ?? InputDeviceType.Keyboard;
+        RebuildPromptCache();
+        RebuildNpcNameCache();
     }
 
     /// <summary>
@@ -648,6 +681,31 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>Advances the camera follow and the flash timer. Call once per frame before <see cref="Draw"/>.</summary>
+    /// <summary>Maximum distance in pixels at which an entity counts as interactable for the world-space prompt.</summary>
+    public const float InteractionRange = 72f;
+
+    /// <summary>Maximum distance in pixels at which an NPC nameplate is shown.</summary>
+    public const float NameplateRange = 160f;
+
+    /// <summary>Vertical offset above the target at which the interaction badge is drawn.</summary>
+    public const float PromptYOffset = 72f;
+
+    /// <summary>Vertical offset above an NPC at which its nameplate is drawn.</summary>
+    public const float NameplateYOffset = 46f;
+
+    public int ClosestInteractableEntity => _closestInteractable;
+    public int ClosestInteractable => _closestInteractable;
+    public string ClosestPrompt => _closestInteractionPrompt;
+    public string InteractionPromptText => _closestInteractionPrompt;
+
+    public string ClosestInteractionPrompt => _closestInteractionPrompt;
+
+    public bool PromptsSuppressed
+    {
+        get => _suppressPrompts;
+        set => _suppressPrompts = value;
+    }
+
     public void Update(float dt)
     {
         float step = MathF.Max(dt, 0f);
@@ -752,7 +810,11 @@ public sealed class RenderSystem : IDisposable
 
         DrawSparks();
 
+        UpdateInteractionPrompts();
+
         _spriteBatch.End();
+
+        DrawInteractionOverlaysScreenSpace();
 
         DrawDarknessOverlay();
     }
@@ -1226,17 +1288,451 @@ public sealed class RenderSystem : IDisposable
         public float Remaining;
     }
 
+    private void DrawInteractionOverlaysScreenSpace()
+    {
+        if (_suppressPrompts)
+        {
+            return;
+        }
+
+        if (!TryGetLivingPlayer(out int player, out Vector2 playerPosition))
+        {
+            return;
+        }
+
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, blendState: BlendState.AlphaBlend);
+
+        // NPC nameplates
+        ReadOnlySpan<int> npcs = _npcs.Entities;
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            int entity = npcs[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            Vector2 pos = _transforms.Get(entity).Position;
+            float distance = Vector2.Distance(playerPosition, pos);
+            if (distance > NameplateRange)
+            {
+                continue;
+            }
+
+            Vector2 screen = WorldToScreen(new Vector2(pos.X, pos.Y - NameplateYOffset), _camera);
+            string name = _npcNameCache.TryGetValue(entity, out string? cached)
+                ? cached
+                : (_localization?.Get(_npcs.Get(entity).NameKey) ?? _npcs.Get(entity).NameKey);
+            int nameWidth = HudRenderer.MeasureTextWidth(name);
+            int pillWidth = nameWidth + 16;
+            int pillHeight = HudRenderer.GlyphHeight * HudRenderer.TextScale + 6;
+            int pillX = (int)MathF.Round(screen.X - pillWidth * 0.5f);
+            int pillY = (int)MathF.Round(screen.Y - pillHeight * 0.5f);
+            _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, pillWidth, pillHeight), new Color(18, 16, 22, 191));
+            int textY = pillY + 3;
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel, name, pillX + 8, textY, new Color(207, 198, 180));
+        }
+
+        // Interaction badge
+        if (_closestInteractable != EntityManager.InvalidEntity && _transforms.Contains(_closestInteractable))
+        {
+            Vector2 pos = _transforms.Get(_closestInteractable).Position;
+            Vector2 screen = WorldToScreen(new Vector2(pos.X, pos.Y - PromptYOffset), _camera);
+            string prompt = _closestInteractionPrompt;
+            string key = string.Empty;
+            string label = prompt;
+            int spaceIndex = prompt.IndexOf("  ", StringComparison.Ordinal);
+            if (spaceIndex >= 0)
+            {
+                key = prompt.Substring(0, spaceIndex);
+                label = prompt.Substring(spaceIndex + 2);
+            }
+
+            int labelWidth = HudRenderer.MeasureTextWidth(label);
+            int badgeWidth = 24;
+            int gap = 8;
+            int pillWidth = badgeWidth + gap + labelWidth + 12;
+            int pillHeight = HudRenderer.GlyphHeight * HudRenderer.TextScale + 6;
+            int pillX = (int)MathF.Round(screen.X - pillWidth * 0.5f);
+            int pillY = (int)MathF.Round(screen.Y - pillHeight * 0.5f);
+            int badgeX = pillX;
+            int textY = pillY + 3;
+
+            _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, pillWidth, pillHeight), new Color(18, 16, 22, 230));
+            _spriteBatch.Draw(_pixel, new Rectangle(badgeX, pillY, badgeWidth, pillHeight), new Color(212, 155, 75, 255));
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel, key, badgeX + 4, textY, new Color(18, 16, 22));
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel, label, badgeX + badgeWidth + gap, textY, new Color(207, 198, 180));
+        }
+
+        _spriteBatch.End();
+    }
+
+    private void OnInputDeviceChanged(InputDeviceChangedEvent evt)
+    {
+        _promptDevice = evt.NewDevice;
+        RebuildPromptCache();
+    }
+
+    private void OnLocalizationChanged(LocalizationChangedEvent evt)
+    {
+        RebuildPromptCache();
+        RebuildNpcNameCache();
+    }
+
+    private void RebuildPromptCache()
+    {
+        InputDeviceType device = _promptDevice;
+        string keyBadge = device == InputDeviceType.GamePad ? "A" : "E";
+        string talk = _localization?.Get("world.interact.talk") ?? "Talk";
+        string rest = _localization?.Get("world.interact.rest") ?? "Rest";
+        string take = _localization?.Get("world.interact.take") ?? "Take";
+        string inspect = _localization?.Get("world.interact.inspect") ?? "Inspect";
+
+        _promptStrings[0] = keyBadge + "  " + talk;
+        _promptStrings[1] = keyBadge + "  " + rest;
+        _promptStrings[2] = keyBadge + "  " + take;
+        _promptStrings[3] = keyBadge + "  " + inspect;
+    }
+
+    private void RebuildNpcNameCache()
+    {
+        _npcNameCache.Clear();
+        ReadOnlySpan<int> npcs = _npcs.Entities;
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            int entity = npcs[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            NPCComponent npc = _npcs.Get(entity);
+            string name = _localization?.Get(npc.NameKey) ?? npc.NameKey;
+            _npcNameCache[entity] = name;
+        }
+    }
+
+    private int FindClosestInteractableEntity(Vector2 playerPosition)
+    {
+        int closest = EntityManager.InvalidEntity;
+        float closestDistance = InteractionRange;
+
+        // NPCs
+        ReadOnlySpan<int> npcs = _npcs.Entities;
+        for (int i = 0; i < npcs.Length; i++)
+        {
+            int entity = npcs[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(playerPosition, _transforms.Get(entity).Position);
+            if (distance <= InteractionRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = entity;
+            }
+        }
+
+        // Campfires
+        ReadOnlySpan<int> campfires = _campfires.Entities;
+        for (int i = 0; i < campfires.Length; i++)
+        {
+            int entity = campfires[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(playerPosition, _transforms.Get(entity).Position);
+            if (distance <= InteractionRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = entity;
+            }
+        }
+
+        // World props interactables (lore tablets, altars, corpses, gates)
+        ReadOnlySpan<int> props = _worldProps.Entities;
+        for (int i = 0; i < props.Length; i++)
+        {
+            int entity = props[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            WorldPropComponent prop = _worldProps.Get(entity);
+            bool interactable = prop.Kind == WorldPropKind.LoreTablet
+                || prop.Kind == WorldPropKind.LoreAltar
+                || prop.Kind == WorldPropKind.CorpseClue
+                || prop.Kind == WorldPropKind.OneWayGate;
+            if (!interactable)
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(playerPosition, _transforms.Get(entity).Position);
+            if (distance <= InteractionRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = entity;
+            }
+        }
+
+        // World drops
+        ReadOnlySpan<int> drops = _worldDrops.Entities;
+        for (int i = 0; i < drops.Length; i++)
+        {
+            int entity = drops[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(playerPosition, _transforms.Get(entity).Position);
+            if (distance <= InteractionRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = entity;
+            }
+        }
+
+        // Zone portals requiring interact
+        ReadOnlySpan<int> portals = _portals.Entities;
+        for (int i = 0; i < portals.Length; i++)
+        {
+            int entity = portals[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            ZonePortalComponent portal = _portals.Get(entity);
+            if (!portal.RequiresInteract)
+            {
+                continue;
+            }
+
+            float distance = Vector2.Distance(playerPosition, _transforms.Get(entity).Position);
+            if (distance <= InteractionRange && distance < closestDistance)
+            {
+                closestDistance = distance;
+                closest = entity;
+            }
+        }
+
+        return closest;
+    }
+
+    private string GetPromptForEntity(int entity)
+    {
+        if (_npcs.Contains(entity))
+        {
+            return _promptStrings[0];
+        }
+
+        if (_campfires.Contains(entity))
+        {
+            return _promptStrings[1];
+        }
+
+        if (_worldDrops.Contains(entity))
+        {
+            return _promptStrings[2];
+        }
+
+        if (_worldProps.Contains(entity))
+        {
+            WorldPropComponent prop = _worldProps.Get(entity);
+            if (prop.Kind == WorldPropKind.LoreTablet || prop.Kind == WorldPropKind.LoreAltar || prop.Kind == WorldPropKind.CorpseClue)
+            {
+                return _promptStrings[3];
+            }
+        }
+
+        return _promptStrings[0];
+    }
+
+    public void UpdateInteractionPrompts()
+    {
+        if (_suppressPrompts)
+        {
+            _closestInteractable = EntityManager.InvalidEntity;
+            _closestInteractionPrompt = string.Empty;
+            return;
+        }
+
+        if (!TryGetLivingPlayer(out int player, out Vector2 playerPosition))
+        {
+            _closestInteractable = EntityManager.InvalidEntity;
+            _closestInteractionPrompt = string.Empty;
+            return;
+        }
+
+        int closest = FindClosestInteractableEntity(playerPosition);
+        _closestInteractable = closest;
+        _closestInteractionPrompt = closest == EntityManager.InvalidEntity ? string.Empty : GetPromptForEntity(closest);
+    }
+
     public void Dispose()
     {
         if (_events is not null)
         {
             _events.Unsubscribe<GuardClankEvent>(OnGuardClank);
+            _events.Unsubscribe<InputDeviceChangedEvent>(OnInputDeviceChanged);
+            _events.Unsubscribe<LocalizationChangedEvent>(OnLocalizationChanged);
         }
+
 
         _spriteBatch.Dispose();
         _pixel.Dispose();
         _lightTexture.Dispose();
         _glowTexture.Dispose();
+    }
+
+    public static bool IsInteractionRange(float distance) => distance <= InteractionRange;
+
+    public static bool IsWithinInteractionRange(float distance) => distance <= InteractionRange;
+
+    public static bool IsInteractableInRange(float distance) => distance <= InteractionRange;
+
+    public static bool IsNameplateVisible(float distance) => distance <= NameplateRange;
+
+    public static bool IsNameplateRange(float distance) => distance <= NameplateRange;
+
+    public static string GetInteractionKeyBadge(InputDeviceType device) => device == InputDeviceType.GamePad ? "A" : "E";
+
+    public static string GetInteractionBadge(InputDeviceType device) => GetInteractionKeyBadge(device);
+
+    public static string FormatInteractionPrompt(InputDeviceType device, string action) =>
+        GetInteractionKeyBadge(device) + "  " + (action ?? string.Empty);
+
+    public static string FormatPrompt(InputDeviceType device, string action) => FormatInteractionPrompt(device, action);
+
+    public static int FindClosestInteractable(
+        EntityManager entities,
+        Vector2 playerPosition)
+    {
+        return FindClosestInteractable(entities, playerPosition, InteractionRange);
+    }
+
+    public static int FindClosestInteractable(
+        EntityManager entities,
+        Vector2 playerPosition,
+        float maxRange)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        int closest = EntityManager.InvalidEntity;
+        float closestDistance = maxRange;
+
+        ComponentPool<TransformComponent> transforms = entities.GetPool<TransformComponent>();
+
+        void Consider<TComponent>(ComponentPool<TComponent> pool) where TComponent : struct
+        {
+            ReadOnlySpan<int> items = pool.Entities;
+            for (int i = 0; i < items.Length; i++)
+            {
+                int entity = items[i];
+                if (!transforms.Contains(entity))
+                {
+                    continue;
+                }
+
+                float distance = Vector2.Distance(playerPosition, transforms.Get(entity).Position);
+                if (distance <= maxRange && distance < closestDistance)
+                {
+                    closestDistance = distance;
+                    closest = entity;
+                }
+            }
+        }
+
+        if (entities.GetPool<NPCComponent>() is ComponentPool<NPCComponent> npcs)
+        {
+            Consider(npcs);
+        }
+
+        if (entities.GetPool<CampfireComponent>() is ComponentPool<CampfireComponent> campfires)
+        {
+            Consider(campfires);
+        }
+
+        if (entities.GetPool<WorldDropComponent>() is ComponentPool<WorldDropComponent> drops)
+        {
+            Consider(drops);
+        }
+
+        if (entities.GetPool<ZonePortalComponent>() is ComponentPool<ZonePortalComponent> portals)
+        {
+            ComponentPool<ZonePortalComponent> typed = portals;
+            ReadOnlySpan<int> items = typed.Entities;
+            for (int i = 0; i < items.Length; i++)
+            {
+                int entity = items[i];
+                if (!transforms.Contains(entity))
+                {
+                    continue;
+                }
+
+                ZonePortalComponent portal = typed.Get(entity);
+                if (!portal.RequiresInteract)
+                {
+                    continue;
+                }
+
+                float distance = Vector2.Distance(playerPosition, transforms.Get(entity).Position);
+                if (distance <= maxRange && distance < closestDistance)
+                {
+                    closestDistance = distance;
+                    closest = entity;
+                }
+            }
+        }
+
+        if (entities.GetPool<WorldPropComponent>() is ComponentPool<WorldPropComponent> props)
+        {
+            ComponentPool<WorldPropComponent> typed = props;
+            ReadOnlySpan<int> items = typed.Entities;
+            for (int i = 0; i < items.Length; i++)
+            {
+                int entity = items[i];
+                if (!transforms.Contains(entity))
+                {
+                    continue;
+                }
+
+                WorldPropComponent prop = typed.Get(entity);
+                bool interactable = prop.Kind == WorldPropKind.LoreTablet
+                    || prop.Kind == WorldPropKind.LoreAltar
+                    || prop.Kind == WorldPropKind.CorpseClue
+                    || prop.Kind == WorldPropKind.OneWayGate;
+                if (!interactable)
+                {
+                    continue;
+                }
+
+                float distance = Vector2.Distance(playerPosition, transforms.Get(entity).Position);
+                if (distance <= maxRange && distance < closestDistance)
+                {
+                    closestDistance = distance;
+                    closest = entity;
+                }
+            }
+        }
+
+        return closest;
+    }
+
+    public static bool TryFindClosestInteractable(
+        EntityManager entities,
+        Vector2 playerPosition,
+        out int entity)
+    {
+        entity = FindClosestInteractable(entities, playerPosition);
+        return entity != EntityManager.InvalidEntity;
     }
 
     private static void DefaultWarningSink(string message)

@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Services;
 using Vaelmoor.Systems;
 using Xunit;
 
@@ -619,6 +620,48 @@ public sealed class RenderSystemTests
         entities.AddComponent(entity, new TransformComponent(position));
         entities.AddComponent(entity, new SpriteComponent("test/sprite"));
         return entity;
+    }
+
+    [Fact]
+    public void InteractionRangeThresholdIs72()
+    {
+        Assert.Equal(72f, RenderSystem.InteractionRange);
+        Assert.True(RenderSystem.IsInteractionRange(72f));
+        Assert.False(RenderSystem.IsInteractionRange(73f));
+    }
+
+    [Fact]
+    public void NameplateVisibilityThresholdIs160()
+    {
+        Assert.Equal(160f, RenderSystem.NameplateRange);
+        Assert.True(RenderSystem.IsNameplateVisible(160f));
+        Assert.False(RenderSystem.IsNameplateVisible(161f));
+    }
+
+    [Fact]
+    public void ClosestInteractablePicksNearestWorldDrop()
+    {
+        EntityManager entities = new();
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(new Vector2(0f, 0f)));
+
+        int near = entities.CreateEntity();
+        entities.AddComponent(near, new TransformComponent(new Vector2(10f, 0f)));
+        entities.AddComponent(near, new WorldDropComponent("BeastHide", 1));
+
+        int far = entities.CreateEntity();
+        entities.AddComponent(far, new TransformComponent(new Vector2(40f, 0f)));
+        entities.AddComponent(far, new WorldDropComponent("BeastHide", 1));
+
+        int closest = RenderSystem.FindClosestInteractable(entities, Vector2.Zero);
+        Assert.Equal(near, closest);
+    }
+
+    [Fact]
+    public void InteractionPromptSwitchesBadgeWithDevice()
+    {
+        Assert.Equal("E  Talk", RenderSystem.FormatInteractionPrompt(InputDeviceType.Keyboard, "Talk"));
+        Assert.Equal("A  Talk", RenderSystem.FormatInteractionPrompt(InputDeviceType.GamePad, "Talk"));
     }
 
     private static int CollectAndSort(EntityManager entities, RenderSystem.RenderEntry[] buffer)
