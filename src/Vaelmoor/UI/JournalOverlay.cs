@@ -57,7 +57,8 @@ public sealed class JournalOverlay : IDisposable
     public const int PanelPadding = 16;
     public const int BorderThickness = 2;
     public const int TabCount = 2;
-    private const int QuestListWidth = 300;
+    public const int QuestListWidth = 300;
+    public const int DetailGap = 18;
     private const int MarkerCount = 8;
 
     private static readonly Color _veilColor = new(0, 0, 0, 160);
@@ -124,6 +125,7 @@ public sealed class JournalOverlay : IDisposable
     private MapSnapshot? _currentMap;
     private string _builtZoneId = string.Empty;
     private int _selectedIndex;
+    private int _scrollOffset;
     private MenuNavigationHelper _navigation;
     private bool _disposed;
 
@@ -188,6 +190,24 @@ public sealed class JournalOverlay : IDisposable
     /// <summary>Selected quest row index.</summary>
     public int SelectedIndex => _questIds.Length == 0 ? 0 : Math.Clamp(_selectedIndex, 0, _questIds.Length - 1);
 
+    /// <summary>Current pixel scroll offset of the quest detail pane (T14.5).</summary>
+    public int ScrollOffset => _scrollOffset;
+
+    /// <summary>Largest valid pixel scroll offset of the quest detail pane, updated on draw (T14.5).</summary>
+    public int MaxScrollOffset { get; private set; }
+
+    /// <summary>Width of the wrapped quest detail pane for a panel of <paramref name="panelWidth"/> layout units.</summary>
+    public static int GetDetailPaneWidth(int panelWidth)
+    {
+        return Math.Max(1, panelWidth - (PanelPadding * 2) - QuestListWidth - HudRenderer.ScaleUi(12));
+    }
+
+    /// <summary>Scrolls the quest detail pane by <paramref name="deltaLines"/> lines (T14.5).</summary>
+    public void ScrollLines(int deltaLines)
+    {
+        _scrollOffset = Math.Max(0, _scrollOffset + (deltaLines * HudRenderer.LineHeight));
+    }
+
     /// <summary>Selected quest id, or an empty string when there are no quests.</summary>
     public string SelectedQuestId => _questIds.Length == 0 ? string.Empty : _questIds[SelectedIndex];
 
@@ -238,6 +258,8 @@ public sealed class JournalOverlay : IDisposable
         IsOpen = true;
         ActiveTab = JournalTab.Quests;
         _selectedIndex = 0;
+        _scrollOffset = 0;
+        MaxScrollOffset = 0;
         _navigation.Reset();
         _mapCache.Clear();
         _builtZoneId = string.Empty;
@@ -294,6 +316,8 @@ public sealed class JournalOverlay : IDisposable
         }
 
         ActiveTab = tab;
+        _scrollOffset = 0;
+        MaxScrollOffset = 0;
         _navigation.ResetVertical();
 
         if (tab == JournalTab.Map)
@@ -333,11 +357,22 @@ public sealed class JournalOverlay : IDisposable
 
         if (ActiveTab == JournalTab.Quests)
         {
+            if (input.IsScrollUpPressed)
+            {
+                ScrollLines(-1);
+            }
+
+            if (input.IsScrollDownPressed)
+            {
+                ScrollLines(1);
+            }
+
             int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
 
             if (_questIds.Length > 0 && vertical != 0)
             {
                 _selectedIndex = (_selectedIndex + vertical + _questIds.Length) % _questIds.Length;
+                _scrollOffset = 0;
             }
         }
         else
@@ -391,13 +426,25 @@ public sealed class JournalOverlay : IDisposable
         }
 
         OverlayLayout.ResolveViewport(_graphicsDevice, _viewportManager, out Point viewport, out float scale);
+        Point viewportPixels = new(
+            Math.Max(1, (int)MathF.Round(viewport.X * scale)),
+            Math.Max(1, (int)MathF.Round(viewport.Y * scale)));
         Matrix transform = scale == 1f ? Matrix.Identity : Matrix.CreateScale(scale, scale, 1f);
         int lineHeight = HudRenderer.LineHeight;
         int panelHeight = Math.Min(viewport.Y - (PanelPadding * 2), 680);
         int panelWidth = Math.Min(PanelWidth, viewport.X - (PanelPadding * 2));
         Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
+        _spriteBatch.Begin(
+            samplerState: SamplerState.PointClamp,
+            rasterizerState: UiTextLayout.ScissorRasterizerState,
+            transformMatrix: transform);
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
+        }
+
         _spriteBatch.Draw(_pixel, HudRenderer.GetFullScreenRect(viewport), _veilColor);
         _spriteBatch.Draw(_pixel, panel, _panelColor);
         DrawBorder(panel);
@@ -411,11 +458,16 @@ public sealed class JournalOverlay : IDisposable
 
         if (ActiveTab == JournalTab.Quests)
         {
-            DrawQuests(panel, x, y, lineHeight);
+            DrawQuests(panel, x, y, lineHeight, scale, viewportPixels);
         }
         else
         {
             DrawMap(panel, x, y, lineHeight);
+        }
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
         }
 
         HudRenderer.DrawOverlayText(
@@ -464,7 +516,7 @@ public sealed class JournalOverlay : IDisposable
         }
     }
 
-    private void DrawQuests(Rectangle panel, int x, int y, int lineHeight)
+    private void DrawQuests(Rectangle panel, int x, int y, int lineHeight, float scale, Point viewportPixels)
     {
         int bottom = panel.Bottom - PanelPadding - lineHeight - HudRenderer.ScaleUi(6);
 
@@ -474,8 +526,19 @@ public sealed class JournalOverlay : IDisposable
             return;
         }
 
+        int detailX = x + QuestListWidth + HudRenderer.ScaleUi(12);
         int visibleRows = Math.Max(1, (bottom - y) / lineHeight);
         int firstRow = Math.Max(0, Math.Min(SelectedIndex, _questIds.Length - visibleRows));
+        Rectangle listClip = new(
+            x - HudRenderer.ScaleUi(2),
+            y - HudRenderer.ScaleUi(1),
+            Math.Max(1, detailX - HudRenderer.ScaleUi(6) - (x - HudRenderer.ScaleUi(2))),
+            Math.Max(1, bottom - (y - HudRenderer.ScaleUi(1))));
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = UiTextLayout.GetScissorRectangle(listClip, scale, viewportPixels);
+        }
 
         for (int i = 0; i < visibleRows && firstRow + i < _questIds.Length; i++)
         {
@@ -490,8 +553,14 @@ public sealed class JournalOverlay : IDisposable
             HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _questTitles[index], x, rowY, index == SelectedIndex ? _titleColor : _labelColor);
         }
 
-        int detailX = x + QuestListWidth + HudRenderer.ScaleUi(12);
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
+        }
+
         int detailY = y;
+        int detailWidth = Math.Max(1, panel.Right - PanelPadding - detailX);
+        Rectangle detail = new(detailX, detailY, detailWidth, Math.Max(1, bottom - detailY));
 
         if (_questDetailLines.Length == 0)
         {
@@ -500,12 +569,61 @@ public sealed class JournalOverlay : IDisposable
         }
 
         string[] lines = _questDetailLines[SelectedIndex];
+        int contentHeight = 0;
 
-        for (int i = 0; i < lines.Length && detailY + lineHeight <= bottom; i++)
+        for (int i = 0; i < lines.Length; i++)
         {
-            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, lines[i], detailX, detailY, i == 0 ? _titleColor : _labelColor);
-            detailY += lineHeight;
+            contentHeight += CountWrapped(lines[i], detailWidth) * lineHeight;
         }
+
+        MaxScrollOffset = UiTextLayout.MaxScrollOffset(contentHeight, detail.Height);
+        _scrollOffset = UiTextLayout.ClampScroll(_scrollOffset, contentHeight, detail.Height);
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = UiTextLayout.GetScissorRectangle(detail, scale, viewportPixels);
+        }
+
+        int drawY = detailY - _scrollOffset;
+        Span<TextLineSlice> slices = stackalloc TextLineSlice[64];
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int count = UiTextLayout.WrapText(lines[i], detailWidth, 1f, slices);
+            int stored = Math.Min(count, slices.Length);
+            Color color = i == 0 ? _titleColor : _labelColor;
+
+            for (int j = 0; j < stored; j++)
+            {
+                if (drawY + lineHeight > detailY && drawY < bottom)
+                {
+                    TextLineSlice slice = slices[j];
+                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, lines[i], slice.Start, slice.Length, detailX, drawY, color);
+                }
+
+                drawY += lineHeight;
+            }
+
+            if (count > stored)
+            {
+                drawY += (count - stored) * lineHeight;
+            }
+
+            if (drawY - _scrollOffset >= detailY + contentHeight + lineHeight)
+            {
+                break;
+            }
+        }
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
+        }
+    }
+
+    private static int CountWrapped(string? text, int width)
+    {
+        return string.IsNullOrEmpty(text) ? 0 : UiTextLayout.WrapText(text, width, 1f, Span<TextLineSlice>.Empty);
     }
 
     private void DrawMap(Rectangle panel, int x, int y, int lineHeight)

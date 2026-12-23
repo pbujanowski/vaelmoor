@@ -107,7 +107,7 @@
 - [x] **T14.2:** Dynamic Multi-Slot Save System & Save Browser UI
 - [x] **T14.3:** Unified NPC Dialogue Flow & Merchant Quest/Trade Integration
 - [x] **T14.4:** World-Space Interaction Prompts & Proximity NPC Nameplates
-- [ ] **T14.5:** UI Layout Consistency, Text Wrapping & Overlap Guard
+- [x] **T14.5:** UI Layout Consistency, Text Wrapping & Overlap Guard
 - [ ] **T14.6:** Equipped Gear Visualization in Inventory & Active Loadout HUD
 
 ## Phase 15: Equipment Visuals, Sprite-Sheet Animations & Living World

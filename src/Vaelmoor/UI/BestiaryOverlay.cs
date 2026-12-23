@@ -7,15 +7,17 @@ namespace Vaelmoor.UI;
 
 /// <summary>
 /// Text-only bestiary overlay (T8.4), opened with the <see cref="InputService.BestiaryKey"/> key. It shows the
-/// discovered archetypes, their knowledge tier progress, the unlocked lore and light hint, and the tier 3 bonus.
-/// Drawing needs a graphics device; the toggle and selection logic also work headless in unit tests.
+/// discovered archetypes on the left and a wrapped, scrollable detail pane on the right (T14.5) with lore, light
+/// hint and the tier 3 bonus. Drawing needs a graphics device; the toggle and selection logic also work headless.
 /// </summary>
 public sealed class BestiaryOverlay : IDisposable
 {
     public const int MaxVisibleRows = 8;
-    public const int PanelWidth = 720;
+    public const int PanelWidth = 880;
+    public const int PanelPadding = 16;
+    public const int ListWidth = 280;
+    public const int DetailGap = 16;
 
-    private const int PanelPadding = 8;
     private const int BorderThickness = 2;
     private const float SelectionRepeatDelay = 0.25f;
 
@@ -41,6 +43,7 @@ public sealed class BestiaryOverlay : IDisposable
     private string _guardBreakLabel = string.Empty;
     private string _dreadLabel = string.Empty;
     private float _selectionRepeatTimer;
+    private int _scrollOffset;
 
     public BestiaryOverlay(
         BestiaryService? bestiary = null,
@@ -77,15 +80,35 @@ public sealed class BestiaryOverlay : IDisposable
     /// <summary>Archetype ids shown by the overlay, in data order.</summary>
     public IReadOnlyList<string> ArchetypeIds => _archetypeIds;
 
-    /// <summary>Opens or closes the overlay; opening resets the selection.</summary>
+    /// <summary>Current pixel scroll offset of the detail pane (T14.5).</summary>
+    public int ScrollOffset => _scrollOffset;
+
+    /// <summary>Largest valid pixel scroll offset of the detail pane, updated on draw (T14.5).</summary>
+    public int MaxScrollOffset { get; private set; }
+
+    /// <summary>Width of the wrapped detail pane for a panel of <paramref name="panelWidth"/> layout units.</summary>
+    public static int GetDetailPaneWidth(int panelWidth)
+    {
+        return Math.Max(1, panelWidth - (PanelPadding * 2) - ListWidth - DetailGap);
+    }
+
+    /// <summary>Opens or closes the overlay; opening resets the selection and scroll.</summary>
     public void Toggle()
     {
         IsOpen = !IsOpen;
         SelectedIndex = 0;
+        _scrollOffset = 0;
+        MaxScrollOffset = 0;
         _selectionRepeatTimer = 0f;
     }
 
-    /// <summary>Drives the B key toggle and the vertical row selection.</summary>
+    /// <summary>Scrolls the detail pane by <paramref name="deltaLines"/> text lines, clamped to the content (T14.5).</summary>
+    public void ScrollLines(int deltaLines)
+    {
+        _scrollOffset = Math.Max(0, _scrollOffset + (deltaLines * HudRenderer.LineHeight));
+    }
+
+    /// <summary>Drives the B key toggle, vertical row selection and PageUp/PageDown detail scroll.</summary>
     public void Update(float dt, InputService input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -98,6 +121,16 @@ public sealed class BestiaryOverlay : IDisposable
         if (!IsOpen || _archetypeIds.Length == 0)
         {
             return;
+        }
+
+        if (input.IsScrollUpPressed)
+        {
+            ScrollLines(-1);
+        }
+
+        if (input.IsScrollDownPressed)
+        {
+            ScrollLines(1);
         }
 
         float vertical = input.MoveDirection.Y;
@@ -120,6 +153,7 @@ public sealed class BestiaryOverlay : IDisposable
 
         int delta = vertical > 0f ? 1 : -1;
         SelectedIndex = (SelectedIndex + delta + _archetypeIds.Length) % _archetypeIds.Length;
+        _scrollOffset = 0;
         _selectionRepeatTimer = SelectionRepeatDelay;
     }
 
@@ -146,14 +180,20 @@ public sealed class BestiaryOverlay : IDisposable
             viewport = HudRenderer.GetVirtualViewportSize(current.Width, current.Height);
         }
 
+        Point viewportPixels = new(
+            Math.Max(1, (int)MathF.Round(viewport.X * scale)),
+            Math.Max(1, (int)MathF.Round(viewport.Y * scale)));
         Matrix transform = scale == 1f ? Matrix.Identity : Matrix.CreateScale(scale, scale, 1f);
         int lineHeight = HudRenderer.LineHeight;
-        int visibleRows = Math.Min(_archetypeIds.Length, MaxVisibleRows);
-        int bodyRows = Math.Max(visibleRows, 1);
-        int panelHeight = (PanelPadding * 3) + (lineHeight * (bodyRows + 6));
-        Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, PanelWidth, panelHeight);
+        int nicePanelWidth = Math.Min(PanelWidth, Math.Max(1, viewport.X - (PanelPadding * 2)));
+        int panelHeight = Math.Min(Math.Max(1, viewport.Y - (PanelPadding * 2)), 680);
+        Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, nicePanelWidth, panelHeight);
 
-        _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
+        _spriteBatch.Begin(
+            samplerState: SamplerState.PointClamp,
+            rasterizerState: UiTextLayout.ScissorRasterizerState,
+            transformMatrix: transform);
+        _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
         _spriteBatch.Draw(_pixel, panel, _panelColor);
         DrawBorder(panel);
 
@@ -165,39 +205,44 @@ public sealed class BestiaryOverlay : IDisposable
         if (_archetypeIds.Length == 0)
         {
             DrawLabel(_unknownLabel, x, y, _hintColor);
+            _spriteBatch.End();
+            return;
         }
-        else
+
+        SelectedIndex = Math.Clamp(SelectedIndex, 0, _archetypeIds.Length - 1);
+        int visibleRows = Math.Min(_archetypeIds.Length, MaxVisibleRows);
+        int firstRow = HudRenderer.GetFirstVisibleRow(SelectedIndex, _archetypeIds.Length, MaxVisibleRows);
+        Rectangle detail = GetDetailPaneBounds(panel, lineHeight);
+        Rectangle listClip = new(
+            x - HudRenderer.ScaleUi(2),
+            y - HudRenderer.ScaleUi(1),
+            Math.Max(1, detail.X - HudRenderer.ScaleUi(6) - (x - HudRenderer.ScaleUi(2))),
+            Math.Max(1, (detail.Y + detail.Height) - (y - HudRenderer.ScaleUi(1))));
+        _graphicsDevice.ScissorRectangle = UiTextLayout.GetScissorRectangle(listClip, scale, viewportPixels);
+
+        for (int i = 0; i < visibleRows; i++)
         {
-            SelectedIndex = Math.Clamp(SelectedIndex, 0, _archetypeIds.Length - 1);
-            int firstRow = HudRenderer.GetFirstVisibleRow(SelectedIndex, _archetypeIds.Length, MaxVisibleRows);
+            int index = firstRow + i;
 
-            for (int i = 0; i < visibleRows; i++)
+            if (index == SelectedIndex)
             {
-                int index = firstRow + i;
-
-                if (index == SelectedIndex)
-                {
-                    _spriteBatch.Draw(
-                        _pixel,
-                        new Rectangle(x - HudRenderer.ScaleUi(2), y - HudRenderer.ScaleUi(1), PanelWidth - (PanelPadding * 2) + HudRenderer.ScaleUi(4), lineHeight),
-                        _selectionColor);
-                }
-
-                int knowledge = _bestiary.GetKnowledgePoints(_archetypeIds[index]);
-                int tier = _bestiary.GetTier(_archetypeIds[index]);
-                int rowX = DrawLabel(_archetypeIds[index], x, y, knowledge > 0 ? _labelColor : _hintColor);
-                rowX = DrawNumber(knowledge, rowX + HudRenderer.ScaleUi(10), y, _hintColor);
-                DrawLabel(_maxKnowledgeLabel, rowX + HudRenderer.ScaleUi(2), y, _hintColor);
-
-                int tierX = panel.Right - PanelPadding - HudRenderer.MeasureTextWidth(_tierLabel) - HudRenderer.GlyphAdvance;
-                tierX = DrawLabel(_tierLabel, tierX, y, _hintColor);
-                DrawNumber(tier, tierX + HudRenderer.GlyphAdvance, y, _hintColor);
-                y += lineHeight;
+                _spriteBatch.Draw(
+                    _pixel,
+                    new Rectangle(x - HudRenderer.ScaleUi(2), y - HudRenderer.ScaleUi(1), ListWidth + HudRenderer.ScaleUi(4), lineHeight),
+                    _selectionColor);
             }
+
+            int knowledge = _bestiary.GetKnowledgePoints(_archetypeIds[index]);
+            int rowX = DrawLabel(_archetypeIds[index], x, y, knowledge > 0 ? _labelColor : _hintColor);
+            rowX = DrawNumber(knowledge, rowX + HudRenderer.ScaleUi(10), y, _hintColor);
+            DrawLabel(_maxKnowledgeLabel, rowX + HudRenderer.ScaleUi(2), y, _hintColor);
+            y += lineHeight;
         }
 
-        y += HudRenderer.ScaleUi(4);
-        DrawSelectedEntry(x, panel.Right - PanelPadding, ref y, lineHeight);
+        int tier = _bestiary.GetTier(_archetypeIds[SelectedIndex]);
+        DrawDetailPane(detail, lineHeight, tier, scale, viewportPixels);
+
+        _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
         DrawLabel(_hintLabel, panel.X + PanelPadding, panel.Bottom - PanelPadding - lineHeight, _hintColor);
 
         _spriteBatch.End();
@@ -214,16 +259,24 @@ public sealed class BestiaryOverlay : IDisposable
         _pixel?.Dispose();
     }
 
-    private void DrawSelectedEntry(int x, int right, ref int y, int lineHeight)
+    private static Rectangle GetDetailPaneBounds(Rectangle panel, int lineHeight)
     {
-        if (_bestiary is null || _archetypeIds.Length == 0)
+        int left = panel.X + PanelPadding + ListWidth + DetailGap;
+        int top = panel.Y + PanelPadding + lineHeight + HudRenderer.ScaleUi(2);
+        int width = Math.Max(1, panel.Right - PanelPadding - left);
+        int height = Math.Max(1, panel.Bottom - PanelPadding - lineHeight - HudRenderer.ScaleUi(6) - top);
+        return new Rectangle(left, top, width, height);
+    }
+
+    private void DrawDetailPane(Rectangle detail, int lineHeight, int tier, float scale, Point viewportPixels)
+    {
+        if (_bestiary is null)
         {
             return;
         }
 
         string archetypeId = _archetypeIds[Math.Clamp(SelectedIndex, 0, _archetypeIds.Length - 1)];
         BestiaryDefinition? entry = _bestiary.GetEntry(archetypeId);
-        int tier = _bestiary.GetTier(archetypeId);
 
         if (entry is null)
         {
@@ -232,49 +285,128 @@ public sealed class BestiaryOverlay : IDisposable
 
         if (tier < BestiaryService.Tier1Threshold)
         {
-            DrawLabel(_unknownLabel, x, y, _hintColor);
-            y += lineHeight;
+            _scrollOffset = 0;
+            MaxScrollOffset = 0;
+            DrawLabel(_unknownLabel, detail.X, detail.Y, _hintColor);
             return;
         }
 
         string lore = _localization?.Get(entry.LoreTextKey) ?? entry.LoreTextKey;
-        DrawLabel(lore, x, y, _labelColor);
-        y += lineHeight;
-
-        if (tier >= BestiaryService.Tier2Threshold)
-        {
-            string light = _localization?.Get(entry.LightReactionKey) ?? entry.LightReactionKey;
-            DrawLabel(light, x, y, _hintColor);
-            y += lineHeight;
-        }
+        string light = tier >= BestiaryService.Tier2Threshold
+            ? _localization?.Get(entry.LightReactionKey) ?? entry.LightReactionKey
+            : string.Empty;
+        string bonusLabel = string.Empty;
+        string bonusPrefix = string.Empty;
 
         if (tier >= BestiaryService.Tier3Threshold)
         {
             if (entry.BackstabDamageBonus > 0f)
             {
-                int bonusX = DrawLabel("+", x, y, _labelColor);
-                bonusX = DrawNumber((int)MathF.Round(entry.BackstabDamageBonus * 100f), bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel("%", bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel(_backstabLabel, x + HudRenderer.MeasureTextWidth("+99% "), y, _labelColor);
-                y += lineHeight;
+                bonusPrefix = "+" + (int)MathF.Round(entry.BackstabDamageBonus * 100f) + "% ";
+                bonusLabel = _backstabLabel;
             }
             else if (entry.GuardBreakBonus > 0f)
             {
-                int bonusX = DrawLabel("+", x, y, _labelColor);
-                bonusX = DrawNumber((int)MathF.Round(entry.GuardBreakBonus * 100f), bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel("%", bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel(_guardBreakLabel, x + HudRenderer.MeasureTextWidth("+99% "), y, _labelColor);
-                y += lineHeight;
+                bonusPrefix = "+" + (int)MathF.Round(entry.GuardBreakBonus * 100f) + "% ";
+                bonusLabel = _guardBreakLabel;
             }
             else if (entry.DreadGainMultiplier < 1f)
             {
-                int bonusX = DrawLabel("-", x, y, _labelColor);
-                bonusX = DrawNumber((int)MathF.Round((1f - entry.DreadGainMultiplier) * 100f), bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel("%", bonusX + HudRenderer.ScaleUi(2), y, _labelColor);
-                DrawLabel(_dreadLabel, x + HudRenderer.MeasureTextWidth("-99% "), y, _labelColor);
+                bonusPrefix = "-" + (int)MathF.Round((1f - entry.DreadGainMultiplier) * 100f) + "% ";
+                bonusLabel = _dreadLabel;
+            }
+        }
+
+        int width = detail.Width;
+        int prefixWidth = HudRenderer.MeasureTextWidth(bonusPrefix);
+        int lines = CountWrapped(lore, width) + CountWrapped(light, width);
+        int bonusWidth = Math.Max(1, width - prefixWidth);
+        lines += CountWrapped(bonusLabel, bonusWidth);
+        int contentHeight = lines * lineHeight;
+        MaxScrollOffset = UiTextLayout.MaxScrollOffset(contentHeight, detail.Height);
+        _scrollOffset = UiTextLayout.ClampScroll(_scrollOffset, contentHeight, detail.Height);
+
+        _graphicsDevice!.ScissorRectangle = UiTextLayout.GetScissorRectangle(detail, scale, viewportPixels);
+        int y = detail.Y - _scrollOffset;
+
+        y = DrawWrappedText(lore, detail.X, y, width, lineHeight, detail, _labelColor);
+
+        if (light.Length > 0)
+        {
+            y = DrawWrappedText(light, detail.X, y, width, lineHeight, detail, _hintColor);
+        }
+
+        if (bonusLabel.Length > 0)
+        {
+            TextLineSlice first = FirstSlice(bonusLabel, bonusWidth);
+
+            if (y + lineHeight > detail.Y && y < detail.Bottom)
+            {
+                DrawLabel(bonusPrefix, detail.X, y, _labelColor);
+
+                if (first.Length > 0)
+                {
+                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, bonusLabel, first.Start, first.Length, detail.X + prefixWidth, y, _labelColor);
+                }
+            }
+
+            y += lineHeight;
+            Span<TextLineSlice> rest = stackalloc TextLineSlice[32];
+            int restCount = UiTextLayout.WrapText(bonusLabel, width, 1f, rest);
+
+            for (int i = 1; i < restCount && i < rest.Length; i++)
+            {
+                if (y + lineHeight > detail.Y && y < detail.Bottom)
+                {
+                    TextLineSlice slice = rest[i];
+                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, bonusLabel, slice.Start, slice.Length, detail.X, y, _labelColor);
+                }
+
                 y += lineHeight;
             }
         }
+    }
+
+    private int DrawWrappedText(string? text, int x, int y, int width, int lineHeight, Rectangle clip, Color color)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return y;
+        }
+
+        Span<TextLineSlice> lines = stackalloc TextLineSlice[64];
+        int count = UiTextLayout.WrapText(text, width, 1f, lines);
+        int stored = Math.Min(count, lines.Length);
+
+        for (int i = 0; i < stored; i++)
+        {
+            if (y + lineHeight > clip.Y && y < clip.Bottom)
+            {
+                TextLineSlice slice = lines[i];
+                HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, text, slice.Start, slice.Length, x, y, color);
+            }
+
+            y += lineHeight;
+        }
+
+        if (count > stored)
+        {
+            y += (count - stored) * lineHeight;
+        }
+
+        return y;
+    }
+
+    private static int CountWrapped(string? text, int width)
+    {
+        return string.IsNullOrEmpty(text) ? 0 : UiTextLayout.WrapText(text, width, 1f, Span<TextLineSlice>.Empty);
+    }
+
+    private static TextLineSlice FirstSlice(string? text, int width)
+    {
+        Span<TextLineSlice> buffer = stackalloc TextLineSlice[1];
+        UiTextLayout.WrapText(text, width, 1f, buffer);
+        return buffer[0];
     }
 
     private void RefreshLabels()

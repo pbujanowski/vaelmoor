@@ -397,6 +397,124 @@ public sealed class HudRendererTests
         }
     }
 
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1728, 1080)]
+    public void TutorialPromptAndControlLegendNeverIntersect(int width, int height)
+    {
+        Point viewport = new(width, height);
+        Rectangle hint = HudRenderer.GetTutorialPromptBounds(viewport, 900, 150);
+        Rectangle legend = HudRenderer.GetControlLegendBounds(viewport, 320, 220);
+
+        Assert.Equal(HudRenderer.TutorialPromptY, hint.Y);
+        Assert.False(hint.Intersects(legend));
+
+        Rectangle shifted = HudRenderer.GetControlLegendBounds(viewport, 320, 220, 180);
+        Assert.False(hint.Intersects(shifted));
+        Assert.True(shifted.Bottom < legend.Bottom);
+        Assert.True(shifted.Y >= hint.Bottom || shifted.X >= hint.Right);
+    }
+
+    [Fact]
+    public void WrapTextKeepsLinesWithinMaxWidthWithoutAllocations()
+    {
+        const string text = "Dezerterzy napadają na trakt handlowy każdej nocy, a straż obozu nie może ich powstrzymać bez pomocy.";
+        Span<TextLineSlice> lines = stackalloc TextLineSlice[64];
+        UiTextLayout.WrapText(text, 360f, 1f, lines);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int count = 0;
+
+        for (int pass = 0; pass < 100; pass++)
+        {
+            count = UiTextLayout.WrapText(text, 360f, 1f, lines);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.True(count > 1);
+        Assert.True(count <= lines.Length);
+
+        for (int i = 0; i < count; i++)
+        {
+            Assert.InRange(UiTextLayout.MeasureLineWidth(lines[i]), 0, 360);
+        }
+    }
+
+    [Fact]
+    public void ScrollOffsetIsClampedAndScissorStaysInsideTheViewport()
+    {
+        Assert.Equal(0, UiTextLayout.MaxScrollOffset(100, 200));
+        Assert.Equal(50, UiTextLayout.MaxScrollOffset(250, 200));
+        Assert.Equal(50, UiTextLayout.ClampScroll(999, 250, 200));
+        Assert.Equal(0, UiTextLayout.ClampScroll(-5, 250, 200));
+
+        Rectangle scissor = UiTextLayout.GetScissorRectangle(new Rectangle(100, 100, 400, 300), 1.15f, new Point(1500, 1080));
+        Assert.True(scissor.Left >= 0 && scissor.Top >= 0);
+        Assert.True(scissor.Right <= 1500 && scissor.Bottom <= 1080);
+        Assert.Equal(Rectangle.Empty, UiTextLayout.GetScissorRectangle(Rectangle.Empty, 1f, new Point(1920, 1080)));
+    }
+
+    [Theory]
+    [InlineData("pl")]
+    [InlineData("en")]
+    public void LongestBestiaryAndJournalStringsWrapInsideTheirPanels(string language)
+    {
+        LocalizationService localization = LocalizationService.Load(
+            Path.Combine(AppContext.BaseDirectory, "Data", "Localization"),
+            language,
+            _ => { });
+        int bestiaryWidth = BestiaryOverlay.GetDetailPaneWidth(BestiaryOverlay.PanelWidth);
+        int journalWidth = JournalOverlay.GetDetailPaneWidth(JournalOverlay.PanelWidth);
+        Assert.True(bestiaryWidth > 0);
+        Assert.True(journalWidth > 0);
+
+        string[] bestiaryKeys =
+        [
+            "bestiary.direWolf.lore", "bestiary.direWolf.light",
+            "bestiary.cursedStag.lore", "bestiary.cursedStag.light",
+            "bestiary.cultist.lore", "bestiary.cultist.light",
+            "bestiary.deserterBandit.lore", "bestiary.deserterBandit.light",
+            "bestiary.mireGhoul.lore", "bestiary.mireGhoul.light",
+            "bestiary.swampLurker.lore", "bestiary.swampLurker.light",
+            "bestiary.mireSovereign.lore", "bestiary.mireSovereign.light",
+            "hud.bestiary.guardBreak",
+        ];
+        string[] journalKeys =
+        [
+            "quest.huntTheDireWolves.description",
+            "quest.breakTheBandits.description",
+            "quest.gatherGraveMoss.description",
+            "quest.purgeTheAshSwamp.description",
+            "quest.cutOffTheCult.description",
+            "quest.heartOfTheMire.description",
+            "world.flag.quartermaster_loyal",
+            "world.flag.heart_purified",
+        ];
+
+        Span<TextLineSlice> lines = stackalloc TextLineSlice[64];
+        AssertAllWrappedWithin(bestiaryKeys, localization, bestiaryWidth, lines);
+        AssertAllWrappedWithin(journalKeys, localization, journalWidth, lines);
+    }
+
+    private static void AssertAllWrappedWithin(string[] keys, LocalizationService localization, int maxWidth, Span<TextLineSlice> lines)
+    {
+        for (int k = 0; k < keys.Length; k++)
+        {
+            string text = localization.Get(keys[k]);
+            Assert.NotEqual(keys[k], text);
+            int count = UiTextLayout.WrapText(text, maxWidth, 1f, lines);
+            Assert.True(count >= 1);
+            Assert.True(count <= lines.Length);
+
+            for (int i = 0; i < count; i++)
+            {
+                Assert.InRange(UiTextLayout.MeasureLineWidth(lines[i]), 0, maxWidth);
+            }
+        }
+    }
+
     private static int CreateInventoryPlayer(EntityManager entities, InventorySlot slot)
     {
         int player = entities.CreateEntity();
