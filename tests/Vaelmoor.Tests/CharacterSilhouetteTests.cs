@@ -423,9 +423,20 @@ public sealed class CharacterSilhouetteTests : IDisposable
         Assert.True(File.Exists(shippedPath), $"Review contact sheet is missing at '{shippedPath}'.");
         RunPythonScript(script, "--output", generatedPath);
 
-        byte[] generated = File.ReadAllBytes(generatedPath);
-        byte[] shipped = File.ReadAllBytes(shippedPath);
-        Assert.Equal(generated, shipped);
+        Color[] generatedPixels = PngMapReader.Read(generatedPath, out int generatedWidth, out int generatedHeight);
+        Color[] shippedPixels = PngMapReader.Read(shippedPath, out int shippedWidth, out int shippedHeight);
+
+        Assert.Equal(generatedWidth, shippedWidth);
+        Assert.Equal(generatedHeight, shippedHeight);
+        Assert.Equal(generatedPixels.Length, shippedPixels.Length);
+
+        for (int i = 0; i < generatedPixels.Length; i++)
+        {
+            Assert.Equal(generatedPixels[i].R, shippedPixels[i].R);
+            Assert.Equal(generatedPixels[i].G, shippedPixels[i].G);
+            Assert.Equal(generatedPixels[i].B, shippedPixels[i].B);
+            Assert.Equal(generatedPixels[i].A, shippedPixels[i].A);
+        }
 
         PngMapReader.Read(shippedPath, out int width, out int height);
         Assert.True(width >= 2500 && height >= 1200, $"Contact sheet is only {width}x{height}; expected the full Phase 12 review grid.");
