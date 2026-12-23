@@ -2530,6 +2530,203 @@ def draw_loot() -> Canvas:
     return c
 
 
+def draw_bear_trap() -> Canvas:
+    """Rust-fanged bear trap; jaw line and chain keep the hazard readable in the dark (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Anchor chain trailing to the right.
+    for index in range(5):
+        cx = 96 + (index * 5)
+        cy = 88 - (index % 2)
+        c.ellipse(cx, cy, 3, 2, STEEL_DARK)
+        c.put(cx, cy, STEEL)
+    # Base ring.
+    c.ellipse(62, 74, 34, 23, STEEL_DARK)
+    c.ellipse(62, 74, 30, 19, STEEL)
+    c.ellipse(62, 74, 23, 14, STEEL_DARK)
+    c.ellipse(62, 74, 14, 8, (0x1C, 0x1F, 0x22))
+    # Upper jaw with bone fangs.
+    c.ellipse(62, 56, 33, 9, RUST)
+    c.ellipse(62, 56, 30, 6, RUST_DARK)
+
+    for x in range(32, 95, 7):
+        c.poly([(x, 58), (x + 5, 58), (x + 2, 47)], BONE_DARK)
+
+    # Lower jaw with bone fangs.
+    c.ellipse(62, 92, 33, 9, RUST)
+    c.ellipse(62, 92, 30, 6, RUST_DARK)
+
+    for x in range(32, 95, 7):
+        c.poly([(x, 90), (x + 5, 90), (x + 2, 101)], BONE_DARK)
+
+    # Pressure plate.
+    c.rect(47, 69, 77, 79, STEEL_LIGHT)
+    c.rect(51, 71, 73, 77, STEEL)
+    c.shade()
+    c.outline(thickness=1)
+
+    for x in range(34, 94, 7):
+        c.put(x + 1, 57, BONE)
+
+    return c
+
+
+def draw_oil_barrel() -> Canvas:
+    """Iron-hooped oil barrel with a warm bung glint so the hazard stays lit-readable (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Barrelled stave body: the bulge keeps the silhouette round instead of boxy.
+    c.ellipse(64, 66, 28, 34, WOOD_DARK)
+    c.rect(38, 40, 90, 92, WOOD_DARK)
+    c.ellipse(64, 66, 25, 31, WOOD)
+    c.rect(41, 40, 87, 92, WOOD)
+
+    for x in range(47, 85, 8):
+        c.rect(x, 38, x + 1, 94, WOOD_LIGHT)
+
+    # Iron hoops.
+    for y in (44, 64, 84):
+        c.rect(41, y, 87, y + 5, DARK)
+        c.rect(42, y + 1, 86, y + 4, STEEL_DARK)
+        c.rect(42, y + 1, 86, y + 2, STEEL)
+        c.rect(62, y + 1, 66, y + 4, STEEL_LIGHT)
+
+    c.ellipse(64, 96, 22, 7, WOOD_DARK)
+    # Spilled oil pool.
+    c.ellipse(88, 104, 15, 6, (0x1A, 0x16, 0x22))
+    c.ellipse(91, 104, 8, 3, (0x24, 0x1E, 0x2C))
+    # Open bung and amber hazard mark.
+    c.ellipse(64, 36, 8, 3, WOOD_DARK)
+    c.rect(56, 38, 72, 42, AMBER)
+    c.rect(58, 39, 70, 41, AMBER_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(60, 39, 69, 40, EMBER_CORE)
+    return c
+
+
+def draw_one_way_gate() -> Canvas:
+    """One-way iron portcullis in stone jambs; the amber key-wedge reads under darkness (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Jambs.
+    c.rect(14, 18, 30, 110, STONE_DARK)
+    c.rect(16, 20, 28, 108, STONE)
+    c.rect(16, 20, 28, 24, STONE_LIGHT)
+    c.rect(98, 18, 114, 110, STONE_DARK)
+    c.rect(100, 20, 112, 108, STONE)
+    c.rect(100, 20, 112, 24, STONE_LIGHT)
+    # Lintel.
+    c.rect(14, 16, 114, 32, STONE_DARK)
+    c.rect(16, 18, 112, 30, STONE)
+    c.rect(16, 18, 112, 21, STONE_LIGHT)
+    # Iron grid.
+    for x in range(36, 96, 10):
+        c.rect(x, 32, x + 3, 104, STEEL_DARK)
+        c.rect(x, 32, x + 1, 104, STEEL)
+
+    for y in range(44, 104, 16):
+        c.rect(34, y, 97, y + 3, STEEL_DARK)
+        c.rect(34, y, 97, y + 1, STEEL)
+
+    # Hinges and the locked wedge plate.
+    c.rect(30, 42, 36, 48, RUST)
+    c.rect(30, 88, 36, 94, RUST)
+    c.poly([(52, 60), (76, 60), (76, 72), (64, 82), (52, 72)], DARK)
+    c.poly([(55, 62), (73, 62), (73, 71), (64, 79), (55, 71)], STEEL_LIGHT)
+    c.ellipse(64, 69, 3, 3, (0x16, 0x18, 0x1E))
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(63, 65, 65, 70, AMBER)
+    return c
+
+
+def draw_lore_tablet() -> Canvas:
+    """Tilted rune slab on rubble; teal carving carries the read in unlit rooms (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Rubble base.
+    c.ellipse(64, 104, 30, 10, STONE_DARK)
+    c.ellipse(64, 104, 26, 7, STONE)
+    # Slab, leaning right with a snapped top corner so it never reads as a box.
+    c.poly([(42, 26), (74, 18), (86, 42), (82, 96), (38, 96)], STONE_DARK)
+    c.poly([(46, 30), (72, 23), (81, 44), (78, 92), (42, 92)], STONE)
+    c.poly([(46, 30), (72, 23), (74, 28), (47, 35)], STONE_LIGHT)
+    # Carved runes.
+    c.rect(62, 38, 66, 82, TEAL_DARK)
+
+    for y in range(40, 84, 8):
+        c.rect(56, y, 70, y + 2, TEAL_DARK)
+        c.rect(58, y, 68, y, TEAL)
+
+    # Moss in the cracks.
+    c.rect(46, 60, 50, 64, MOSS_DARK)
+    c.rect(80, 74, 84, 78, MOSS_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(60, 40, 65, 42, TEAL_LIGHT)
+    return c
+
+
+def draw_corpse_clue() -> Canvas:
+    """Shrouded corpse lying across the tile, hooded skull left, dropped blade right (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Stain under the body.
+    c.ellipse(62, 84, 38, 13, (0x26, 0x12, 0x14))
+    # Torso under a torn shroud, lying across the tile.
+    c.poly([(36, 70), (78, 60), (102, 74), (98, 94), (48, 96)], GHOUL_DARK)
+    c.poly([(42, 74), (78, 65), (96, 77), (92, 88), (52, 91)], GHOUL)
+    # Shroud folds.
+    c.line(56, 90, 76, 70, GHOUL_DARK, 2)
+    c.line(72, 92, 90, 78, GHOUL_DARK, 2)
+    # Hood and skull at the left end.
+    c.ellipse(42, 70, 13, 12, MOSS_DARK)
+    c.ellipse(44, 71, 10, 10, BONE_DARK)
+    c.ellipse(45, 71, 8, 8, BONE)
+    c.rect(40, 68, 43, 71, DARK)
+    c.rect(47, 68, 50, 71, DARK)
+    c.rect(41, 75, 51, 77, BONE_DARK)
+    # Skeletal hand reaching left.
+    c.rect(22, 82, 34, 85, BONE_DARK)
+
+    for x in (20, 25, 30):
+        c.rect(x, 86, x + 1, 89, BONE_DARK)
+
+    # Dropped rusted blade.
+    c.line(78, 104, 100, 88, STEEL_DARK, 3)
+    c.line(78, 104, 100, 88, STEEL, 1)
+    c.rect(72, 101, 79, 107, WOOD_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(40, 68, 42, 70, (0x18, 0x2A, 0x2C))
+    return c
+
+
+def draw_lore_altar() -> Canvas:
+    """Stepped stone altar with bone relics; the candle flame survives ambient darkness (T13.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Stepped base.
+    c.rect(30, 92, 98, 108, STONE_DARK)
+    c.rect(34, 96, 94, 106, STONE)
+    # Altar block.
+    c.rect(38, 60, 90, 94, STONE_DARK)
+    c.rect(42, 64, 86, 92, STONE)
+    c.rect(42, 64, 86, 68, STONE_LIGHT)
+    c.rect(42, 88, 86, 92, STONE_DARK)
+    # Relics.
+    c.poly([(52, 58), (58, 50), (64, 58), (58, 66)], BONE_DARK)
+    c.rect(70, 46, 74, 62, BONE_DARK)
+    c.rect(72, 48, 73, 60, BONE)
+    # Runes on the front face.
+    for x in range(48, 84, 8):
+        c.rect(x, 74, x + 3, 77, TEAL_DARK)
+
+    c.shade()
+    c.outline(thickness=1)
+    # Emissive accents drawn after the outline so they read when unlit.
+    c.ellipse(72, 43, 3, 6, FLAME_ORANGE)
+    c.ellipse(72, 44, 2, 4, AMBER_LIGHT)
+    c.rect(71, 45, 73, 47, EMBER_CORE)
+    c.rect(56, 52, 60, 56, TEAL_LIGHT)
+    return c
+
+
 def draw_marker() -> Canvas:
     c = Canvas(STANDARD_SIZE)
     c.poly([(64, 16), (84, 40), (64, 64), (44, 40)], (0xC8, 0x8A, 0x2E))
@@ -2560,6 +2757,30 @@ def _periodic_noise(x: int, y: int, size: int, seed: int) -> float:
     return value
 
 
+# Shared floor grain phase: every biome floor uses the same wrapped grain grid, so the three
+# ground tiles read at one pixel density and one pixel language (T13.3).
+GROUND_GRAIN_SEED = 0x6A1E
+GROUND_GRAIN_STEPS = 72
+
+
+def _ground_feature(
+    c: Canvas,
+    cx: float,
+    cy: float,
+    rx: float,
+    ry: float,
+    fill: tuple[int, int, int],
+    rim: tuple[int, int, int],
+    light: tuple[int, int, int] | None = None,
+) -> None:
+    """Shared wrapped feature language: a flat mass over a 1 px darker rim (T13.3)."""
+    c.ellipse_wrap(cx, cy + 1, rx + 1, ry + 1, rim)
+    c.ellipse_wrap(cx, cy, rx, ry, fill)
+
+    if light is not None:
+        c.ellipse_wrap(cx - (rx * 0.2), cy - (ry * 0.3), max(1.0, rx - 3), max(1.0, ry - 2), light)
+
+
 def draw_ground(
     base: tuple[int, int, int],
     *,
@@ -2575,7 +2796,7 @@ def draw_ground(
     for y in range(size):
         for x in range(size):
             noise = _periodic_noise(x, y, size, seed) * amplitude
-            detail = (_hash01(x % size, y % size, seed) - 0.5) * amplitude * 0.25
+            detail = (_hash01(x % size, y % size, GROUND_GRAIN_SEED) - 0.5) * amplitude * 0.22
             factor = 1.0 + noise + detail
             c.put(
                 x,
@@ -2596,10 +2817,18 @@ def draw_ground(
         length = rng.randrange(1, 4)
         c.rect_wrap(x, y, x + length, y, speckle)
 
+    # Shared wrapped grain: identical stride language on every floor (T13.3).
+    grain_rng = random.Random(GROUND_GRAIN_SEED)
+
+    for _ in range(GROUND_GRAIN_STEPS):
+        x = grain_rng.randrange(0, size)
+        y = grain_rng.randrange(0, size)
+        c.put_wrap(x, y, speckle)
+        c.put_wrap(x + 1, y, speckle)
+
     if feature == "camp":
         for cx, cy in ((28, 36), (94, 82), (60, 108), (112, 20), (4, 68)):
-            c.ellipse_wrap(cx, cy, 5, 3, (0x4A, 0x47, 0x3E))
-            c.ellipse_wrap(cx - 1, cy - 1, 3, 2, (0x5A, 0x57, 0x4C))
+            _ground_feature(c, cx, cy, 5, 3, (0x4A, 0x47, 0x3E), base, (0x5A, 0x57, 0x4C))
         for x, y in ((16, 88), (22, 84), (110, 48), (114, 54)):
             c.put_wrap(x, y, MOSS_DARK)
             c.put_wrap(x + 1, y - 1, MOSS_DARK)
@@ -2609,15 +2838,12 @@ def draw_ground(
             [(72, 20), (88, 28), (104, 22), (124, 30)],
         ):
             for i in range(len(points) - 1):
-                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 2, wrap=True)
+                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], LEATHER, 2, wrap=True)
         for cx, cy in ((24, 40), (92, 76), (60, 12)):
-            c.ellipse_wrap(cx, cy, 7, 5, MOSS_DARK)
-            c.ellipse_wrap(cx - 1, cy - 1, 4, 2, MOSS)
+            _ground_feature(c, cx, cy, 6, 4, MOSS_DARK, base, MOSS)
     elif feature == "swamp":
-        for cx, cy, rx, ry in ((36, 40, 14, 7), (92, 88, 16, 8), (68, 14, 11, 5)):
-            c.ellipse_wrap(cx, cy, rx + 2, ry + 2, (0x2C, 0x33, 0x2D))
-            c.ellipse_wrap(cx, cy, rx, ry, (0x33, 0x45, 0x40))
-            c.ellipse_wrap(cx - 2, cy - 1, max(2, rx - 5), max(1, ry - 3), (0x3B, 0x55, 0x4C))
+        for cx, cy, rx, ry in ((36, 40, 13, 6), (92, 88, 15, 7), (68, 14, 10, 4)):
+            _ground_feature(c, cx, cy, rx, ry, (0x33, 0x45, 0x40), (0x2C, 0x33, 0x2D), (0x3B, 0x55, 0x4C))
             c.put_wrap(cx - 3, cy - 1, TEAL_DARK)
         for x, y in ((20, 76), (104, 32), (52, 112)):
             c.rect_wrap(x, y, x + 2, y + 2, (0x5E, 0x5A, 0x50))
@@ -2625,63 +2851,92 @@ def draw_ground(
     return c
 
 
+# Shared masonry language: 1 px ink mortar, lit top bevel and shaded bottom bevel (T13.3).
+def _wall_blocks(
+    c: Canvas,
+    *,
+    mortar: tuple[int, int, int],
+    stone: tuple[int, int, int],
+    highlight: tuple[int, int, int],
+    shadow: tuple[int, int, int],
+    block_w: int = 32,
+    block_h: int = 32,
+) -> None:
+    size = c.size
+    c.rect(0, 0, size - 1, size - 1, DARK)
+
+    for row in range(size // block_h):
+        offset = 0 if row % 2 == 0 else block_w // 2
+
+        for col in range(size // block_w):
+            x0 = (col * block_w) + offset
+            y0 = row * block_h
+            c.rect_wrap(x0 + 1, y0 + 1, x0 + block_w - 2, y0 + block_h - 2, mortar)
+            c.rect_wrap(x0 + 2, y0 + 2, x0 + block_w - 3, y0 + block_h - 3, stone)
+            c.rect_wrap(x0 + 2, y0 + 2, x0 + block_w - 3, y0 + 4, highlight)
+            c.rect_wrap(x0 + 2, y0 + block_h - 5, x0 + block_w - 3, y0 + block_h - 3, shadow)
+
+
 def draw_wall(kind: str) -> Canvas:
     size = STANDARD_SIZE
     c = Canvas(size)
 
     if kind == "world":
-        c.rect(0, 0, size - 1, size - 1, STONE_DARK)
-        for row in range(4):
-            offset = 0 if row % 2 == 0 else 16
-            for col in range(4):
-                x0 = offset + col * 32
-                y0 = row * 32
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 30, y0 + 30, STONE)
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 30, y0 + 6, STONE_LIGHT)
+        _wall_blocks(c, mortar=STONE_DARK, stone=STONE, highlight=STONE_LIGHT, shadow=STONE_DARK)
+        c.line(18, 12, 34, 46, STONE_DARK, 2, wrap=True)
+        c.line(34, 46, 26, 78, STONE_DARK, 2, wrap=True)
+        c.line(96, 20, 82, 52, STONE_DARK, 2, wrap=True)
+        c.line(82, 52, 98, 86, STONE_DARK, 2, wrap=True)
     elif kind == "camp":
-        c.rect(0, 0, size - 1, size - 1, WOOD_DARK)
+        c.rect(0, 0, size - 1, size - 1, DARK)
+
         for index in range(8):
             x = index * 16
-            c.rect(x + 2, 0, x + 14, size - 1, WOOD if index % 2 == 0 else WOOD_LIGHT)
-            c.rect(x + 2, 0, x + 4, size - 1, WOOD_LIGHT)
+            c.rect(x + 1, 0, x + 14, size - 1, WOOD if index % 2 == 0 else WOOD_LIGHT)
+            c.rect(x + 1, 0, x + 3, size - 1, WOOD_LIGHT)
             c.rect(x + 12, 0, x + 14, size - 1, WOOD_DARK)
-        c.rect(0, 24, size - 1, 30, STEEL_DARK)
-        c.rect(0, 96, size - 1, 102, STEEL_DARK)
-        c.rect(0, 24, size - 1, 26, STEEL)
+
+        for y in (26, 98):
+            c.rect(0, y - 2, size - 1, y + 3, DARK)
+            c.rect(0, y - 1, size - 1, y + 2, STEEL_DARK)
+            c.rect(0, y - 1, size - 1, y, STEEL)
+
         for x in range(8, size, 16):
             c.rect(x - 1, 26, x + 1, 28, STEEL_LIGHT)
             c.rect(x - 1, 98, x + 1, 100, STEEL_LIGHT)
     elif kind == "woods":
-        c.rect(0, 0, size - 1, size - 1, STONE_DARK)
-        for row in range(4):
-            offset = 16 if row % 2 else 0
-            for col in range(4):
-                x0 = col * 32 + offset
-                y0 = row * 32
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 29, (0x3E, 0x46, 0x40))
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 5, (0x55, 0x5F, 0x52))
+        _wall_blocks(
+            c,
+            mortar=STONE_DARK,
+            stone=(0x3E, 0x46, 0x40),
+            highlight=(0x55, 0x5F, 0x52),
+            shadow=(0x2C, 0x33, 0x2D),
+        )
+
         for points in ([(4, 20), (28, 36), (16, 64), (40, 88), (28, 124)], [(96, 0), (84, 28), (108, 52), (92, 80)]):
             for i in range(len(points) - 1):
-                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 4, wrap=True)
+                c.line(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], WOOD_DARK, 2, wrap=True)
+
         for cx, cy in ((20, 104), (100, 16), (60, 56), (116, 108)):
-            c.ellipse_wrap(cx, cy, 9, 5, MOSS_DARK)
-            c.ellipse_wrap(cx - 2, cy - 2, 5, 3, MOSS)
+            c.ellipse_wrap(cx, cy, 8, 4, MOSS_DARK)
+            c.ellipse_wrap(cx - 2, cy - 2, 4, 2, MOSS)
     elif kind == "swamp":
-        c.rect(0, 0, size - 1, size - 1, (0x35, 0x3A, 0x36))
-        for row in range(4):
-            offset = 16 if row % 2 else 0
-            for col in range(4):
-                x0 = col * 32 + offset
-                y0 = row * 32
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 29, (0x43, 0x4A, 0x44))
-                c.rect_wrap(x0 + 2, y0 + 2, x0 + 29, y0 + 5, (0x59, 0x63, 0x58))
-        c.line(12, 8, 40, 52, (0x28, 0x2D, 0x29), 3, wrap=True)
-        c.line(40, 52, 24, 92, (0x28, 0x2D, 0x29), 3, wrap=True)
-        c.line(88, 4, 76, 44, (0x28, 0x2D, 0x29), 3, wrap=True)
-        c.line(76, 44, 104, 80, (0x28, 0x2D, 0x29), 3, wrap=True)
+        _wall_blocks(
+            c,
+            mortar=(0x28, 0x2D, 0x29),
+            stone=(0x43, 0x4A, 0x44),
+            highlight=(0x59, 0x63, 0x58),
+            shadow=(0x35, 0x3A, 0x36),
+        )
+        c.line(12, 8, 40, 52, (0x28, 0x2D, 0x29), 2, wrap=True)
+        c.line(40, 52, 24, 92, (0x28, 0x2D, 0x29), 2, wrap=True)
+        c.line(88, 4, 76, 44, (0x28, 0x2D, 0x29), 2, wrap=True)
+        c.line(76, 44, 104, 80, (0x28, 0x2D, 0x29), 2, wrap=True)
+
         for cx, cy in ((28, 88), (96, 104), (88, 28)):
-            c.ellipse_wrap(cx, cy, 10, 5, TEAL_DARK)
-            c.ellipse_wrap(cx - 2, cy - 2, 6, 3, TEAL)
+            c.ellipse_wrap(cx, cy, 9, 4, TEAL_DARK)
+            c.ellipse_wrap(cx - 2, cy - 2, 5, 2, TEAL)
+
         for x, y in ((20, 28), (56, 100), (108, 68), (68, 32)):
             c.rect_wrap(x, y, x + 4, y + 2, BONE_DARK)
 
@@ -3053,6 +3308,14 @@ def build_sprites() -> dict[str, Canvas]:
     sprites["world_portal"] = draw_portal()
     sprites["loot_drop"] = draw_loot()
     sprites["npc_marker"] = draw_marker()
+
+    # World hazards and interactables (128x128); the ZoneLoaderService keys resolve to real art (T13.3).
+    sprites["prop_bear_trap"] = draw_bear_trap()
+    sprites["prop_oil_barrel"] = draw_oil_barrel()
+    sprites["prop_one_way_gate"] = draw_one_way_gate()
+    sprites["prop_lore_tablet"] = draw_lore_tablet()
+    sprites["prop_corpse_clue"] = draw_corpse_clue()
+    sprites["prop_lore_altar"] = draw_lore_altar()
 
     # Walls (128x128).
     sprites["world_wall"] = draw_wall("world")

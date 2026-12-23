@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 
 using Microsoft.Xna.Framework;
@@ -73,6 +74,12 @@ public sealed class AssetIntegrityTests
         "world_campfire",
         "world_portal",
         "loot_drop",
+        "prop_bear_trap",
+        "prop_oil_barrel",
+        "prop_one_way_gate",
+        "prop_lore_tablet",
+        "prop_corpse_clue",
+        "prop_lore_altar",
         "world_wall",
         "wall_camp",
         "wall_woods",
@@ -80,6 +87,19 @@ public sealed class AssetIntegrityTests
         "zone_camp_ground",
         "zone_woods_ground",
         "zone_swamp_ground",
+    };
+
+    /// <summary>World interactables and hazards reviewed by the Phase 13 contact sheet (T13.3).</summary>
+    private static readonly string[] _worldPropKeys =
+    {
+        "prop_bear_trap",
+        "prop_oil_barrel",
+        "prop_one_way_gate",
+        "prop_lore_tablet",
+        "prop_corpse_clue",
+        "prop_lore_altar",
+        "world_campfire",
+        "world_portal",
     };
 
     /// <summary>Every audio key in the manifest.</summary>
@@ -893,6 +913,301 @@ public sealed class AssetIntegrityTests
                 duration is >= 30.0 and <= 60.0,
                 $"Ogg '{entry.Key}' is {duration:F1} s long; ambient loops must last 30-60 s.");
         }
+    }
+
+    [Fact]
+    public void WorldPropsHaveReadableCenteredSilhouettesUnderLightAndDark()
+    {
+        bool[][] masks = new bool[_worldPropKeys.Length][];
+        Color[][] content = new Color[_worldPropKeys.Length][];
+
+        for (int index = 0; index < _worldPropKeys.Length; index++)
+        {
+            string key = _worldPropKeys[index];
+            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"World prop '{key}' is missing from the manifest.");
+
+            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
+            Assert.Equal(AssetResolution.CharacterCanvas, width);
+            Assert.Equal(AssetResolution.CharacterCanvas, height);
+
+            bool[] mask = new bool[pixels.Length];
+            int left = width;
+            int right = -1;
+            int top = height;
+            int bottom = -1;
+            long sumX = 0;
+            int opaque = 0;
+            double minLuminance = double.MaxValue;
+            double maxLuminance = double.MinValue;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color pixel = pixels[i];
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                Assert.True(pixel.A == 255, $"World prop '{key}' has semi-transparent alpha {pixel.A}.");
+                Assert.True(
+                    NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                    $"World prop '{key}' contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}).");
+
+                int x = i % width;
+                int y = i / width;
+                left = Math.Min(left, x);
+                right = Math.Max(right, x);
+                top = Math.Min(top, y);
+                bottom = Math.Max(bottom, y);
+                sumX += x;
+                opaque++;
+                mask[i] = true;
+
+                double luminance = (0.299 * pixel.R) + (0.587 * pixel.G) + (0.114 * pixel.B);
+                minLuminance = Math.Min(minLuminance, luminance);
+                maxLuminance = Math.Max(maxLuminance, luminance);
+            }
+
+            Assert.True(opaque > 0, $"World prop '{key}' is fully transparent.");
+            Assert.Equal((byte)0, pixels[0].A);
+            Assert.Equal((byte)0, pixels[width - 1].A);
+            Assert.Equal((byte)0, pixels[(height - 1) * width].A);
+            Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+
+            double coverage = opaque / (double)pixels.Length;
+            Assert.InRange(coverage, 0.08, 0.70);
+            Assert.True(
+                left >= 8 && top >= 8 && right <= width - 9 && bottom <= height - 9,
+                $"World prop '{key}' reaches the footprint edge (bbox {left},{top}-{right},{bottom}); its 1 px outline would clip.");
+
+            double centroidX = (double)sumX / opaque;
+            Assert.InRange(centroidX, 54.0, 74.0);
+
+            // Lit and unlit readability: each prop needs a dark mass and a bright focal above ambient light levels.
+            Assert.True(minLuminance <= 45.0, $"World prop '{key}' has no dark silhouette mass (min luminance {minLuminance:F1}).");
+            Assert.True(maxLuminance >= 110.0, $"World prop '{key}' has no bright focal (max luminance {maxLuminance:F1}); it would vanish under ambient darkness.");
+
+            masks[index] = mask;
+            content[index] = pixels;
+        }
+
+        for (int first = 0; first < masks.Length; first++)
+        {
+            for (int second = first + 1; second < masks.Length; second++)
+            {
+                int union = 0;
+                int intersection = 0;
+                int differingPixels = 0;
+
+                for (int i = 0; i < masks[first].Length; i++)
+                {
+                    if (masks[first][i] || masks[second][i])
+                    {
+                        union++;
+                    }
+
+                    if (masks[first][i] && masks[second][i])
+                    {
+                        intersection++;
+                    }
+
+                    if (content[first][i] != content[second][i])
+                    {
+                        differingPixels++;
+                    }
+                }
+
+                double difference = 1.0 - (intersection / (double)union);
+                Assert.True(
+                    difference >= 0.28,
+                    $"World props '{_worldPropKeys[first]}' and '{_worldPropKeys[second]}' have near-identical silhouettes (difference {difference:P0}).");
+                Assert.True(
+                    differingPixels >= 1200,
+                    $"World props '{_worldPropKeys[first]}' and '{_worldPropKeys[second]}' differ by only {differingPixels} pixels; they must not be colour swaps.");
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryZoneGroundWallAndPropKeyResolvesToValidatedWorldArt()
+    {
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        Assert.NotEmpty(zones);
+
+        foreach (ZoneDefinition zone in zones.Values)
+        {
+            Assert.True(Manifest.TryGet(zone.GroundTextureKey, out AssetEntry ground), $"Zone '{zone.Id}' ground key '{zone.GroundTextureKey}' is missing.");
+            Assert.True(IsFloorTile(ground.Key), $"Zone '{zone.Id}' ground key '{zone.GroundTextureKey}' is not a floor tile.");
+            Assert.True(File.Exists(ResolvePath(ground)), $"Zone '{zone.Id}' ground tile file is missing.");
+
+            Assert.True(Manifest.TryGet(zone.WallTextureKey, out AssetEntry wall), $"Zone '{zone.Id}' wall key '{zone.WallTextureKey}' is missing.");
+            Color[] wallPixels = PngMapReader.Read(ResolvePath(wall), out int wallWidth, out int wallHeight);
+            Assert.Equal(AssetResolution.CharacterCanvas, wallWidth);
+            Assert.Equal(AssetResolution.CharacterCanvas, wallHeight);
+
+            for (int i = 0; i < wallPixels.Length; i++)
+            {
+                Assert.True(wallPixels[i].A == 255, $"Wall '{wall.Key}' is transparent at pixel {i}; walls are full-bleed.");
+                Assert.True(NearestPaletteDistance(wallPixels[i]) <= MaxPaletteDistance, $"Wall '{wall.Key}' contains off-palette pixel {i}.");
+            }
+        }
+
+        string[] propKeys =
+        {
+            ZoneLoaderService.BearTrapTextureKey,
+            ZoneLoaderService.OilBarrelTextureKey,
+            ZoneLoaderService.OneWayGateTextureKey,
+            ZoneLoaderService.LoreTabletTextureKey,
+            ZoneLoaderService.CorpseClueTextureKey,
+            ZoneLoaderService.LoreAltarTextureKey,
+            ZoneLoaderService.CampfireTextureKey,
+            ZoneLoaderService.PortalTextureKey,
+        };
+
+        foreach (string key in propKeys)
+        {
+            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"World prop key '{key}' from the zone loader is missing from the manifest.");
+            Assert.True(File.Exists(ResolvePath(entry)), $"World prop key '{key}' points at a missing sprite.");
+        }
+    }
+
+    [Fact]
+    public void WorldEnvironmentSpritesRegenerateDeterministicallyAndMatchTheShippedFiles()
+    {
+        string repositoryRoot = FindRepositoryRoot();
+        string generator = Path.Combine(repositoryRoot, "tools", "art_pipeline", "generate_assets.py");
+        string firstRun = Directory.CreateTempSubdirectory("vaelmoor-world-a-").FullName;
+        string secondRun = Directory.CreateTempSubdirectory("vaelmoor-world-b-").FullName;
+
+        try
+        {
+            RunPythonScript(generator, "--skip-audio", "--sprites-dir", firstRun);
+            RunPythonScript(generator, "--skip-audio", "--sprites-dir", secondRun);
+
+            string[] keys =
+            {
+                "prop_bear_trap",
+                "prop_oil_barrel",
+                "prop_one_way_gate",
+                "prop_lore_tablet",
+                "prop_corpse_clue",
+                "prop_lore_altar",
+                "world_wall",
+                "wall_camp",
+                "wall_woods",
+                "wall_swamp",
+                "zone_camp_ground",
+                "zone_woods_ground",
+                "zone_swamp_ground",
+            };
+
+            foreach (string key in keys)
+            {
+                Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"World key '{key}' is missing from the manifest.");
+                string shipped = ResolvePath(entry);
+                string first = Path.Combine(firstRun, Path.GetFileName(shipped));
+                string second = Path.Combine(secondRun, Path.GetFileName(shipped));
+
+                Assert.True(File.Exists(first), $"Generator did not write '{key}'.");
+                AssertWorldPixelsEqual(key, shipped, first, "the shipped file");
+                AssertWorldPixelsEqual(key, first, second, "a second generator run");
+            }
+        }
+        finally
+        {
+            Directory.Delete(firstRun, recursive: true);
+            Directory.Delete(secondRun, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WorldContactSheetMatchesTheGeneratorAndCoversTilesPropsAndUnlitReadability()
+    {
+        string repositoryRoot = FindRepositoryRoot();
+        string script = Path.Combine(repositoryRoot, "tools", "art_pipeline", "generate_world_contact_sheet.py");
+        string shippedPath = Path.Combine(repositoryRoot, "docs", "assets", "review", "phase13_world_assets.png");
+        string generatedDirectory = Directory.CreateTempSubdirectory("vaelmoor-world-sheet-").FullName;
+        string generatedPath = Path.Combine(generatedDirectory, "phase13_world_assets.png");
+
+        try
+        {
+            Assert.True(File.Exists(shippedPath), $"World review sheet is missing at '{shippedPath}'.");
+            RunPythonScript(script, "--output", generatedPath);
+
+            Color[] generated = PngMapReader.Read(generatedPath, out int generatedWidth, out int generatedHeight);
+            Color[] shipped = PngMapReader.Read(shippedPath, out int shippedWidth, out int shippedHeight);
+
+            Assert.Equal(shippedWidth, generatedWidth);
+            Assert.Equal(shippedHeight, generatedHeight);
+            Assert.Equal(generated, shipped);
+
+            Assert.True(generatedWidth >= 2400, $"World review sheet is only {generatedWidth} px wide; expected all zone tiles at full 128 px scale.");
+            Assert.True(generatedHeight >= 1800, $"World review sheet is only {generatedHeight} px tall; expected every zone panel and prop row.");
+        }
+        finally
+        {
+            Directory.Delete(generatedDirectory, recursive: true);
+        }
+    }
+
+    private static void AssertWorldPixelsEqual(string key, string firstPath, string secondPath, string context)
+    {
+        Color[] first = PngMapReader.Read(firstPath, out int firstWidth, out int firstHeight);
+        Color[] second = PngMapReader.Read(secondPath, out int secondWidth, out int secondHeight);
+
+        Assert.Equal(firstWidth, secondWidth);
+        Assert.Equal(firstHeight, secondHeight);
+
+        for (int i = 0; i < first.Length; i++)
+        {
+            if (first[i] != second[i])
+            {
+                Assert.Fail($"World sprite '{key}' differs from {context} at pixel {i}.");
+            }
+        }
+    }
+
+    private static void RunPythonScript(string script, params string[] arguments)
+    {
+        ProcessStartInfo start = new()
+        {
+            FileName = "python3",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        start.ArgumentList.Add(script);
+
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start) ?? throw new InvalidOperationException("Could not start python3.");
+        string standardOutput = process.StandardOutput.ReadToEnd();
+        string standardError = process.StandardError.ReadToEnd();
+
+        Assert.True(process.WaitForExit(180_000), $"Python script timed out.\n{standardOutput}\n{standardError}");
+        Assert.True(process.ExitCode == 0, $"Python script exited with code {process.ExitCode}.\n{standardOutput}\n{standardError}");
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        DirectoryInfo? current = new(AppContext.BaseDirectory);
+
+        while (current is not null)
+        {
+            if (File.Exists(Path.Combine(current.FullName, "tools", "art_pipeline", "generate_assets.py")))
+            {
+                return current.FullName;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new InvalidOperationException("Could not locate repository root from the test output directory.");
     }
 
     private static int GetExpectedCanvasSize(string key) => AssetResolution.GetCanvasSize(key);
