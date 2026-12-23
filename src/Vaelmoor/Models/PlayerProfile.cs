@@ -13,7 +13,7 @@ public enum CharacterGender
 public static class PlayerProfileRules
 {
     /// <summary>Number of appearance variants available in the creator.</summary>
-    public const int AppearanceVariantCount = 3;
+    public const int AppearanceVariantCount = 8;
 
     /// <summary>Preset dark-fantasy names cycled on the name row.</summary>
     public static IReadOnlyList<string> NamePresets { get; } = new[]

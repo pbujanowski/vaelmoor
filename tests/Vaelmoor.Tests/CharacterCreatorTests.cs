@@ -35,7 +35,7 @@ public sealed class CharacterCreatorTests : IDisposable
         Assert.Equal("player_vanguard_male_1", male);
         Assert.Equal("player_vanguard_female_3", female);
         Assert.NotEqual(male, female);
-        Assert.Equal(2, PlayerProfileRules.ClampVariant(99));
+        Assert.Equal(7, PlayerProfileRules.ClampVariant(99));
         Assert.Equal(0, PlayerProfileRules.ClampVariant(-4));
         Assert.Equal("Aldric", PlayerProfileRules.NormalizeName("   "));
     }

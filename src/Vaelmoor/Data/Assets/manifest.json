@@ -1,190 +1,1228 @@
 {
   "assets": [
-    { "key": "player_vanguard", "path": "Sprites/player_vanguard.png" },
-    { "key": "player_vanguard_down", "path": "Sprites/player_vanguard_down.png" },
-    { "key": "player_vanguard_up", "path": "Sprites/player_vanguard_up.png" },
-    { "key": "player_vanguard_side", "path": "Sprites/player_vanguard_side.png" },
-    { "key": "player_stalker", "path": "Sprites/player_stalker.png" },
-    { "key": "player_stalker_down", "path": "Sprites/player_stalker_down.png" },
-    { "key": "player_stalker_up", "path": "Sprites/player_stalker_up.png" },
-    { "key": "player_stalker_side", "path": "Sprites/player_stalker_side.png" },
-    { "key": "player_witchhunter", "path": "Sprites/player_witchhunter.png" },
-    { "key": "player_witchhunter_down", "path": "Sprites/player_witchhunter_down.png" },
-    { "key": "player_witchhunter_up", "path": "Sprites/player_witchhunter_up.png" },
-    { "key": "player_witchhunter_side", "path": "Sprites/player_witchhunter_side.png" },
-    { "key": "player_vanguard_male_1", "path": "Sprites/player_vanguard_male_1.png" },
-    { "key": "player_vanguard_male_1_down", "path": "Sprites/player_vanguard_male_1_down.png" },
-    { "key": "player_vanguard_male_1_up", "path": "Sprites/player_vanguard_male_1_up.png" },
-    { "key": "player_vanguard_male_1_side", "path": "Sprites/player_vanguard_male_1_side.png" },
-    { "key": "player_vanguard_male_2", "path": "Sprites/player_vanguard_male_2.png" },
-    { "key": "player_vanguard_male_2_down", "path": "Sprites/player_vanguard_male_2_down.png" },
-    { "key": "player_vanguard_male_2_up", "path": "Sprites/player_vanguard_male_2_up.png" },
-    { "key": "player_vanguard_male_2_side", "path": "Sprites/player_vanguard_male_2_side.png" },
-    { "key": "player_vanguard_male_3", "path": "Sprites/player_vanguard_male_3.png" },
-    { "key": "player_vanguard_male_3_down", "path": "Sprites/player_vanguard_male_3_down.png" },
-    { "key": "player_vanguard_male_3_up", "path": "Sprites/player_vanguard_male_3_up.png" },
-    { "key": "player_vanguard_male_3_side", "path": "Sprites/player_vanguard_male_3_side.png" },
-    { "key": "player_vanguard_female_1", "path": "Sprites/player_vanguard_female_1.png" },
-    { "key": "player_vanguard_female_1_down", "path": "Sprites/player_vanguard_female_1_down.png" },
-    { "key": "player_vanguard_female_1_up", "path": "Sprites/player_vanguard_female_1_up.png" },
-    { "key": "player_vanguard_female_1_side", "path": "Sprites/player_vanguard_female_1_side.png" },
-    { "key": "player_vanguard_female_2", "path": "Sprites/player_vanguard_female_2.png" },
-    { "key": "player_vanguard_female_2_down", "path": "Sprites/player_vanguard_female_2_down.png" },
-    { "key": "player_vanguard_female_2_up", "path": "Sprites/player_vanguard_female_2_up.png" },
-    { "key": "player_vanguard_female_2_side", "path": "Sprites/player_vanguard_female_2_side.png" },
-    { "key": "player_vanguard_female_3", "path": "Sprites/player_vanguard_female_3.png" },
-    { "key": "player_vanguard_female_3_down", "path": "Sprites/player_vanguard_female_3_down.png" },
-    { "key": "player_vanguard_female_3_up", "path": "Sprites/player_vanguard_female_3_up.png" },
-    { "key": "player_vanguard_female_3_side", "path": "Sprites/player_vanguard_female_3_side.png" },
-    { "key": "player_stalker_male_1", "path": "Sprites/player_stalker_male_1.png" },
-    { "key": "player_stalker_male_1_down", "path": "Sprites/player_stalker_male_1_down.png" },
-    { "key": "player_stalker_male_1_up", "path": "Sprites/player_stalker_male_1_up.png" },
-    { "key": "player_stalker_male_1_side", "path": "Sprites/player_stalker_male_1_side.png" },
-    { "key": "player_stalker_male_2", "path": "Sprites/player_stalker_male_2.png" },
-    { "key": "player_stalker_male_2_down", "path": "Sprites/player_stalker_male_2_down.png" },
-    { "key": "player_stalker_male_2_up", "path": "Sprites/player_stalker_male_2_up.png" },
-    { "key": "player_stalker_male_2_side", "path": "Sprites/player_stalker_male_2_side.png" },
-    { "key": "player_stalker_male_3", "path": "Sprites/player_stalker_male_3.png" },
-    { "key": "player_stalker_male_3_down", "path": "Sprites/player_stalker_male_3_down.png" },
-    { "key": "player_stalker_male_3_up", "path": "Sprites/player_stalker_male_3_up.png" },
-    { "key": "player_stalker_male_3_side", "path": "Sprites/player_stalker_male_3_side.png" },
-    { "key": "player_stalker_female_1", "path": "Sprites/player_stalker_female_1.png" },
-    { "key": "player_stalker_female_1_down", "path": "Sprites/player_stalker_female_1_down.png" },
-    { "key": "player_stalker_female_1_up", "path": "Sprites/player_stalker_female_1_up.png" },
-    { "key": "player_stalker_female_1_side", "path": "Sprites/player_stalker_female_1_side.png" },
-    { "key": "player_stalker_female_2", "path": "Sprites/player_stalker_female_2.png" },
-    { "key": "player_stalker_female_2_down", "path": "Sprites/player_stalker_female_2_down.png" },
-    { "key": "player_stalker_female_2_up", "path": "Sprites/player_stalker_female_2_up.png" },
-    { "key": "player_stalker_female_2_side", "path": "Sprites/player_stalker_female_2_side.png" },
-    { "key": "player_stalker_female_3", "path": "Sprites/player_stalker_female_3.png" },
-    { "key": "player_stalker_female_3_down", "path": "Sprites/player_stalker_female_3_down.png" },
-    { "key": "player_stalker_female_3_up", "path": "Sprites/player_stalker_female_3_up.png" },
-    { "key": "player_stalker_female_3_side", "path": "Sprites/player_stalker_female_3_side.png" },
-    { "key": "player_witchhunter_male_1", "path": "Sprites/player_witchhunter_male_1.png" },
-    { "key": "player_witchhunter_male_1_down", "path": "Sprites/player_witchhunter_male_1_down.png" },
-    { "key": "player_witchhunter_male_1_up", "path": "Sprites/player_witchhunter_male_1_up.png" },
-    { "key": "player_witchhunter_male_1_side", "path": "Sprites/player_witchhunter_male_1_side.png" },
-    { "key": "player_witchhunter_male_2", "path": "Sprites/player_witchhunter_male_2.png" },
-    { "key": "player_witchhunter_male_2_down", "path": "Sprites/player_witchhunter_male_2_down.png" },
-    { "key": "player_witchhunter_male_2_up", "path": "Sprites/player_witchhunter_male_2_up.png" },
-    { "key": "player_witchhunter_male_2_side", "path": "Sprites/player_witchhunter_male_2_side.png" },
-    { "key": "player_witchhunter_male_3", "path": "Sprites/player_witchhunter_male_3.png" },
-    { "key": "player_witchhunter_male_3_down", "path": "Sprites/player_witchhunter_male_3_down.png" },
-    { "key": "player_witchhunter_male_3_up", "path": "Sprites/player_witchhunter_male_3_up.png" },
-    { "key": "player_witchhunter_male_3_side", "path": "Sprites/player_witchhunter_male_3_side.png" },
-    { "key": "player_witchhunter_female_1", "path": "Sprites/player_witchhunter_female_1.png" },
-    { "key": "player_witchhunter_female_1_down", "path": "Sprites/player_witchhunter_female_1_down.png" },
-    { "key": "player_witchhunter_female_1_up", "path": "Sprites/player_witchhunter_female_1_up.png" },
-    { "key": "player_witchhunter_female_1_side", "path": "Sprites/player_witchhunter_female_1_side.png" },
-    { "key": "player_witchhunter_female_2", "path": "Sprites/player_witchhunter_female_2.png" },
-    { "key": "player_witchhunter_female_2_down", "path": "Sprites/player_witchhunter_female_2_down.png" },
-    { "key": "player_witchhunter_female_2_up", "path": "Sprites/player_witchhunter_female_2_up.png" },
-    { "key": "player_witchhunter_female_2_side", "path": "Sprites/player_witchhunter_female_2_side.png" },
-    { "key": "player_witchhunter_female_3", "path": "Sprites/player_witchhunter_female_3.png" },
-    { "key": "player_witchhunter_female_3_down", "path": "Sprites/player_witchhunter_female_3_down.png" },
-    { "key": "player_witchhunter_female_3_up", "path": "Sprites/player_witchhunter_female_3_up.png" },
-    { "key": "player_witchhunter_female_3_side", "path": "Sprites/player_witchhunter_female_3_side.png" },
-    { "key": "npc_campscout", "path": "Sprites/npc_campscout.png" },
-    { "key": "npc_campscout_down", "path": "Sprites/npc_campscout_down.png" },
-    { "key": "npc_campscout_up", "path": "Sprites/npc_campscout_up.png" },
-    { "key": "npc_campscout_side", "path": "Sprites/npc_campscout_side.png" },
-    { "key": "npc_camphealer", "path": "Sprites/npc_camphealer.png" },
-    { "key": "npc_camphealer_down", "path": "Sprites/npc_camphealer_down.png" },
-    { "key": "npc_camphealer_up", "path": "Sprites/npc_camphealer_up.png" },
-    { "key": "npc_camphealer_side", "path": "Sprites/npc_camphealer_side.png" },
-    { "key": "enemy_direwolf", "path": "Sprites/enemy_direwolf.png" },
-    { "key": "enemy_direwolf_down", "path": "Sprites/enemy_direwolf_down.png" },
-    { "key": "enemy_direwolf_up", "path": "Sprites/enemy_direwolf_up.png" },
-    { "key": "enemy_direwolf_side", "path": "Sprites/enemy_direwolf_side.png" },
-    { "key": "enemy_deserterbandit", "path": "Sprites/enemy_deserterbandit.png" },
-    { "key": "enemy_deserterbandit_down", "path": "Sprites/enemy_deserterbandit_down.png" },
-    { "key": "enemy_deserterbandit_up", "path": "Sprites/enemy_deserterbandit_up.png" },
-    { "key": "enemy_deserterbandit_side", "path": "Sprites/enemy_deserterbandit_side.png" },
-    { "key": "enemy_banditarcher", "path": "Sprites/enemy_banditarcher.png" },
-    { "key": "enemy_banditarcher_down", "path": "Sprites/enemy_banditarcher_down.png" },
-    { "key": "enemy_banditarcher_up", "path": "Sprites/enemy_banditarcher_up.png" },
-    { "key": "enemy_banditarcher_side", "path": "Sprites/enemy_banditarcher_side.png" },
-    { "key": "enemy_mireghoul", "path": "Sprites/enemy_mireghoul.png" },
-    { "key": "enemy_mireghoul_down", "path": "Sprites/enemy_mireghoul_down.png" },
-    { "key": "enemy_mireghoul_up", "path": "Sprites/enemy_mireghoul_up.png" },
-    { "key": "enemy_mireghoul_side", "path": "Sprites/enemy_mireghoul_side.png" },
-    { "key": "enemy_cursedstag", "path": "Sprites/enemy_cursedstag.png" },
-    { "key": "enemy_cursedstag_down", "path": "Sprites/enemy_cursedstag_down.png" },
-    { "key": "enemy_cursedstag_up", "path": "Sprites/enemy_cursedstag_up.png" },
-    { "key": "enemy_cursedstag_side", "path": "Sprites/enemy_cursedstag_side.png" },
-    { "key": "enemy_cultistacolyte", "path": "Sprites/enemy_cultistacolyte.png" },
-    { "key": "enemy_cultistacolyte_down", "path": "Sprites/enemy_cultistacolyte_down.png" },
-    { "key": "enemy_cultistacolyte_up", "path": "Sprites/enemy_cultistacolyte_up.png" },
-    { "key": "enemy_cultistacolyte_side", "path": "Sprites/enemy_cultistacolyte_side.png" },
-    { "key": "enemy_swamplurker", "path": "Sprites/enemy_swamplurker.png" },
-    { "key": "enemy_swamplurker_down", "path": "Sprites/enemy_swamplurker_down.png" },
-    { "key": "enemy_swamplurker_up", "path": "Sprites/enemy_swamplurker_up.png" },
-    { "key": "enemy_swamplurker_side", "path": "Sprites/enemy_swamplurker_side.png" },
-    { "key": "enemy_shadowstalker", "path": "Sprites/enemy_shadowstalker.png" },
-    { "key": "enemy_shadowstalker_down", "path": "Sprites/enemy_shadowstalker_down.png" },
-    { "key": "enemy_shadowstalker_up", "path": "Sprites/enemy_shadowstalker_up.png" },
-    { "key": "enemy_shadowstalker_side", "path": "Sprites/enemy_shadowstalker_side.png" },
-    { "key": "boss_mire_sovereign", "path": "Sprites/boss_mire_sovereign.png" },
-    { "key": "npc_warden", "path": "Sprites/npc_warden.png" },
-    { "key": "npc_warden_down", "path": "Sprites/npc_warden_down.png" },
-    { "key": "npc_warden_up", "path": "Sprites/npc_warden_up.png" },
-    { "key": "npc_warden_side", "path": "Sprites/npc_warden_side.png" },
-    { "key": "npc_quartermaster", "path": "Sprites/npc_quartermaster.png" },
-    { "key": "npc_quartermaster_down", "path": "Sprites/npc_quartermaster_down.png" },
-    { "key": "npc_quartermaster_up", "path": "Sprites/npc_quartermaster_up.png" },
-    { "key": "npc_quartermaster_side", "path": "Sprites/npc_quartermaster_side.png" },
-    { "key": "npc_mosswitch", "path": "Sprites/npc_mosswitch.png" },
-    { "key": "npc_mosswitch_down", "path": "Sprites/npc_mosswitch_down.png" },
-    { "key": "npc_mosswitch_up", "path": "Sprites/npc_mosswitch_up.png" },
-    { "key": "npc_mosswitch_side", "path": "Sprites/npc_mosswitch_side.png" },
-    { "key": "wpn_sword", "path": "Sprites/wpn_sword.png" },
-    { "key": "wpn_dagger", "path": "Sprites/wpn_dagger.png" },
-    { "key": "wpn_bow", "path": "Sprites/wpn_bow.png" },
-    { "key": "wpn_crossbow", "path": "Sprites/wpn_crossbow.png" },
-    { "key": "wpn_halberd", "path": "Sprites/wpn_halberd.png" },
-    { "key": "wpn_staff", "path": "Sprites/wpn_staff.png" },
-    { "key": "wpn_lantern", "path": "Sprites/wpn_lantern.png" },
-    { "key": "shd_iron", "path": "Sprites/shd_iron.png" },
-    { "key": "world_wall", "path": "Sprites/world_wall.png" },
-    { "key": "wall_camp", "path": "Sprites/wall_camp.png" },
-    { "key": "wall_woods", "path": "Sprites/wall_woods.png" },
-    { "key": "wall_swamp", "path": "Sprites/wall_swamp.png" },
-    { "key": "world_campfire", "path": "Sprites/world_campfire.png" },
-    { "key": "world_portal", "path": "Sprites/world_portal.png" },
-    { "key": "loot_drop", "path": "Sprites/loot_drop.png" },
-    { "key": "npc_marker", "path": "Sprites/npc_marker.png" },
-    { "key": "zone_camp_ground", "path": "Sprites/zone_camp_ground.png" },
-    { "key": "zone_woods_ground", "path": "Sprites/zone_woods_ground.png" },
-    { "key": "zone_swamp_ground", "path": "Sprites/zone_swamp_ground.png" },
-    { "key": "sfx_sword_swing", "path": "Audio/sfx_sword_swing.wav" },
-    { "key": "sfx_parry", "path": "Audio/sfx_parry.wav" },
-    { "key": "sfx_hit_light", "path": "Audio/sfx_hit_light.wav" },
-    { "key": "sfx_hit_heavy", "path": "Audio/sfx_hit_heavy.wav" },
-    { "key": "sfx_block_thud", "path": "Audio/sfx_block_thud.wav" },
-    { "key": "sfx_backstab_critical", "path": "Audio/sfx_backstab_critical.wav" },
-    { "key": "sfx_dodge", "path": "Audio/sfx_dodge.wav" },
-    { "key": "sfx_enemy_attack_windup", "path": "Audio/sfx_enemy_attack_windup.wav" },
-    { "key": "sfx_guard_clank", "path": "Audio/sfx_guard_clank.wav" },
-    { "key": "sfx_guard_break", "path": "Audio/sfx_guard_break.wav" },
-    { "key": "sfx_backstep", "path": "Audio/sfx_backstep.wav" },
-    { "key": "sfx_telegraph_glint", "path": "Audio/sfx_telegraph_glint.wav" },
-    { "key": "sfx_step_camp", "path": "Audio/sfx_step_camp.wav" },
-    { "key": "sfx_step_woods", "path": "Audio/sfx_step_woods.wav" },
-    { "key": "sfx_step_swamp", "path": "Audio/sfx_step_swamp.wav" },
-    { "key": "sfx_entity_die", "path": "Audio/sfx_entity_die.wav" },
-    { "key": "sfx_item_pickup", "path": "Audio/sfx_item_pickup.wav" },
-    { "key": "sfx_bow_shoot", "path": "Audio/sfx_bow_shoot.wav" },
-    { "key": "sfx_lantern_toggle", "path": "Audio/sfx_lantern_toggle.wav" },
-    { "key": "sfx_portal_enter", "path": "Audio/sfx_portal_enter.wav" },
-    { "key": "sfx_dread_rattled", "path": "Audio/sfx_dread_rattled.wav" },
-    { "key": "sfx_dread_terrified", "path": "Audio/sfx_dread_terrified.wav" },
-    { "key": "sfx_phantom_whisper", "path": "Audio/sfx_phantom_whisper.wav" },
-    { "key": "sfx_phantom_footstep", "path": "Audio/sfx_phantom_footstep.wav" },
-    { "key": "sfx_phantom_breath", "path": "Audio/sfx_phantom_breath.wav" },
-    { "key": "sfx_lore_discover", "path": "Audio/sfx_lore_discover.wav" },
-    { "key": "bgm_ash_swamp", "path": "Audio/bgm_ash_swamp.ogg" },
-    { "key": "ambient_camp", "path": "Audio/ambient_camp.ogg" },
-    { "key": "ambient_woods", "path": "Audio/ambient_woods.ogg" },
-    { "key": "ambient_swamp", "path": "Audio/ambient_swamp.ogg" }
+    {
+      "key": "ambient_camp",
+      "path": "Audio/ambient_camp.ogg"
+    },
+    {
+      "key": "ambient_swamp",
+      "path": "Audio/ambient_swamp.ogg"
+    },
+    {
+      "key": "ambient_woods",
+      "path": "Audio/ambient_woods.ogg"
+    },
+    {
+      "key": "bgm_ash_swamp",
+      "path": "Audio/bgm_ash_swamp.ogg"
+    },
+    {
+      "key": "boss_mire_sovereign",
+      "path": "Sprites/boss_mire_sovereign.png"
+    },
+    {
+      "key": "enemy_banditarcher",
+      "path": "Sprites/enemy_banditarcher.png"
+    },
+    {
+      "key": "enemy_banditarcher_down",
+      "path": "Sprites/enemy_banditarcher_down.png"
+    },
+    {
+      "key": "enemy_banditarcher_side",
+      "path": "Sprites/enemy_banditarcher_side.png"
+    },
+    {
+      "key": "enemy_banditarcher_up",
+      "path": "Sprites/enemy_banditarcher_up.png"
+    },
+    {
+      "key": "enemy_cultistacolyte",
+      "path": "Sprites/enemy_cultistacolyte.png"
+    },
+    {
+      "key": "enemy_cultistacolyte_down",
+      "path": "Sprites/enemy_cultistacolyte_down.png"
+    },
+    {
+      "key": "enemy_cultistacolyte_side",
+      "path": "Sprites/enemy_cultistacolyte_side.png"
+    },
+    {
+      "key": "enemy_cultistacolyte_up",
+      "path": "Sprites/enemy_cultistacolyte_up.png"
+    },
+    {
+      "key": "enemy_cursedstag",
+      "path": "Sprites/enemy_cursedstag.png"
+    },
+    {
+      "key": "enemy_cursedstag_down",
+      "path": "Sprites/enemy_cursedstag_down.png"
+    },
+    {
+      "key": "enemy_cursedstag_side",
+      "path": "Sprites/enemy_cursedstag_side.png"
+    },
+    {
+      "key": "enemy_cursedstag_up",
+      "path": "Sprites/enemy_cursedstag_up.png"
+    },
+    {
+      "key": "enemy_deserterbandit",
+      "path": "Sprites/enemy_deserterbandit.png"
+    },
+    {
+      "key": "enemy_deserterbandit_down",
+      "path": "Sprites/enemy_deserterbandit_down.png"
+    },
+    {
+      "key": "enemy_deserterbandit_side",
+      "path": "Sprites/enemy_deserterbandit_side.png"
+    },
+    {
+      "key": "enemy_deserterbandit_up",
+      "path": "Sprites/enemy_deserterbandit_up.png"
+    },
+    {
+      "key": "enemy_direwolf",
+      "path": "Sprites/enemy_direwolf.png"
+    },
+    {
+      "key": "enemy_direwolf_down",
+      "path": "Sprites/enemy_direwolf_down.png"
+    },
+    {
+      "key": "enemy_direwolf_side",
+      "path": "Sprites/enemy_direwolf_side.png"
+    },
+    {
+      "key": "enemy_direwolf_up",
+      "path": "Sprites/enemy_direwolf_up.png"
+    },
+    {
+      "key": "enemy_mireghoul",
+      "path": "Sprites/enemy_mireghoul.png"
+    },
+    {
+      "key": "enemy_mireghoul_down",
+      "path": "Sprites/enemy_mireghoul_down.png"
+    },
+    {
+      "key": "enemy_mireghoul_side",
+      "path": "Sprites/enemy_mireghoul_side.png"
+    },
+    {
+      "key": "enemy_mireghoul_up",
+      "path": "Sprites/enemy_mireghoul_up.png"
+    },
+    {
+      "key": "enemy_shadowstalker",
+      "path": "Sprites/enemy_shadowstalker.png"
+    },
+    {
+      "key": "enemy_shadowstalker_down",
+      "path": "Sprites/enemy_shadowstalker_down.png"
+    },
+    {
+      "key": "enemy_shadowstalker_side",
+      "path": "Sprites/enemy_shadowstalker_side.png"
+    },
+    {
+      "key": "enemy_shadowstalker_up",
+      "path": "Sprites/enemy_shadowstalker_up.png"
+    },
+    {
+      "key": "enemy_swamplurker",
+      "path": "Sprites/enemy_swamplurker.png"
+    },
+    {
+      "key": "enemy_swamplurker_down",
+      "path": "Sprites/enemy_swamplurker_down.png"
+    },
+    {
+      "key": "enemy_swamplurker_side",
+      "path": "Sprites/enemy_swamplurker_side.png"
+    },
+    {
+      "key": "enemy_swamplurker_up",
+      "path": "Sprites/enemy_swamplurker_up.png"
+    },
+    {
+      "key": "loot_drop",
+      "path": "Sprites/loot_drop.png"
+    },
+    {
+      "key": "npc_camphealer",
+      "path": "Sprites/npc_camphealer.png"
+    },
+    {
+      "key": "npc_camphealer_down",
+      "path": "Sprites/npc_camphealer_down.png"
+    },
+    {
+      "key": "npc_camphealer_side",
+      "path": "Sprites/npc_camphealer_side.png"
+    },
+    {
+      "key": "npc_camphealer_up",
+      "path": "Sprites/npc_camphealer_up.png"
+    },
+    {
+      "key": "npc_campscout",
+      "path": "Sprites/npc_campscout.png"
+    },
+    {
+      "key": "npc_campscout_down",
+      "path": "Sprites/npc_campscout_down.png"
+    },
+    {
+      "key": "npc_campscout_side",
+      "path": "Sprites/npc_campscout_side.png"
+    },
+    {
+      "key": "npc_campscout_up",
+      "path": "Sprites/npc_campscout_up.png"
+    },
+    {
+      "key": "npc_marker",
+      "path": "Sprites/npc_marker.png"
+    },
+    {
+      "key": "npc_mosswitch",
+      "path": "Sprites/npc_mosswitch.png"
+    },
+    {
+      "key": "npc_mosswitch_down",
+      "path": "Sprites/npc_mosswitch_down.png"
+    },
+    {
+      "key": "npc_mosswitch_side",
+      "path": "Sprites/npc_mosswitch_side.png"
+    },
+    {
+      "key": "npc_mosswitch_up",
+      "path": "Sprites/npc_mosswitch_up.png"
+    },
+    {
+      "key": "npc_quartermaster",
+      "path": "Sprites/npc_quartermaster.png"
+    },
+    {
+      "key": "npc_quartermaster_down",
+      "path": "Sprites/npc_quartermaster_down.png"
+    },
+    {
+      "key": "npc_quartermaster_side",
+      "path": "Sprites/npc_quartermaster_side.png"
+    },
+    {
+      "key": "npc_quartermaster_up",
+      "path": "Sprites/npc_quartermaster_up.png"
+    },
+    {
+      "key": "npc_warden",
+      "path": "Sprites/npc_warden.png"
+    },
+    {
+      "key": "npc_warden_down",
+      "path": "Sprites/npc_warden_down.png"
+    },
+    {
+      "key": "npc_warden_side",
+      "path": "Sprites/npc_warden_side.png"
+    },
+    {
+      "key": "npc_warden_up",
+      "path": "Sprites/npc_warden_up.png"
+    },
+    {
+      "key": "player_stalker",
+      "path": "Sprites/player_stalker.png"
+    },
+    {
+      "key": "player_stalker_down",
+      "path": "Sprites/player_stalker_down.png"
+    },
+    {
+      "key": "player_stalker_female_1",
+      "path": "Sprites/player_stalker_female_1.png"
+    },
+    {
+      "key": "player_stalker_female_1_down",
+      "path": "Sprites/player_stalker_female_1_down.png"
+    },
+    {
+      "key": "player_stalker_female_1_side",
+      "path": "Sprites/player_stalker_female_1_side.png"
+    },
+    {
+      "key": "player_stalker_female_1_up",
+      "path": "Sprites/player_stalker_female_1_up.png"
+    },
+    {
+      "key": "player_stalker_female_2",
+      "path": "Sprites/player_stalker_female_2.png"
+    },
+    {
+      "key": "player_stalker_female_2_down",
+      "path": "Sprites/player_stalker_female_2_down.png"
+    },
+    {
+      "key": "player_stalker_female_2_side",
+      "path": "Sprites/player_stalker_female_2_side.png"
+    },
+    {
+      "key": "player_stalker_female_2_up",
+      "path": "Sprites/player_stalker_female_2_up.png"
+    },
+    {
+      "key": "player_stalker_female_3",
+      "path": "Sprites/player_stalker_female_3.png"
+    },
+    {
+      "key": "player_stalker_female_3_down",
+      "path": "Sprites/player_stalker_female_3_down.png"
+    },
+    {
+      "key": "player_stalker_female_3_side",
+      "path": "Sprites/player_stalker_female_3_side.png"
+    },
+    {
+      "key": "player_stalker_female_3_up",
+      "path": "Sprites/player_stalker_female_3_up.png"
+    },
+    {
+      "key": "player_stalker_female_4",
+      "path": "Sprites/player_stalker_female_4.png"
+    },
+    {
+      "key": "player_stalker_female_4_down",
+      "path": "Sprites/player_stalker_female_4_down.png"
+    },
+    {
+      "key": "player_stalker_female_4_side",
+      "path": "Sprites/player_stalker_female_4_side.png"
+    },
+    {
+      "key": "player_stalker_female_4_up",
+      "path": "Sprites/player_stalker_female_4_up.png"
+    },
+    {
+      "key": "player_stalker_female_5",
+      "path": "Sprites/player_stalker_female_5.png"
+    },
+    {
+      "key": "player_stalker_female_5_down",
+      "path": "Sprites/player_stalker_female_5_down.png"
+    },
+    {
+      "key": "player_stalker_female_5_side",
+      "path": "Sprites/player_stalker_female_5_side.png"
+    },
+    {
+      "key": "player_stalker_female_5_up",
+      "path": "Sprites/player_stalker_female_5_up.png"
+    },
+    {
+      "key": "player_stalker_female_6",
+      "path": "Sprites/player_stalker_female_6.png"
+    },
+    {
+      "key": "player_stalker_female_6_down",
+      "path": "Sprites/player_stalker_female_6_down.png"
+    },
+    {
+      "key": "player_stalker_female_6_side",
+      "path": "Sprites/player_stalker_female_6_side.png"
+    },
+    {
+      "key": "player_stalker_female_6_up",
+      "path": "Sprites/player_stalker_female_6_up.png"
+    },
+    {
+      "key": "player_stalker_female_7",
+      "path": "Sprites/player_stalker_female_7.png"
+    },
+    {
+      "key": "player_stalker_female_7_down",
+      "path": "Sprites/player_stalker_female_7_down.png"
+    },
+    {
+      "key": "player_stalker_female_7_side",
+      "path": "Sprites/player_stalker_female_7_side.png"
+    },
+    {
+      "key": "player_stalker_female_7_up",
+      "path": "Sprites/player_stalker_female_7_up.png"
+    },
+    {
+      "key": "player_stalker_female_8",
+      "path": "Sprites/player_stalker_female_8.png"
+    },
+    {
+      "key": "player_stalker_female_8_down",
+      "path": "Sprites/player_stalker_female_8_down.png"
+    },
+    {
+      "key": "player_stalker_female_8_side",
+      "path": "Sprites/player_stalker_female_8_side.png"
+    },
+    {
+      "key": "player_stalker_female_8_up",
+      "path": "Sprites/player_stalker_female_8_up.png"
+    },
+    {
+      "key": "player_stalker_male_1",
+      "path": "Sprites/player_stalker_male_1.png"
+    },
+    {
+      "key": "player_stalker_male_1_down",
+      "path": "Sprites/player_stalker_male_1_down.png"
+    },
+    {
+      "key": "player_stalker_male_1_side",
+      "path": "Sprites/player_stalker_male_1_side.png"
+    },
+    {
+      "key": "player_stalker_male_1_up",
+      "path": "Sprites/player_stalker_male_1_up.png"
+    },
+    {
+      "key": "player_stalker_male_2",
+      "path": "Sprites/player_stalker_male_2.png"
+    },
+    {
+      "key": "player_stalker_male_2_down",
+      "path": "Sprites/player_stalker_male_2_down.png"
+    },
+    {
+      "key": "player_stalker_male_2_side",
+      "path": "Sprites/player_stalker_male_2_side.png"
+    },
+    {
+      "key": "player_stalker_male_2_up",
+      "path": "Sprites/player_stalker_male_2_up.png"
+    },
+    {
+      "key": "player_stalker_male_3",
+      "path": "Sprites/player_stalker_male_3.png"
+    },
+    {
+      "key": "player_stalker_male_3_down",
+      "path": "Sprites/player_stalker_male_3_down.png"
+    },
+    {
+      "key": "player_stalker_male_3_side",
+      "path": "Sprites/player_stalker_male_3_side.png"
+    },
+    {
+      "key": "player_stalker_male_3_up",
+      "path": "Sprites/player_stalker_male_3_up.png"
+    },
+    {
+      "key": "player_stalker_male_4",
+      "path": "Sprites/player_stalker_male_4.png"
+    },
+    {
+      "key": "player_stalker_male_4_down",
+      "path": "Sprites/player_stalker_male_4_down.png"
+    },
+    {
+      "key": "player_stalker_male_4_side",
+      "path": "Sprites/player_stalker_male_4_side.png"
+    },
+    {
+      "key": "player_stalker_male_4_up",
+      "path": "Sprites/player_stalker_male_4_up.png"
+    },
+    {
+      "key": "player_stalker_male_5",
+      "path": "Sprites/player_stalker_male_5.png"
+    },
+    {
+      "key": "player_stalker_male_5_down",
+      "path": "Sprites/player_stalker_male_5_down.png"
+    },
+    {
+      "key": "player_stalker_male_5_side",
+      "path": "Sprites/player_stalker_male_5_side.png"
+    },
+    {
+      "key": "player_stalker_male_5_up",
+      "path": "Sprites/player_stalker_male_5_up.png"
+    },
+    {
+      "key": "player_stalker_male_6",
+      "path": "Sprites/player_stalker_male_6.png"
+    },
+    {
+      "key": "player_stalker_male_6_down",
+      "path": "Sprites/player_stalker_male_6_down.png"
+    },
+    {
+      "key": "player_stalker_male_6_side",
+      "path": "Sprites/player_stalker_male_6_side.png"
+    },
+    {
+      "key": "player_stalker_male_6_up",
+      "path": "Sprites/player_stalker_male_6_up.png"
+    },
+    {
+      "key": "player_stalker_male_7",
+      "path": "Sprites/player_stalker_male_7.png"
+    },
+    {
+      "key": "player_stalker_male_7_down",
+      "path": "Sprites/player_stalker_male_7_down.png"
+    },
+    {
+      "key": "player_stalker_male_7_side",
+      "path": "Sprites/player_stalker_male_7_side.png"
+    },
+    {
+      "key": "player_stalker_male_7_up",
+      "path": "Sprites/player_stalker_male_7_up.png"
+    },
+    {
+      "key": "player_stalker_male_8",
+      "path": "Sprites/player_stalker_male_8.png"
+    },
+    {
+      "key": "player_stalker_male_8_down",
+      "path": "Sprites/player_stalker_male_8_down.png"
+    },
+    {
+      "key": "player_stalker_male_8_side",
+      "path": "Sprites/player_stalker_male_8_side.png"
+    },
+    {
+      "key": "player_stalker_male_8_up",
+      "path": "Sprites/player_stalker_male_8_up.png"
+    },
+    {
+      "key": "player_stalker_side",
+      "path": "Sprites/player_stalker_side.png"
+    },
+    {
+      "key": "player_stalker_up",
+      "path": "Sprites/player_stalker_up.png"
+    },
+    {
+      "key": "player_vanguard",
+      "path": "Sprites/player_vanguard.png"
+    },
+    {
+      "key": "player_vanguard_down",
+      "path": "Sprites/player_vanguard_down.png"
+    },
+    {
+      "key": "player_vanguard_female_1",
+      "path": "Sprites/player_vanguard_female_1.png"
+    },
+    {
+      "key": "player_vanguard_female_1_down",
+      "path": "Sprites/player_vanguard_female_1_down.png"
+    },
+    {
+      "key": "player_vanguard_female_1_side",
+      "path": "Sprites/player_vanguard_female_1_side.png"
+    },
+    {
+      "key": "player_vanguard_female_1_up",
+      "path": "Sprites/player_vanguard_female_1_up.png"
+    },
+    {
+      "key": "player_vanguard_female_2",
+      "path": "Sprites/player_vanguard_female_2.png"
+    },
+    {
+      "key": "player_vanguard_female_2_down",
+      "path": "Sprites/player_vanguard_female_2_down.png"
+    },
+    {
+      "key": "player_vanguard_female_2_side",
+      "path": "Sprites/player_vanguard_female_2_side.png"
+    },
+    {
+      "key": "player_vanguard_female_2_up",
+      "path": "Sprites/player_vanguard_female_2_up.png"
+    },
+    {
+      "key": "player_vanguard_female_3",
+      "path": "Sprites/player_vanguard_female_3.png"
+    },
+    {
+      "key": "player_vanguard_female_3_down",
+      "path": "Sprites/player_vanguard_female_3_down.png"
+    },
+    {
+      "key": "player_vanguard_female_3_side",
+      "path": "Sprites/player_vanguard_female_3_side.png"
+    },
+    {
+      "key": "player_vanguard_female_3_up",
+      "path": "Sprites/player_vanguard_female_3_up.png"
+    },
+    {
+      "key": "player_vanguard_female_4",
+      "path": "Sprites/player_vanguard_female_4.png"
+    },
+    {
+      "key": "player_vanguard_female_4_down",
+      "path": "Sprites/player_vanguard_female_4_down.png"
+    },
+    {
+      "key": "player_vanguard_female_4_side",
+      "path": "Sprites/player_vanguard_female_4_side.png"
+    },
+    {
+      "key": "player_vanguard_female_4_up",
+      "path": "Sprites/player_vanguard_female_4_up.png"
+    },
+    {
+      "key": "player_vanguard_female_5",
+      "path": "Sprites/player_vanguard_female_5.png"
+    },
+    {
+      "key": "player_vanguard_female_5_down",
+      "path": "Sprites/player_vanguard_female_5_down.png"
+    },
+    {
+      "key": "player_vanguard_female_5_side",
+      "path": "Sprites/player_vanguard_female_5_side.png"
+    },
+    {
+      "key": "player_vanguard_female_5_up",
+      "path": "Sprites/player_vanguard_female_5_up.png"
+    },
+    {
+      "key": "player_vanguard_female_6",
+      "path": "Sprites/player_vanguard_female_6.png"
+    },
+    {
+      "key": "player_vanguard_female_6_down",
+      "path": "Sprites/player_vanguard_female_6_down.png"
+    },
+    {
+      "key": "player_vanguard_female_6_side",
+      "path": "Sprites/player_vanguard_female_6_side.png"
+    },
+    {
+      "key": "player_vanguard_female_6_up",
+      "path": "Sprites/player_vanguard_female_6_up.png"
+    },
+    {
+      "key": "player_vanguard_female_7",
+      "path": "Sprites/player_vanguard_female_7.png"
+    },
+    {
+      "key": "player_vanguard_female_7_down",
+      "path": "Sprites/player_vanguard_female_7_down.png"
+    },
+    {
+      "key": "player_vanguard_female_7_side",
+      "path": "Sprites/player_vanguard_female_7_side.png"
+    },
+    {
+      "key": "player_vanguard_female_7_up",
+      "path": "Sprites/player_vanguard_female_7_up.png"
+    },
+    {
+      "key": "player_vanguard_female_8",
+      "path": "Sprites/player_vanguard_female_8.png"
+    },
+    {
+      "key": "player_vanguard_female_8_down",
+      "path": "Sprites/player_vanguard_female_8_down.png"
+    },
+    {
+      "key": "player_vanguard_female_8_side",
+      "path": "Sprites/player_vanguard_female_8_side.png"
+    },
+    {
+      "key": "player_vanguard_female_8_up",
+      "path": "Sprites/player_vanguard_female_8_up.png"
+    },
+    {
+      "key": "player_vanguard_male_1",
+      "path": "Sprites/player_vanguard_male_1.png"
+    },
+    {
+      "key": "player_vanguard_male_1_down",
+      "path": "Sprites/player_vanguard_male_1_down.png"
+    },
+    {
+      "key": "player_vanguard_male_1_side",
+      "path": "Sprites/player_vanguard_male_1_side.png"
+    },
+    {
+      "key": "player_vanguard_male_1_up",
+      "path": "Sprites/player_vanguard_male_1_up.png"
+    },
+    {
+      "key": "player_vanguard_male_2",
+      "path": "Sprites/player_vanguard_male_2.png"
+    },
+    {
+      "key": "player_vanguard_male_2_down",
+      "path": "Sprites/player_vanguard_male_2_down.png"
+    },
+    {
+      "key": "player_vanguard_male_2_side",
+      "path": "Sprites/player_vanguard_male_2_side.png"
+    },
+    {
+      "key": "player_vanguard_male_2_up",
+      "path": "Sprites/player_vanguard_male_2_up.png"
+    },
+    {
+      "key": "player_vanguard_male_3",
+      "path": "Sprites/player_vanguard_male_3.png"
+    },
+    {
+      "key": "player_vanguard_male_3_down",
+      "path": "Sprites/player_vanguard_male_3_down.png"
+    },
+    {
+      "key": "player_vanguard_male_3_side",
+      "path": "Sprites/player_vanguard_male_3_side.png"
+    },
+    {
+      "key": "player_vanguard_male_3_up",
+      "path": "Sprites/player_vanguard_male_3_up.png"
+    },
+    {
+      "key": "player_vanguard_male_4",
+      "path": "Sprites/player_vanguard_male_4.png"
+    },
+    {
+      "key": "player_vanguard_male_4_down",
+      "path": "Sprites/player_vanguard_male_4_down.png"
+    },
+    {
+      "key": "player_vanguard_male_4_side",
+      "path": "Sprites/player_vanguard_male_4_side.png"
+    },
+    {
+      "key": "player_vanguard_male_4_up",
+      "path": "Sprites/player_vanguard_male_4_up.png"
+    },
+    {
+      "key": "player_vanguard_male_5",
+      "path": "Sprites/player_vanguard_male_5.png"
+    },
+    {
+      "key": "player_vanguard_male_5_down",
+      "path": "Sprites/player_vanguard_male_5_down.png"
+    },
+    {
+      "key": "player_vanguard_male_5_side",
+      "path": "Sprites/player_vanguard_male_5_side.png"
+    },
+    {
+      "key": "player_vanguard_male_5_up",
+      "path": "Sprites/player_vanguard_male_5_up.png"
+    },
+    {
+      "key": "player_vanguard_male_6",
+      "path": "Sprites/player_vanguard_male_6.png"
+    },
+    {
+      "key": "player_vanguard_male_6_down",
+      "path": "Sprites/player_vanguard_male_6_down.png"
+    },
+    {
+      "key": "player_vanguard_male_6_side",
+      "path": "Sprites/player_vanguard_male_6_side.png"
+    },
+    {
+      "key": "player_vanguard_male_6_up",
+      "path": "Sprites/player_vanguard_male_6_up.png"
+    },
+    {
+      "key": "player_vanguard_male_7",
+      "path": "Sprites/player_vanguard_male_7.png"
+    },
+    {
+      "key": "player_vanguard_male_7_down",
+      "path": "Sprites/player_vanguard_male_7_down.png"
+    },
+    {
+      "key": "player_vanguard_male_7_side",
+      "path": "Sprites/player_vanguard_male_7_side.png"
+    },
+    {
+      "key": "player_vanguard_male_7_up",
+      "path": "Sprites/player_vanguard_male_7_up.png"
+    },
+    {
+      "key": "player_vanguard_male_8",
+      "path": "Sprites/player_vanguard_male_8.png"
+    },
+    {
+      "key": "player_vanguard_male_8_down",
+      "path": "Sprites/player_vanguard_male_8_down.png"
+    },
+    {
+      "key": "player_vanguard_male_8_side",
+      "path": "Sprites/player_vanguard_male_8_side.png"
+    },
+    {
+      "key": "player_vanguard_male_8_up",
+      "path": "Sprites/player_vanguard_male_8_up.png"
+    },
+    {
+      "key": "player_vanguard_side",
+      "path": "Sprites/player_vanguard_side.png"
+    },
+    {
+      "key": "player_vanguard_up",
+      "path": "Sprites/player_vanguard_up.png"
+    },
+    {
+      "key": "player_witchhunter",
+      "path": "Sprites/player_witchhunter.png"
+    },
+    {
+      "key": "player_witchhunter_down",
+      "path": "Sprites/player_witchhunter_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_1",
+      "path": "Sprites/player_witchhunter_female_1.png"
+    },
+    {
+      "key": "player_witchhunter_female_1_down",
+      "path": "Sprites/player_witchhunter_female_1_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_1_side",
+      "path": "Sprites/player_witchhunter_female_1_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_1_up",
+      "path": "Sprites/player_witchhunter_female_1_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_2",
+      "path": "Sprites/player_witchhunter_female_2.png"
+    },
+    {
+      "key": "player_witchhunter_female_2_down",
+      "path": "Sprites/player_witchhunter_female_2_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_2_side",
+      "path": "Sprites/player_witchhunter_female_2_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_2_up",
+      "path": "Sprites/player_witchhunter_female_2_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_3",
+      "path": "Sprites/player_witchhunter_female_3.png"
+    },
+    {
+      "key": "player_witchhunter_female_3_down",
+      "path": "Sprites/player_witchhunter_female_3_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_3_side",
+      "path": "Sprites/player_witchhunter_female_3_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_3_up",
+      "path": "Sprites/player_witchhunter_female_3_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_4",
+      "path": "Sprites/player_witchhunter_female_4.png"
+    },
+    {
+      "key": "player_witchhunter_female_4_down",
+      "path": "Sprites/player_witchhunter_female_4_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_4_side",
+      "path": "Sprites/player_witchhunter_female_4_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_4_up",
+      "path": "Sprites/player_witchhunter_female_4_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_5",
+      "path": "Sprites/player_witchhunter_female_5.png"
+    },
+    {
+      "key": "player_witchhunter_female_5_down",
+      "path": "Sprites/player_witchhunter_female_5_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_5_side",
+      "path": "Sprites/player_witchhunter_female_5_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_5_up",
+      "path": "Sprites/player_witchhunter_female_5_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_6",
+      "path": "Sprites/player_witchhunter_female_6.png"
+    },
+    {
+      "key": "player_witchhunter_female_6_down",
+      "path": "Sprites/player_witchhunter_female_6_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_6_side",
+      "path": "Sprites/player_witchhunter_female_6_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_6_up",
+      "path": "Sprites/player_witchhunter_female_6_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_7",
+      "path": "Sprites/player_witchhunter_female_7.png"
+    },
+    {
+      "key": "player_witchhunter_female_7_down",
+      "path": "Sprites/player_witchhunter_female_7_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_7_side",
+      "path": "Sprites/player_witchhunter_female_7_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_7_up",
+      "path": "Sprites/player_witchhunter_female_7_up.png"
+    },
+    {
+      "key": "player_witchhunter_female_8",
+      "path": "Sprites/player_witchhunter_female_8.png"
+    },
+    {
+      "key": "player_witchhunter_female_8_down",
+      "path": "Sprites/player_witchhunter_female_8_down.png"
+    },
+    {
+      "key": "player_witchhunter_female_8_side",
+      "path": "Sprites/player_witchhunter_female_8_side.png"
+    },
+    {
+      "key": "player_witchhunter_female_8_up",
+      "path": "Sprites/player_witchhunter_female_8_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_1",
+      "path": "Sprites/player_witchhunter_male_1.png"
+    },
+    {
+      "key": "player_witchhunter_male_1_down",
+      "path": "Sprites/player_witchhunter_male_1_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_1_side",
+      "path": "Sprites/player_witchhunter_male_1_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_1_up",
+      "path": "Sprites/player_witchhunter_male_1_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_2",
+      "path": "Sprites/player_witchhunter_male_2.png"
+    },
+    {
+      "key": "player_witchhunter_male_2_down",
+      "path": "Sprites/player_witchhunter_male_2_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_2_side",
+      "path": "Sprites/player_witchhunter_male_2_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_2_up",
+      "path": "Sprites/player_witchhunter_male_2_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_3",
+      "path": "Sprites/player_witchhunter_male_3.png"
+    },
+    {
+      "key": "player_witchhunter_male_3_down",
+      "path": "Sprites/player_witchhunter_male_3_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_3_side",
+      "path": "Sprites/player_witchhunter_male_3_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_3_up",
+      "path": "Sprites/player_witchhunter_male_3_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_4",
+      "path": "Sprites/player_witchhunter_male_4.png"
+    },
+    {
+      "key": "player_witchhunter_male_4_down",
+      "path": "Sprites/player_witchhunter_male_4_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_4_side",
+      "path": "Sprites/player_witchhunter_male_4_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_4_up",
+      "path": "Sprites/player_witchhunter_male_4_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_5",
+      "path": "Sprites/player_witchhunter_male_5.png"
+    },
+    {
+      "key": "player_witchhunter_male_5_down",
+      "path": "Sprites/player_witchhunter_male_5_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_5_side",
+      "path": "Sprites/player_witchhunter_male_5_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_5_up",
+      "path": "Sprites/player_witchhunter_male_5_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_6",
+      "path": "Sprites/player_witchhunter_male_6.png"
+    },
+    {
+      "key": "player_witchhunter_male_6_down",
+      "path": "Sprites/player_witchhunter_male_6_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_6_side",
+      "path": "Sprites/player_witchhunter_male_6_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_6_up",
+      "path": "Sprites/player_witchhunter_male_6_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_7",
+      "path": "Sprites/player_witchhunter_male_7.png"
+    },
+    {
+      "key": "player_witchhunter_male_7_down",
+      "path": "Sprites/player_witchhunter_male_7_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_7_side",
+      "path": "Sprites/player_witchhunter_male_7_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_7_up",
+      "path": "Sprites/player_witchhunter_male_7_up.png"
+    },
+    {
+      "key": "player_witchhunter_male_8",
+      "path": "Sprites/player_witchhunter_male_8.png"
+    },
+    {
+      "key": "player_witchhunter_male_8_down",
+      "path": "Sprites/player_witchhunter_male_8_down.png"
+    },
+    {
+      "key": "player_witchhunter_male_8_side",
+      "path": "Sprites/player_witchhunter_male_8_side.png"
+    },
+    {
+      "key": "player_witchhunter_male_8_up",
+      "path": "Sprites/player_witchhunter_male_8_up.png"
+    },
+    {
+      "key": "player_witchhunter_side",
+      "path": "Sprites/player_witchhunter_side.png"
+    },
+    {
+      "key": "player_witchhunter_up",
+      "path": "Sprites/player_witchhunter_up.png"
+    },
+    {
+      "key": "sfx_backstab_critical",
+      "path": "Audio/sfx_backstab_critical.wav"
+    },
+    {
+      "key": "sfx_backstep",
+      "path": "Audio/sfx_backstep.wav"
+    },
+    {
+      "key": "sfx_block_thud",
+      "path": "Audio/sfx_block_thud.wav"
+    },
+    {
+      "key": "sfx_bow_shoot",
+      "path": "Audio/sfx_bow_shoot.wav"
+    },
+    {
+      "key": "sfx_dodge",
+      "path": "Audio/sfx_dodge.wav"
+    },
+    {
+      "key": "sfx_dread_rattled",
+      "path": "Audio/sfx_dread_rattled.wav"
+    },
+    {
+      "key": "sfx_dread_terrified",
+      "path": "Audio/sfx_dread_terrified.wav"
+    },
+    {
+      "key": "sfx_enemy_attack_windup",
+      "path": "Audio/sfx_enemy_attack_windup.wav"
+    },
+    {
+      "key": "sfx_entity_die",
+      "path": "Audio/sfx_entity_die.wav"
+    },
+    {
+      "key": "sfx_guard_break",
+      "path": "Audio/sfx_guard_break.wav"
+    },
+    {
+      "key": "sfx_guard_clank",
+      "path": "Audio/sfx_guard_clank.wav"
+    },
+    {
+      "key": "sfx_hit_heavy",
+      "path": "Audio/sfx_hit_heavy.wav"
+    },
+    {
+      "key": "sfx_hit_light",
+      "path": "Audio/sfx_hit_light.wav"
+    },
+    {
+      "key": "sfx_item_pickup",
+      "path": "Audio/sfx_item_pickup.wav"
+    },
+    {
+      "key": "sfx_lantern_toggle",
+      "path": "Audio/sfx_lantern_toggle.wav"
+    },
+    {
+      "key": "sfx_lore_discover",
+      "path": "Audio/sfx_lore_discover.wav"
+    },
+    {
+      "key": "sfx_parry",
+      "path": "Audio/sfx_parry.wav"
+    },
+    {
+      "key": "sfx_phantom_breath",
+      "path": "Audio/sfx_phantom_breath.wav"
+    },
+    {
+      "key": "sfx_phantom_footstep",
+      "path": "Audio/sfx_phantom_footstep.wav"
+    },
+    {
+      "key": "sfx_phantom_whisper",
+      "path": "Audio/sfx_phantom_whisper.wav"
+    },
+    {
+      "key": "sfx_portal_enter",
+      "path": "Audio/sfx_portal_enter.wav"
+    },
+    {
+      "key": "sfx_step_camp",
+      "path": "Audio/sfx_step_camp.wav"
+    },
+    {
+      "key": "sfx_step_swamp",
+      "path": "Audio/sfx_step_swamp.wav"
+    },
+    {
+      "key": "sfx_step_woods",
+      "path": "Audio/sfx_step_woods.wav"
+    },
+    {
+      "key": "sfx_sword_swing",
+      "path": "Audio/sfx_sword_swing.wav"
+    },
+    {
+      "key": "sfx_telegraph_glint",
+      "path": "Audio/sfx_telegraph_glint.wav"
+    },
+    {
+      "key": "shd_iron",
+      "path": "Sprites/shd_iron.png"
+    },
+    {
+      "key": "wall_camp",
+      "path": "Sprites/wall_camp.png"
+    },
+    {
+      "key": "wall_swamp",
+      "path": "Sprites/wall_swamp.png"
+    },
+    {
+      "key": "wall_woods",
+      "path": "Sprites/wall_woods.png"
+    },
+    {
+      "key": "world_campfire",
+      "path": "Sprites/world_campfire.png"
+    },
+    {
+      "key": "world_portal",
+      "path": "Sprites/world_portal.png"
+    },
+    {
+      "key": "world_wall",
+      "path": "Sprites/world_wall.png"
+    },
+    {
+      "key": "wpn_bow",
+      "path": "Sprites/wpn_bow.png"
+    },
+    {
+      "key": "wpn_crossbow",
+      "path": "Sprites/wpn_crossbow.png"
+    },
+    {
+      "key": "wpn_dagger",
+      "path": "Sprites/wpn_dagger.png"
+    },
+    {
+      "key": "wpn_halberd",
+      "path": "Sprites/wpn_halberd.png"
+    },
+    {
+      "key": "wpn_lantern",
+      "path": "Sprites/wpn_lantern.png"
+    },
+    {
+      "key": "wpn_staff",
+      "path": "Sprites/wpn_staff.png"
+    },
+    {
+      "key": "wpn_sword",
+      "path": "Sprites/wpn_sword.png"
+    },
+    {
+      "key": "zone_camp_ground",
+      "path": "Sprites/zone_camp_ground.png"
+    },
+    {
+      "key": "zone_swamp_ground",
+      "path": "Sprites/zone_swamp_ground.png"
+    },
+    {
+      "key": "zone_woods_ground",
+      "path": "Sprites/zone_woods_ground.png"
+    }
   ]
 }

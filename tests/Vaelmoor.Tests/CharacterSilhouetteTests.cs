@@ -37,7 +37,7 @@ public sealed class CharacterSilhouetteTests : IDisposable
     {
         List<string> keys = BuildExpectedPlayerKeys();
 
-        Assert.Equal(84, keys.Count);
+        Assert.Equal(204, keys.Count);
 
         foreach (string key in keys)
         {
@@ -79,7 +79,7 @@ public sealed class CharacterSilhouetteTests : IDisposable
     [InlineData("witchhunter", "side")]
     public void MaleAndFemaleSilhouettesDifferWithIdenticalFootAnchor(string characterClass, string direction)
     {
-        for (int variant = 1; variant <= 3; variant++)
+        for (int variant = 1; variant <= 8; variant++)
         {
             string maleKey = $"player_{characterClass}_male_{variant}_{direction}";
             string femaleKey = $"player_{characterClass}_female_{variant}_{direction}";
@@ -142,7 +142,7 @@ public sealed class CharacterSilhouetteTests : IDisposable
         Dictionary<string, string> firstHashes = HashPlayerSprites(_temporaryDirectory);
         Dictionary<string, string> shippedHashes = HashPlayerSprites(_spriteDirectory);
 
-        Assert.Equal(84, firstHashes.Count);
+        Assert.Equal(204, firstHashes.Count);
         Assert.Equal(shippedHashes.Keys.OrderBy(key => key, StringComparer.Ordinal), firstHashes.Keys.OrderBy(key => key, StringComparer.Ordinal));
 
         foreach ((string key, string hash) in firstHashes)
@@ -176,7 +176,7 @@ public sealed class CharacterSilhouetteTests : IDisposable
 
             foreach (string gender in new[] { "male", "female" })
             {
-                for (int variant = 1; variant <= 3; variant++)
+                for (int variant = 1; variant <= 8; variant++)
                 {
                     keys.Add($"player_{characterClass}_{gender}_{variant}");
 

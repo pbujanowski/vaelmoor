@@ -2486,28 +2486,43 @@ def build_sprites() -> dict[str, Canvas]:
         face=SKIN,
     )
 
-    # Gendered player sprites with three appearance variants per class (T10.7).
+    # Gendered player sprites with eight appearance presets per class (T12.2).
     profile_palettes = {
         "vanguard": (
             (CRIMSON_DARK, CRIMSON, ASH),
             (SLATE, CRIMSON, BONE_DARK),
             (CRIMSON_DARK, AMBER, LEATHER),
+            (SLATE, AMBER, ASH_DARK),
+            (CRIMSON_DARK, BONE, LEATHER_LIGHT),
+            (SLATE, CRIMSON_DARK, ASH),
+            (CRIMSON, AMBER, BONE),
+            (SLATE, BONE_DARK, LEATHER),
         ),
         "stalker": (
             (MOSS_DARK, CRIMSON_DARK, ASH_DARK),
             (SLATE, MOSS, BONE_DARK),
             (MOSS_DARK, LEATHER_LIGHT, ASH),
+            (SLATE, LEATHER, BONE),
+            (MOSS_DARK, AMBER, ASH_DARK),
+            (SLATE, CRIMSON, LEATHER_LIGHT),
+            (MOSS, BONE_DARK, ASH),
+            (SLATE, MOSS_DARK, LEATHER),
         ),
         "witchhunter": (
             ((0x3A, 0x33, 0x39), CRIMSON, ASH_DARK),
             ((0x3A, 0x33, 0x39), AMBER, BONE_DARK),
             (SLATE, CRIMSON, ASH),
+            ((0x3A, 0x33, 0x39), BONE, LEATHER_LIGHT),
+            (SLATE, AMBER, ASH_DARK),
+            ((0x3A, 0x33, 0x39), LEATHER, BONE),
+            (SLATE, CRIMSON_DARK, ASH),
+            ((0x3A, 0x33, 0x39), BONE_DARK, LEATHER),
         ),
     }
 
     for class_name in ("vanguard", "stalker", "witchhunter"):
         for gender_name, is_female in (("male", False), ("female", True)):
-            for variant_index in range(3):
+            for variant_index in range(8):
                 variant_num = variant_index + 1
                 cloak_color, trim_color, hair_color = profile_palettes[class_name][variant_index]
 
