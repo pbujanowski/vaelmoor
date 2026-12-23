@@ -7,8 +7,10 @@ namespace Vaelmoor;
 /// Owns the fixed-virtual-height backbuffer and the aspect-aware virtual width (T7.7), so the game renders
 /// crisply on 16:9 monitors, 16:10 handhelds (Steam Deck) and ultrawide displays. The virtual canvas is always
 /// <see cref="BaseVirtualHeight"/> pixels high; its width follows the window aspect ratio and is clamped to
-/// <see cref="MinVirtualWidth"/>..<see cref="MaxVirtualWidth"/>. The backbuffer is always presented with
-/// <see cref="SamplerState.PointClamp"/> to preserve pixel-art crispness.
+/// <see cref="MinVirtualWidth"/>..<see cref="MaxVirtualWidth"/>. At 1920x1080 the canvas is presented 1:1 and at
+/// 3840x2160 at an exact integer 2x; 1280x800 (16:10) is the documented nearest-neighbour fallback, presenting the
+/// 1728x1080 canvas at 0.7407x. The backbuffer is always presented with <see cref="SamplerState.PointClamp"/> to
+/// preserve pixel-art crispness (T7.7, T13.1).
 /// </summary>
 public sealed class ViewportManager : IDisposable
 {
@@ -91,7 +93,7 @@ public sealed class ViewportManager : IDisposable
                 return Rectangle.Empty;
             }
 
-            float scale = MathF.Min(WindowWidth / (float)VirtualWidth, WindowHeight / (float)VirtualHeight);
+            float scale = GetPresentationScale(WindowWidth, WindowHeight);
             int width = Math.Max(1, (int)MathF.Round(VirtualWidth * scale));
             int height = Math.Max(1, (int)MathF.Round(VirtualHeight * scale));
             return new Rectangle((WindowWidth - width) / 2, (WindowHeight - height) / 2, width, height);
@@ -139,6 +141,21 @@ public sealed class ViewportManager : IDisposable
 
         int width = (int)Math.Round(BaseVirtualHeight * aspectRatio);
         return Math.Clamp(width, MinVirtualWidth, MaxVirtualWidth);
+    }
+
+    /// <summary>
+    /// Uniform scale from virtual-canvas pixels to window pixels: <c>1</c> at 1920x1080, <c>2</c> at 3840x2160,
+    /// and <c>0.7407</c> for the 1280x800 16:10 nearest-neighbour fallback (T13.1).
+    /// </summary>
+    public static float GetPresentationScale(int windowWidth, int windowHeight)
+    {
+        if (windowWidth <= 0 || windowHeight <= 0)
+        {
+            return 1f;
+        }
+
+        int virtualWidth = ComputeVirtualWidth(windowWidth, windowHeight);
+        return MathF.Min(windowWidth / (float)virtualWidth, windowHeight / (float)BaseVirtualHeight);
     }
 
     /// <summary>Virtual width for a window size. Invalid sizes fall back to the 16:9 canvas.</summary>
@@ -220,7 +237,7 @@ public sealed class ViewportManager : IDisposable
         }
 
         int virtualWidth = ComputeVirtualWidth(windowWidth, windowHeight);
-        float scale = MathF.Min(windowWidth / (float)virtualWidth, windowHeight / (float)BaseVirtualHeight);
+        float scale = GetPresentationScale(windowWidth, windowHeight);
         int destinationWidth = Math.Max(1, (int)MathF.Round(virtualWidth * scale));
         int destinationHeight = Math.Max(1, (int)MathF.Round(BaseVirtualHeight * scale));
         float offsetX = (windowWidth - destinationWidth) * 0.5f;

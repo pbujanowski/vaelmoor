@@ -14,8 +14,14 @@ public sealed class Camera2D
     /// <summary>Virtual viewport height at the 1080p HD rendering target (T7.1).</summary>
     public const int VirtualHeight = ViewportManager.BaseVirtualHeight;
 
-    /// <summary>Base camera zoom at 1080p so 128px textures map near-1:1 while preserving the 64u tactical view.</summary>
-    public const float DefaultZoom = 1.5f;
+    /// <summary>Source art density: one world unit covers two source texels (128 px art over a 64 u tile, T13.1).</summary>
+    public const float SourceTexelsPerWorldUnit = 2f;
+
+    /// <summary>
+    /// Default camera zoom at 1080p: one source texel maps to one virtual pixel, which is one presented screen
+    /// pixel at 1920x1080 and two integer screen pixels at 3840x2160 (T13.1).
+    /// </summary>
+    public const float DefaultZoom = SourceTexelsPerWorldUnit;
 
     /// <summary>Smoothing sharpness per second. Higher values follow faster.</summary>
     public const float DefaultSmoothing = 8f;
@@ -44,7 +50,7 @@ public sealed class Camera2D
     /// <summary>Center of the view in world pixels.</summary>
     public Vector2 Position { get; set; }
 
-    /// <summary>Zoom factor; <see cref="DefaultZoom"/> (<c>1.5</c>) maps 1 world unit to 1.5 screen pixels at 1080p.</summary>
+    /// <summary>Zoom factor; <see cref="DefaultZoom"/> (<c>2</c>) maps 1 world unit to 2 virtual screen pixels at 1080p.</summary>
     public float Zoom { get; set; } = DefaultZoom;
 
     /// <summary>Follow sharpness per second.</summary>
@@ -133,6 +139,7 @@ public sealed class Camera2D
     /// <summary>
     /// Snaps a continuous world position to the screen-pixel grid of the given zoom without touching the
     /// simulation: <c>Round(p * zoom) / zoom</c> lands exactly on a whole screen pixel after scaling.
+    /// With <see cref="DefaultZoom"/> the grid is also the source-texel grid (<c>0.5 u</c>).
     /// </summary>
     public static Vector2 SnapToPixelGrid(Vector2 worldPosition, float zoom)
     {
@@ -143,12 +150,22 @@ public sealed class Camera2D
             MathF.Round(worldPosition.Y * safeZoom) / safeZoom);
     }
 
-    /// <summary>World-to-screen matrix that centers <see cref="Position"/> on the viewport.</summary>
+    /// <summary>
+    /// Current camera center including shake, snapped to the final virtual-pixel grid. The view matrix,
+    /// overlay projection and tests share this value so nothing renders between whole screen pixels (T13.1).
+    /// </summary>
+    public Vector2 GetSnappedPosition()
+    {
+        float zoom = Zoom > 0.01f ? Zoom : 0.01f;
+        return SnapToPixelGrid(Position + _shakeOffset, zoom);
+    }
+
+    /// <summary>World-to-screen matrix that centers the snapped <see cref="Position"/> on the viewport.</summary>
     public Matrix GetViewMatrix()
     {
-        // Snap the camera translation to the virtual pixel grid; Position itself stays sub-pixel smooth.
+        // Snap the camera translation (including shake) to the virtual pixel grid; Position stays sub-pixel smooth.
         float zoom = Zoom > 0.01f ? Zoom : 0.01f;
-        Vector2 snapped = SnapToPixelGrid(Position + _shakeOffset, zoom);
+        Vector2 snapped = GetSnappedPosition();
 
         float translationX = (-snapped.X * zoom) + (ViewportWidth * 0.5f);
         float translationY = (-snapped.Y * zoom) + (ViewportHeight * 0.5f);
