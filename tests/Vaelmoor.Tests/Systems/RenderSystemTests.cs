@@ -94,7 +94,26 @@ public sealed class RenderSystemTests
     {
         // Bosses keep their authored footprint for T8.3; crafted small frames (loot 16u) keep their size.
         Assert.Equal(new Point(128, 128), RenderSystem.GetWorldFrameSize("boss_mire_sovereign", 256, 256, new Point(128, 128)));
+        Assert.Equal(new Point(16, 16), RenderSystem.GetWorldFrameSize("loot_drop", 32, 32, new Point(16, 16)));
         Assert.Equal(new Point(16, 16), RenderSystem.GetWorldFrameSize("loot_drop", 128, 128, new Point(16, 16)));
+    }
+
+    [Fact]
+    public void DetachedGearWorldSizesMatchTheTwoPixelsPerUnitTier()
+    {
+        // T13.2: 64 px gear draws at 32 u so it shares the body density and lands on the pixel grid.
+        Assert.Equal(32f, RenderSystem.WeaponWorldSize, 3);
+        Assert.Equal(32f, RenderSystem.ShieldWorldSize, 3);
+        Assert.Equal(RenderSystem.WeaponTexturePixelSize, RenderSystem.WeaponWorldSize * Camera2D.DefaultZoom, 3);
+        Assert.Equal(
+            RenderSystem.WeaponWorldSize * Camera2D.DefaultZoom,
+            MathF.Round(RenderSystem.WeaponWorldSize * Camera2D.DefaultZoom),
+            3);
+
+        Vector2 anchor = RenderSystem.GetMainHandAnchor(FacingCardinal.Right);
+        Vector2 snapped = Camera2D.SnapToPixelGrid(anchor, Camera2D.DefaultZoom);
+
+        Assert.Equal(anchor, snapped);
     }
 
     [Fact]

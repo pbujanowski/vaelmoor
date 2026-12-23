@@ -15,17 +15,17 @@ namespace Vaelmoor.Systems;
 /// </summary>
 public sealed class RenderSystem : IDisposable
 {
-    /// <summary>Standard raw texture size in pixels (2x texel density over <see cref="WorldTileSize"/>, T7.1).</summary>
-    public const int TexturePixelSize = 128;
+    /// <summary>Standard raw texture size in pixels (2x texel density over <see cref="WorldTileSize"/>, T7.1/T13.2).</summary>
+    public const int TexturePixelSize = AssetResolution.CharacterCanvas;
 
     /// <summary>World-space tile size in world units; physics, colliders, lantern radii, and map coordinates stay 64u.</summary>
-    public const float WorldTileSize = 64f;
+    public const float WorldTileSize = AssetResolution.CharacterWorldFrame;
 
     /// <summary>Boss raw texture size in pixels (T7.1).</summary>
-    public const int BossTexturePixelSize = 256;
+    public const int BossTexturePixelSize = AssetResolution.BossCanvas;
 
     /// <summary>Detached weapon/shield raw texture size in pixels (T7.1).</summary>
-    public const int WeaponTexturePixelSize = 64;
+    public const int WeaponTexturePixelSize = AssetResolution.GearCanvas;
 
     /// <summary>Source texels per world unit: shared with <see cref="Camera2D.DefaultZoom"/> so 1080p is 1:1 (T13.1).</summary>
     public const float TexelsPerWorldUnit = Camera2D.SourceTexelsPerWorldUnit;
@@ -33,11 +33,11 @@ public sealed class RenderSystem : IDisposable
     /// <summary>World-space size of one source texel at the standard 128px texture density (T10.4, T13.1).</summary>
     public const float TexelWorldSize = 1f / TexelsPerWorldUnit;
 
-    /// <summary>World-space length of a detached weapon overlay (T7.1b).</summary>
-    public const float WeaponWorldSize = 26f;
+    /// <summary>World-space length of a detached weapon overlay: 64 px at the canonical 2 px/u tier (T13.2).</summary>
+    public const float WeaponWorldSize = AssetResolution.GearWorldFrame;
 
-    /// <summary>World-space size of a detached shield overlay (T7.1b).</summary>
-    public const float ShieldWorldSize = 20f;
+    /// <summary>World-space size of a detached shield overlay: 64 px at the canonical 2 px/u tier (T13.2).</summary>
+    public const float ShieldWorldSize = AssetResolution.GearWorldFrame;
 
     /// <summary>Thickness of the greybox line that replaces a missing weapon or shield overlay (T7.1b).</summary>
     public const float GearGreyboxThickness = 3f;

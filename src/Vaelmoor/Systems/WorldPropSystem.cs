@@ -72,7 +72,9 @@ public sealed class WorldPropSystem : ISystem
     private static readonly Color _oilFireTint = new(255, 140, 48);
     private static readonly Color _openGateTint = new(120, 220, 150, 255);
     private static readonly Color _closedGateTint = new(150, 140, 160, 255);
-    private static readonly Point _defaultFrame = new(64, 64);
+    private static readonly Point _defaultFrame = new(
+        AssetResolution.CharacterWorldFrame,
+        AssetResolution.CharacterWorldFrame);
 
     private readonly EntityManager _entities;
     private readonly EventBus _events;

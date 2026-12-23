@@ -1,4 +1,18 @@
 {
+  "resolution": {
+    "texelsPerWorldUnit": 2,
+    "rule": "canvas_px = world_frame_u * texelsPerWorldUnit per axis; sprite-sheet strips keep square cells",
+    "categories": [
+      { "prefix": "boss_", "canvas": 256, "worldFrame": 128 },
+      { "prefix": "wpn_", "canvas": 64, "worldFrame": 32 },
+      { "prefix": "shd_", "canvas": 64, "worldFrame": 32 },
+      { "prefix": "loot", "canvas": 32, "worldFrame": 16 },
+      { "prefix": "projectile", "canvas": 24, "worldFrame": 12 },
+      { "prefix": "*", "canvas": 128, "worldFrame": 64 }
+    ],
+    "exceptions": [],
+    "policy": "docs/ASSET_RESOLUTION_POLICY.md"
+  },
   "assets": [
     {
       "key": "ambient_camp",

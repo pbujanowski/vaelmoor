@@ -439,11 +439,14 @@ public static class ZoneLoaderService
     /// <summary>Collider size of a portal trigger in pixels.</summary>
     public const int PortalColliderSize = 48;
 
+    /// <summary>Sprite frame of a portal in pixels; one world tile at the canonical 2 px/u tier (T13.2).</summary>
+    public const int PortalSpriteFrameSize = AssetResolution.CharacterWorldFrame;
+
     /// <summary>Sprite key of every campfire; the renderer falls back to a warm greybox.</summary>
     public const string CampfireTextureKey = "world_campfire";
 
-    /// <summary>Frame size of a campfire sprite in pixels.</summary>
-    public const int CampfireFrameSize = 48;
+    /// <summary>Frame size of a campfire sprite in pixels; one world tile at the canonical 2 px/u tier (T13.2).</summary>
+    public const int CampfireFrameSize = AssetResolution.CharacterWorldFrame;
 
     /// <summary>Tint of a campfire, used as the greybox color when the sprite is missing.</summary>
     public static readonly Color CampfireTint = new(240, 150, 60);
@@ -1012,7 +1015,10 @@ public static class ZoneLoaderService
 
             entities.AddComponent(entity, new TransformComponent(center));
             entities.AddComponent(entity, new ColliderComponent(PortalColliderSize, PortalColliderSize, isSolid: false));
-            entities.AddComponent(entity, new SpriteComponent(PortalTextureKey, new Point(PortalColliderSize, PortalColliderSize), Color.White));
+            entities.AddComponent(entity, new SpriteComponent(
+                PortalTextureKey,
+                new Point(PortalSpriteFrameSize, PortalSpriteFrameSize),
+                Color.White));
             entities.AddComponent(entity, new ZonePortalComponent(
                 portal.TargetZoneId,
                 portal.TargetEntryTag,

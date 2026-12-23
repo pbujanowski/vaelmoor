@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 
 using Vaelmoor.Models;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 using Vaelmoor.Tests.Services;
 
 using Xunit;
@@ -267,6 +268,85 @@ public sealed class AssetIntegrityTests
                 header.Width == expectedSize && header.Height == expectedSize,
                 $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; expected {expectedSize}x{expectedSize}.");
         }
+    }
+
+    [Fact]
+    public void EverySpriteCanvasMatchesItsCategoryDensityOfTwoPixelsPerWorldUnit()
+    {
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture)
+            {
+                continue;
+            }
+
+            int expectedCanvas = AssetResolution.GetCanvasSize(entry.Key);
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+
+            Assert.True(
+                AssetResolution.HasCanonicalDensity(entry.Key),
+                $"Sprite '{entry.Key}' breaks the 2 px/u policy: canvas {expectedCanvas} px, world frame {AssetResolution.GetWorldFrameSize(entry.Key)} u.");
+            Assert.Equal(2f, AssetResolution.GetDensity(entry.Key), 3);
+            Assert.True(
+                header.Width == expectedCanvas && header.Height == expectedCanvas,
+                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; its category density requires {expectedCanvas}x{expectedCanvas} for a {AssetResolution.GetWorldFrameSize(entry.Key)} u frame.");
+        }
+    }
+
+    [Fact]
+    public void ManifestResolutionBlockMatchesTheCodePolicy()
+    {
+        string manifestPath = Path.Combine(_manifestDirectory, AssetManifest.ManifestFileName);
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifestPath));
+
+        Assert.True(document.RootElement.TryGetProperty("resolution", out System.Text.Json.JsonElement resolution));
+        Assert.Equal(AssetResolution.TexelsPerWorldUnit, resolution.GetProperty("texelsPerWorldUnit").GetInt32());
+        Assert.Empty(resolution.GetProperty("exceptions").EnumerateArray());
+
+        System.Text.Json.JsonElement categories = resolution.GetProperty("categories");
+
+        Assert.Equal(AssetResolution.BossCanvas, FindCategoryCanvas(categories, "boss_"));
+        Assert.Equal(AssetResolution.GearCanvas, FindCategoryCanvas(categories, "wpn_"));
+        Assert.Equal(AssetResolution.GearCanvas, FindCategoryCanvas(categories, "shd_"));
+        Assert.Equal(AssetResolution.LootCanvas, FindCategoryCanvas(categories, "loot"));
+        Assert.Equal(AssetResolution.ProjectileCanvas, FindCategoryCanvas(categories, "projectile"));
+        Assert.Equal(AssetResolution.CharacterCanvas, FindCategoryCanvas(categories, "*"));
+
+        foreach (System.Text.Json.JsonElement category in categories.EnumerateArray())
+        {
+            string prefix = category.GetProperty("prefix").GetString() ?? string.Empty;
+            int canvas = category.GetProperty("canvas").GetInt32();
+            int worldFrame = category.GetProperty("worldFrame").GetInt32();
+
+            Assert.Equal(AssetResolution.TexelsPerWorldUnit, canvas / worldFrame);
+            Assert.Equal(canvas / AssetResolution.TexelsPerWorldUnit, worldFrame);
+            Assert.Equal(
+                canvas,
+                string.Equals(prefix, "*", StringComparison.Ordinal) ? AssetResolution.CharacterCanvas : AssetResolution.GetCanvasSize(prefix));
+        }
+    }
+
+    [Fact]
+    public void DetachedGearUsesTheSameDensityAsTheCharacterBody()
+    {
+        Assert.Equal(AssetResolution.GearWorldFrame, RenderSystem.WeaponWorldSize, 3);
+        Assert.Equal(AssetResolution.GearWorldFrame, RenderSystem.ShieldWorldSize, 3);
+        Assert.Equal(AssetResolution.TexelsPerWorldUnit, RenderSystem.WeaponTexturePixelSize / RenderSystem.WeaponWorldSize, 3);
+        Assert.Equal(AssetResolution.TexelsPerWorldUnit, RenderSystem.TexturePixelSize / RenderSystem.WorldTileSize, 3);
+        Assert.Equal(RenderSystem.TexturePixelSize, RenderSystem.BossTexturePixelSize / 2);
+    }
+
+    private static int FindCategoryCanvas(System.Text.Json.JsonElement categories, string prefix)
+    {
+        foreach (System.Text.Json.JsonElement category in categories.EnumerateArray())
+        {
+            if (string.Equals(category.GetProperty("prefix").GetString(), prefix, StringComparison.Ordinal))
+            {
+                return category.GetProperty("canvas").GetInt32();
+            }
+        }
+
+        throw new Xunit.Sdk.XunitException($"Manifest resolution block has no category '{prefix}'.");
     }
 
     [Fact]
@@ -815,20 +895,7 @@ public sealed class AssetIntegrityTests
         }
     }
 
-    private static int GetExpectedCanvasSize(string key)
-    {
-        if (IsBoss(key))
-        {
-            return 256;
-        }
-
-        if (IsWeapon(key) || IsShield(key))
-        {
-            return 64;
-        }
-
-        return 128;
-    }
+    private static int GetExpectedCanvasSize(string key) => AssetResolution.GetCanvasSize(key);
 
     private static bool IsBoss(string key) =>
         key.StartsWith("boss_", StringComparison.OrdinalIgnoreCase);

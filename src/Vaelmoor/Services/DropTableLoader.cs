@@ -51,7 +51,7 @@ public static class DropTableLoader
 
     private const string ItemsFolderName = "Items";
 
-    private static readonly Point _lootFrameSize = new(16, 16);
+    private static readonly Point _lootFrameSize = new(AssetResolution.LootWorldFrame, AssetResolution.LootWorldFrame);
 
     private static readonly Color _lootTint = new(242, 206, 110);
 

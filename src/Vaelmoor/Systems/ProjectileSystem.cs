@@ -63,7 +63,9 @@ public sealed class ProjectileSystem : ISystem
     private const int InitialDestroyCapacity = 8;
 
     private static readonly Color _boltTint = new(240, 208, 120);
-    private static readonly Point _boltFrameSize = new(12, 12);
+    private static readonly Point _boltFrameSize = new(
+        AssetResolution.ProjectileWorldFrame,
+        AssetResolution.ProjectileWorldFrame);
 
     private readonly EntityManager _entities;
     private readonly ComponentPool<ProjectileComponent> _projectiles;
