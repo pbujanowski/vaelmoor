@@ -680,6 +680,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.PlayerName = _mainMenu.SelectedPlayerName;
         _save.PlayerGender = _mainMenu.SelectedGender;
         _save.AppearanceVariant = _mainMenu.SelectedAppearanceVariant - 1;
+        _save.ActiveSlotId = SaveService.CreateNewSlotId();
         _pendingSave = null;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)playerClass);

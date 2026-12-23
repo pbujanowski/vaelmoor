@@ -2,6 +2,7 @@ using System.Globalization;
 
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 using Vaelmoor.Components;
 using Vaelmoor.Models;
@@ -25,6 +26,7 @@ public enum MainMenuScreen
     Main = 0,
     ClassSelect = 1,
     Settings = 2,
+    SaveBrowser = 3,
 }
 
 /// <summary>Decision returned by <see cref="MainMenuOverlay.Update"/> to the game router.</summary>
@@ -167,6 +169,12 @@ public sealed class MainMenuOverlay : IDisposable
     private string _previewDirectionLabel = "Front";
     private MenuNavigationHelper _navigation;
     private bool _disposed;
+
+    private IReadOnlyList<SaveSlotSummary> _saveSlots = Array.Empty<SaveSlotSummary>();
+    private readonly List<string> _saveSlotLabels = new();
+    private int _selectedSaveSlot;
+    private bool _saveBrowserDeleteConfirm;
+    private bool _saveDeleteWasDown;
 
     public MainMenuOverlay(
         LocalizationService? localization = null,
@@ -438,6 +446,11 @@ public sealed class MainMenuOverlay : IDisposable
             return result;
         }
 
+        if (Screen == MainMenuScreen.SaveBrowser)
+        {
+            return UpdateSaveBrowser(step, input);
+        }
+
         int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
 
         if (vertical != 0)
@@ -469,12 +482,57 @@ public sealed class MainMenuOverlay : IDisposable
         {
             DrawClassSelect(viewport);
         }
+        else if (Screen == MainMenuScreen.SaveBrowser)
+        {
+            DrawSaveBrowser(viewport);
+        }
         else
         {
             DrawMain(viewport);
         }
 
         _spriteBatch.End();
+    }
+
+    private void DrawSaveBrowser(Point viewport)
+    {
+        Rectangle panel = new Rectangle(40, 40, viewport.X - 80, viewport.Y - 80);
+        _spriteBatch!.Draw(_pixel!, panel, _panelColor);
+        DrawBorder(panel, _panelBorderColor);
+
+        int y = panel.Y + PanelPadding;
+        string title = _localization?.Get("menu.saves.title") ?? string.Empty;
+        int titleWidth = HudRenderer.MeasureTextWidth(title);
+        HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, title, panel.X + ((panel.Width - titleWidth) / 2), y, _titleColor);
+        y += HudRenderer.LineHeight + HudRenderer.ScaleUi(8);
+
+        if (_saveSlots.Count == 0)
+        {
+            string empty = _localization?.Get("menu.saves.empty") ?? string.Empty;
+            int emptyWidth = HudRenderer.MeasureTextWidth(empty);
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, empty, panel.X + ((panel.Width - emptyWidth) / 2), y, _labelColor);
+        }
+        else
+        {
+            for (int i = 0; i < _saveSlotLabels.Count; i++)
+            {
+                Rectangle row = new Rectangle(panel.X + PanelPadding, y, panel.Width - (PanelPadding * 2), HudRenderer.LineHeight);
+
+                if (i == _selectedSaveSlot)
+                {
+                    _spriteBatch.Draw(_pixel!, new Rectangle(row.X - HudRenderer.ScaleUi(2), row.Y - HudRenderer.ScaleUi(1), row.Width + HudRenderer.ScaleUi(4), HudRenderer.LineHeight), _selectionColor);
+                }
+
+                HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _saveSlotLabels[i], row.X, row.Y, i == _selectedSaveSlot ? _titleColor : _labelColor);
+                y += HudRenderer.LineHeight + HudRenderer.ScaleUi(4);
+            }
+        }
+
+        string hint = _saveBrowserDeleteConfirm
+            ? (_localization?.Get("menu.saves.confirmDelete") ?? string.Empty)
+            : "Enter/A Load  X/Delete Delete  Esc/B Back";
+        int hintWidth = HudRenderer.MeasureTextWidth(hint);
+        HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, hint, panel.X + ((panel.Width - hintWidth) / 2), panel.Bottom - PanelPadding - HudRenderer.LineHeight, _hintColor);
     }
 
     public void Dispose()
@@ -623,6 +681,115 @@ public sealed class MainMenuOverlay : IDisposable
         }
     }
 
+    private void OpenSaveBrowser()
+    {
+        _saveSlots = _saveService is not null ? _saveService.ListSaves() : Array.Empty<SaveSlotSummary>();
+        _saveSlotLabels.Clear();
+
+        for (int i = 0; i < _saveSlots.Count; i++)
+        {
+            SaveSlotSummary slot = _saveSlots[i];
+            string zoneLabel = string.IsNullOrWhiteSpace(slot.LastCampfireZoneId) ? "VaelmoorCamp" : slot.LastCampfireZoneId;
+            _saveSlotLabels.Add(string.Format(
+                CultureInfo.InvariantCulture,
+                "{0}  {1}  LV {2}  {3}  {4:0}  NG+ {5}",
+                string.IsNullOrWhiteSpace(slot.PlayerName) ? "?" : slot.PlayerName,
+                slot.ClassId,
+                Math.Max(slot.Level, 1),
+                zoneLabel,
+                slot.PlayTimeSeconds,
+                Math.Max(slot.NewGamePlusCycle, 0)));
+        }
+
+        _selectedSaveSlot = 0;
+        _saveBrowserDeleteConfirm = false;
+        Screen = MainMenuScreen.SaveBrowser;
+        _navigation.Reset();
+    }
+
+    private MainMenuCommand UpdateSaveBrowser(float step, InputService input)
+    {
+        if (_saveSlots.Count == 0)
+        {
+            if (input.IsBackPressed || input.IsConfirmPressed)
+            {
+                Screen = MainMenuScreen.Main;
+                _navigation.Reset();
+            }
+
+            return MainMenuCommand.None;
+        }
+
+        if (_saveBrowserDeleteConfirm)
+        {
+            if (input.IsConfirmPressed)
+            {
+                if (_selectedSaveSlot >= 0 && _selectedSaveSlot < _saveSlots.Count)
+                {
+                    _saveService?.DeleteSlot(_saveSlots[_selectedSaveSlot].SlotId);
+                }
+
+                OpenSaveBrowser();
+                return MainMenuCommand.None;
+            }
+
+            if (input.IsBackPressed)
+            {
+                _saveBrowserDeleteConfirm = false;
+                _navigation.Reset();
+            }
+
+            return MainMenuCommand.None;
+        }
+
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
+
+        if (vertical != 0)
+        {
+            _selectedSaveSlot = (_selectedSaveSlot + vertical + _saveSlots.Count) % _saveSlots.Count;
+        }
+
+        if (input.IsConfirmPressed)
+        {
+            if (_selectedSaveSlot >= 0 && _selectedSaveSlot < _saveSlots.Count)
+            {
+                if (_saveService is not null)
+                {
+                    _saveService.ActiveSlotId = _saveSlots[_selectedSaveSlot].SlotId;
+                }
+
+                Screen = MainMenuScreen.Main;
+                _navigation.Reset();
+                return MainMenuCommand.Continue;
+            }
+        }
+
+        bool deletePressed = IsDeletePressed(input);
+
+        if (deletePressed)
+        {
+            _saveBrowserDeleteConfirm = true;
+            _navigation.Reset();
+        }
+
+        if (input.IsBackPressed)
+        {
+            Screen = MainMenuScreen.Main;
+            _navigation.Reset();
+        }
+
+        return MainMenuCommand.None;
+    }
+
+    private bool IsDeletePressed(InputService input)
+    {
+        KeyboardState keyboard = Keyboard.GetState();
+        bool down = keyboard.IsKeyDown(Keys.Delete) || keyboard.IsKeyDown(Keys.X);
+        bool pressed = down && !_saveDeleteWasDown;
+        _saveDeleteWasDown = down;
+        return pressed;
+    }
+
     private MainMenuCommand ActivateSelected()
     {
         MainMenuOption option = SelectedOption;
@@ -635,7 +802,8 @@ public sealed class MainMenuOverlay : IDisposable
         switch (option)
         {
             case MainMenuOption.Continue:
-                return MainMenuCommand.Continue;
+                OpenSaveBrowser();
+                return MainMenuCommand.None;
 
             case MainMenuOption.NewPilgrimage:
                 OpenClassSelect();

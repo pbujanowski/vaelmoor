@@ -450,5 +450,11 @@
   "menu.creator.appearance.witchhunter.female.8": "Grobowy Urok",
   "menu.creator.preview.down": "Przód",
   "menu.creator.preview.up": "Tył",
-  "menu.creator.preview.side": "Profil"
+  "menu.creator.preview.side": "Profil",
+  "menu.saves.title": "Wczytaj pielgrzymke",
+  "menu.saves.empty": "Brak zapisanych pielgrzymek.",
+  "menu.saves.load": "Wczytaj",
+  "menu.saves.delete": "Usun",
+  "menu.saves.confirmDelete": "Usunac te pielgrzymke?",
+  "menu.saves.slotSummary": "{0}  {1}  Poz. {2}  {3}  {4}  NG+ {5}"
 }

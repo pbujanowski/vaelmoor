@@ -450,5 +450,11 @@
   "menu.creator.appearance.witchhunter.female.8": "Grave Hexer",
   "menu.creator.preview.down": "Front",
   "menu.creator.preview.up": "Back",
-  "menu.creator.preview.side": "Profile"
+  "menu.creator.preview.side": "Profile",
+  "menu.saves.title": "Load Pilgrimage",
+  "menu.saves.empty": "No saved pilgrimages.",
+  "menu.saves.load": "Load",
+  "menu.saves.delete": "Delete",
+  "menu.saves.confirmDelete": "Delete this pilgrimage?",
+  "menu.saves.slotSummary": "{0}  {1}  LV {2}  {3}  {4}  NG+ {5}"
 }

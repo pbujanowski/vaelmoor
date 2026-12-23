@@ -148,6 +148,7 @@ public sealed class CharacterCreatorTests : IDisposable
             Assert.Equal(7, entities.GetPool<PlayerProfileComponent>().Get(player).AppearanceVariant);
             Assert.Equal("player_vanguard_female_8", entities.GetPool<SpriteComponent>().Get(player).TextureKey);
 
+            service.ActiveSlotId = string.Empty;
             File.WriteAllText(service.SaveFilePath, "{ \"version\": 1, \"classId\": \"Vanguard\" }");
             SaveData legacy = Assert.IsType<SaveData>(service.Load());
             Assert.Equal(0, legacy.AppearanceVariant);
