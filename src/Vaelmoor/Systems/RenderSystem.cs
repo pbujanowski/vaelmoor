@@ -27,8 +27,11 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Detached weapon/shield raw texture size in pixels (T7.1).</summary>
     public const int WeaponTexturePixelSize = 64;
 
-    /// <summary>World-space size of one source texel at the standard 128px texture density (T10.4).</summary>
-    public const float TexelWorldSize = WorldTileSize / TexturePixelSize;
+    /// <summary>Source texels per world unit: shared with <see cref="Camera2D.DefaultZoom"/> so 1080p is 1:1 (T13.1).</summary>
+    public const float TexelsPerWorldUnit = Camera2D.SourceTexelsPerWorldUnit;
+
+    /// <summary>World-space size of one source texel at the standard 128px texture density (T10.4, T13.1).</summary>
+    public const float TexelWorldSize = 1f / TexelsPerWorldUnit;
 
     /// <summary>World-space length of a detached weapon overlay (T7.1b).</summary>
     public const float WeaponWorldSize = 26f;
@@ -261,11 +264,14 @@ public sealed class RenderSystem : IDisposable
         return MathF.Max(isLanternLit ? zone.LanternLightRadius : zone.UnlitLightRadius, 0f);
     }
 
-    /// <summary>World position projected to screen pixels through the camera (T6.5).</summary>
+    /// <summary>
+    /// World position projected to screen pixels through the camera's snapped translation (T6.5, T13.1),
+    /// matching <see cref="Camera2D.GetViewMatrix"/> exactly so overlays cannot drift by sub-pixels.
+    /// </summary>
     public static Vector2 WorldToScreen(Vector2 worldPosition, Camera2D camera)
     {
-        Vector2 offset = worldPosition - (camera.Position + camera.ShakeOffset);
         float zoom = MathF.Max(camera.Zoom, 0.01f);
+        Vector2 offset = worldPosition - camera.GetSnappedPosition();
         return (offset * zoom) + new Vector2(camera.ViewportWidth * 0.5f, camera.ViewportHeight * 0.5f);
     }
 
@@ -309,8 +315,9 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
-    /// Snaps a world position to source-texel increments (<see cref="TexelWorldSize"/> = 0.5u at 128px density).
-    /// Used for floor tiles, whose integer 64u grid always lands on an exact texel boundary.
+    /// Snaps a world position to source-texel increments (<see cref="TexelWorldSize"/> = 0.5 u at 2 texels/unit).
+    /// At <see cref="Camera2D.DefaultZoom"/> this equals the screen-pixel grid; used for floor tiles, whose
+    /// integer 64u grid always lands on an exact texel and virtual-pixel boundary (T13.1).
     /// </summary>
     public static Vector2 SnapToTexelGrid(Vector2 position)
     {
@@ -918,11 +925,12 @@ public sealed class RenderSystem : IDisposable
         float zoom = MathF.Max(_camera.Zoom, 0.01f);
         float halfWidth = _camera.ViewportWidth / (2f * zoom);
         float halfHeight = _camera.ViewportHeight / (2f * zoom);
+        Vector2 cameraPosition = _camera.GetSnappedPosition();
         int tileSize = layout.TileSize;
-        int minX = Math.Clamp((int)MathF.Floor((_camera.Position.X - halfWidth) / tileSize), 0, layout.Width - 1);
-        int maxX = Math.Clamp((int)MathF.Ceiling((_camera.Position.X + halfWidth) / tileSize), 0, layout.Width - 1);
-        int minY = Math.Clamp((int)MathF.Floor((_camera.Position.Y - halfHeight) / tileSize), 0, layout.Height - 1);
-        int maxY = Math.Clamp((int)MathF.Ceiling((_camera.Position.Y + halfHeight) / tileSize), 0, layout.Height - 1);
+        int minX = Math.Clamp((int)MathF.Floor((cameraPosition.X - halfWidth) / tileSize), 0, layout.Width - 1);
+        int maxX = Math.Clamp((int)MathF.Ceiling((cameraPosition.X + halfWidth) / tileSize), 0, layout.Width - 1);
+        int minY = Math.Clamp((int)MathF.Floor((cameraPosition.Y - halfHeight) / tileSize), 0, layout.Height - 1);
+        int maxY = Math.Clamp((int)MathF.Ceiling((cameraPosition.Y + halfHeight) / tileSize), 0, layout.Height - 1);
         Texture2D? texture = ResolveTexture(floor.GroundTextureKey);
         Color greybox = GetGreyboxColor(floor.GroundTextureKey);
 

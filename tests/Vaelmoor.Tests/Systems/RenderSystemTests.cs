@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Systems;
@@ -15,6 +16,9 @@ public sealed class RenderSystemTests
         Assert.Equal(64f, RenderSystem.WorldTileSize);
         Assert.Equal(256, RenderSystem.BossTexturePixelSize);
         Assert.Equal(64, RenderSystem.WeaponTexturePixelSize);
+        Assert.Equal(2f, RenderSystem.TexelsPerWorldUnit, 3);
+        Assert.Equal(0.5f, RenderSystem.TexelWorldSize, 3);
+        Assert.Equal(RenderSystem.TexturePixelSize / RenderSystem.WorldTileSize, RenderSystem.TexelsPerWorldUnit, 3);
 
         Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(128, 128));
         Assert.Equal(new Point(256, 256), RenderSystem.GetTextureFrameSize(256, 256));
@@ -27,6 +31,53 @@ public sealed class RenderSystemTests
         Assert.Equal(
             new Rectangle(256, 0, 128, 128),
             RenderSystem.GetSourceRectangle(512, 128, RenderSystem.GetTextureFrameSize(512, 128), 2));
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 1f)]
+    [InlineData(3840, 2160, 2f)]
+    public void StandardAndBossTexturesMapToIntegerScreenPixelsAt1080pAnd4K(
+        int windowWidth,
+        int windowHeight,
+        float expectedScreenPixelsPerTexel)
+    {
+        ViewportManager viewport = new(windowWidth, windowHeight);
+        Camera2D camera = new(viewport.VirtualWidth, viewport.VirtualHeight);
+        Rectangle destination = viewport.PresentDestination;
+        float presentationScale = destination.Width / (float)viewport.VirtualWidth;
+        Point standardWorld = RenderSystem.GetWorldFrameSize("player_vanguard", 128, 128, new Point(64, 64));
+        Point bossWorld = RenderSystem.GetWorldFrameSize("boss_mire_sovereign", 256, 256, new Point(128, 128));
+
+        float standardScreen = standardWorld.X * camera.Zoom * presentationScale;
+        float bossScreen = bossWorld.X * camera.Zoom * presentationScale;
+        float standardPerTexel = standardScreen / RenderSystem.TexturePixelSize;
+        float bossPerTexel = bossScreen / RenderSystem.BossTexturePixelSize;
+
+        Assert.Equal(1920, viewport.VirtualWidth);
+        Assert.Equal(1080, viewport.VirtualHeight);
+        Assert.Equal(expectedScreenPixelsPerTexel, presentationScale, 3);
+        Assert.Equal(128f * expectedScreenPixelsPerTexel, standardScreen, 3);
+        Assert.Equal(256f * expectedScreenPixelsPerTexel, bossScreen, 3);
+        Assert.Equal(expectedScreenPixelsPerTexel, standardPerTexel, 3);
+        Assert.Equal(expectedScreenPixelsPerTexel, bossPerTexel, 3);
+        Assert.Equal(MathF.Round(standardScreen), standardScreen, 3);
+        Assert.Equal(MathF.Round(bossScreen), bossScreen, 3);
+    }
+
+    [Fact]
+    public void SixteenByTenHandheldFallbackRemainsCrispAndCoversTheViewport()
+    {
+        ViewportManager viewport = new(1280, 800);
+        Camera2D camera = new(viewport.VirtualWidth, viewport.VirtualHeight);
+        Point standardWorld = RenderSystem.GetWorldFrameSize("player_vanguard", 128, 128, new Point(64, 64));
+
+        Assert.Equal(1728, viewport.VirtualWidth);
+        Assert.Equal(new Rectangle(0, 0, 1280, 800), viewport.PresentDestination);
+        Assert.Equal(SamplerState.PointClamp, ViewportManager.BackBufferSampler);
+        Assert.Equal(1280f / 1728f, ViewportManager.GetPresentationScale(1280, 800), 4);
+        Assert.Equal(13.5f, viewport.VirtualWidth / (RenderSystem.WorldTileSize * camera.Zoom), 3);
+        Assert.Equal(64, standardWorld.X);
+        Assert.Equal(128f, standardWorld.X * camera.Zoom, 3);
     }
 
     [Fact]
@@ -438,18 +489,99 @@ public sealed class RenderSystemTests
     {
         Camera2D camera = new(1920, 1080);
         camera.SnapTo(new Vector2(3.333f, 7.777f));
+        camera.Shake(4f, 0.5f);
+        camera.UpdateShake(0.1f);
         Vector2 position = new(42.123f, 19.987f);
+        ZoneComponent zone = new("Test", ZoneKind.Dark, "", "", "", ambientDarkness: 0.8f, lanternLightRadius: 260f, unlitLightRadius: 90f);
 
         // Warm up JIT and the matrix math before measuring.
         _ = RenderSystem.GetSnappedDrawPosition(position, Vector2.One, camera.Zoom);
+        _ = camera.GetSnappedPosition();
         _ = camera.GetViewMatrix();
+        _ = RenderSystem.WorldToScreen(position, camera);
+        _ = Camera2D.SnapToPixelGrid(position, camera.Zoom);
+        _ = RenderSystem.SnapToTexelGrid(position);
+        _ = RenderSystem.GetLightRadius(in zone, isLanternLit: true);
+        _ = RenderSystem.GetDarknessTint(0.5f);
 
         long before = GC.GetAllocatedBytesForCurrentThread();
-        _ = RenderSystem.GetSnappedDrawPosition(position, Vector2.One, camera.Zoom);
-        _ = camera.GetViewMatrix();
+        for (int i = 0; i < 100; i++)
+        {
+            _ = RenderSystem.GetSnappedDrawPosition(position, Vector2.One, camera.Zoom);
+            _ = camera.GetSnappedPosition();
+            _ = camera.GetViewMatrix();
+            _ = RenderSystem.WorldToScreen(position, camera);
+            _ = Camera2D.SnapToPixelGrid(position, camera.Zoom);
+            _ = RenderSystem.SnapToTexelGrid(position);
+            _ = RenderSystem.GetLightRadius(in zone, isLanternLit: true);
+            _ = RenderSystem.GetDarknessTint(0.5f);
+        }
+
         long after = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Equal(0, after - before);
+    }
+
+    [Fact]
+    public void WorldToScreenMatchesTheViewMatrixDuringCameraShake()
+    {
+        Camera2D camera = new(1920, 1080)
+        {
+            Position = new Vector2(100.37f, -42.81f),
+        };
+        camera.Shake(8f, 0.5f);
+        Vector2 world = new(123.23f, -31.17f);
+
+        for (int i = 0; i < 10; i++)
+        {
+            camera.UpdateShake(1f / 60f);
+            Vector2 projected = RenderSystem.WorldToScreen(world, camera);
+            Vector2 byMatrix = Vector2.Transform(world, camera.GetViewMatrix());
+
+            Assert.Equal(byMatrix.X, projected.X, 3);
+            Assert.Equal(byMatrix.Y, projected.Y, 3);
+
+            Vector2 snappedWorld = Camera2D.SnapToPixelGrid(world, camera.Zoom);
+            Vector2 snappedScreen = RenderSystem.WorldToScreen(snappedWorld, camera);
+            Assert.Equal(MathF.Round(snappedScreen.X), snappedScreen.X, 3);
+            Assert.Equal(MathF.Round(snappedScreen.Y), snappedScreen.Y, 3);
+        }
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 960f)]
+    [InlineData(1280, 800, 864f)]
+    public void DarknessAndLightBoundsUseTheVirtualViewport(int windowWidth, int windowHeight, float expectedCenterX)
+    {
+        ViewportManager viewport = new(windowWidth, windowHeight);
+        Camera2D camera = new(viewport.VirtualWidth, viewport.VirtualHeight)
+        {
+            Position = new Vector2(500f, -200f),
+        };
+        ZoneComponent zone = new("Test", ZoneKind.Dark, "", "", "", ambientDarkness: 0.8f, lanternLightRadius: 260f, unlitLightRadius: 90f);
+
+        Vector2 center = RenderSystem.WorldToScreen(camera.Position, camera);
+        float litRadius = RenderSystem.GetLightRadius(in zone, isLanternLit: true);
+        float unlitRadius = RenderSystem.GetLightRadius(in zone, isLanternLit: false);
+        float screenRadius = litRadius * camera.Zoom;
+
+        Assert.Equal(expectedCenterX, center.X, 3);
+        Assert.Equal(540f, center.Y, 3);
+        Assert.Equal(260f, litRadius, 3);
+        Assert.Equal(90f, unlitRadius, 3);
+        Assert.Equal(520f, screenRadius, 3);
+
+        int r = (int)MathF.Ceiling(screenRadius);
+        int left = (int)MathF.Round(center.X) - r;
+        int right = (int)MathF.Round(center.X) + r;
+        int top = (int)MathF.Round(center.Y) - r;
+        int bottom = (int)MathF.Round(center.Y) + r;
+
+        Assert.InRange(left, 0, viewport.VirtualWidth);
+        Assert.InRange(right, 0, viewport.VirtualWidth);
+        Assert.InRange(top, 0, viewport.VirtualHeight);
+        Assert.InRange(bottom, 0, viewport.VirtualHeight);
+        Assert.Equal((byte)MathF.Round(0.8f * 255f), RenderSystem.GetDarknessTint(0.8f).A);
     }
 
     [Fact]

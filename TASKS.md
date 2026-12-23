@@ -98,6 +98,6 @@
 - [x] **T12.3:** Character Art QA Harness & Silhouette Readability
 
 ## Phase 13: Visual Fidelity, Texel Grid & World Art
-- [ ] **T13.1:** Integer Pixel Scale & Camera Framing (Texel-to-Screen Grid)
+- [x] **T13.1:** Integer Pixel Scale & Camera Framing (Texel-to-Screen Grid)
 - [ ] **T13.2:** Unified Asset Texel Density & Resolution Policy
 - [ ] **T13.3:** World & Environment Art Readability Pass (128px Tier)

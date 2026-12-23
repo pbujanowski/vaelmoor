@@ -307,7 +307,7 @@ public sealed class MultiZoneQuestlineTests
 
         Vector2 screen = RenderSystem.WorldToScreen(new Vector2(150f, 100f), camera);
 
-        Assert.Equal(1035f, screen.X, 3);
+        Assert.Equal(1060f, screen.X, 3);
         Assert.Equal(540f, screen.Y, 3);
     }
 

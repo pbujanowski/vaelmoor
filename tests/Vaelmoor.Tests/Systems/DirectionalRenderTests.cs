@@ -109,6 +109,24 @@ public sealed class DirectionalRenderTests
     }
 
     [Fact]
+    public void DefaultZoomMapsDirectionalSpritesAndGearToWholeScreenPixels()
+    {
+        Point standardFrame = RenderSystem.GetWorldFrameSize("player_vanguard", 128, 128, new Point(64, 64));
+        Point bossFrame = RenderSystem.GetWorldFrameSize("boss_mire_sovereign", 256, 256, new Point(128, 128));
+        Vector2 weaponAnchor = RenderSystem.GetMainHandAnchor(FacingCardinal.Right);
+        Vector2 shieldAnchor = RenderSystem.GetOffHandAnchor(FacingCardinal.Left);
+
+        Assert.Equal(128f, standardFrame.X * Camera2D.DefaultZoom, 3);
+        Assert.Equal(256f, bossFrame.X * Camera2D.DefaultZoom, 3);
+        Assert.Equal(RenderSystem.WeaponWorldSize * Camera2D.DefaultZoom, MathF.Round(RenderSystem.WeaponWorldSize * Camera2D.DefaultZoom), 3);
+        Assert.Equal(RenderSystem.ShieldWorldSize * Camera2D.DefaultZoom, MathF.Round(RenderSystem.ShieldWorldSize * Camera2D.DefaultZoom), 3);
+        Assert.Equal(weaponAnchor.X * Camera2D.DefaultZoom, MathF.Round(weaponAnchor.X * Camera2D.DefaultZoom), 3);
+        Assert.Equal(weaponAnchor.Y * Camera2D.DefaultZoom, MathF.Round(weaponAnchor.Y * Camera2D.DefaultZoom), 3);
+        Assert.Equal(shieldAnchor.X * Camera2D.DefaultZoom, MathF.Round(shieldAnchor.X * Camera2D.DefaultZoom), 3);
+        Assert.Equal(shieldAnchor.Y * Camera2D.DefaultZoom, MathF.Round(shieldAnchor.Y * Camera2D.DefaultZoom), 3);
+    }
+
+    [Fact]
     public void DirectionalRulesDoNotAllocateInSteadyState()
     {
         Vector2 diagonal = DirectionAt(48f);
