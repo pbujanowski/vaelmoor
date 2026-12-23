@@ -3,6 +3,7 @@ using System.Text;
 
 using Microsoft.Xna.Framework;
 
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Tests.Services;
 
@@ -463,6 +464,102 @@ public sealed class AssetIntegrityTests
                 Assert.True(
                     centroidX is >= 58 and <= 70,
                     $"Character sprite '{entry.Key}' has its body centroid at x={centroidX:F1}; the HD art bible requires x≈64.");
+            }
+        }
+    }
+
+    [Fact]
+    public void AppearancePresetsExistValidateAndArePairwiseDistinct()
+    {
+        string[] classes = { "vanguard", "stalker", "witchhunter" };
+        string[] genders = { "male", "female" };
+        string[] directions = { string.Empty, "_down", "_up", "_side" };
+
+        foreach (string characterClass in classes)
+        {
+            foreach (string gender in genders)
+            {
+                foreach (string direction in directions)
+                {
+                    Color[][] presets = new Color[PlayerProfileRules.AppearanceVariantCount][];
+
+                    for (int preset = 0; preset < presets.Length; preset++)
+                    {
+                        string key = $"player_{characterClass}_{gender}_{preset + 1}{direction}";
+                        Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"Preset asset '{key}' is missing from the manifest.");
+                        string path = ResolvePath(entry);
+                        Assert.True(File.Exists(path), $"Preset asset '{key}' is missing at '{path}'.");
+
+                        Color[] pixels = PngMapReader.Read(path, out int width, out int height);
+                        Assert.Equal(128, width);
+                        Assert.Equal(128, height);
+
+                        int left = width;
+                        int right = -1;
+                        int top = int.MaxValue;
+                        int bottom = -1;
+                        long sumX = 0;
+                        long opaque = 0;
+
+                        for (int i = 0; i < pixels.Length; i++)
+                        {
+                            Color pixel = pixels[i];
+
+                            if (pixel.A == 0)
+                            {
+                                continue;
+                            }
+
+                            Assert.True(pixel.A == 255, $"Preset asset '{key}' contains semi-transparent alpha {pixel.A}.");
+                            Assert.True(
+                                NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                                $"Preset asset '{key}' contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}).");
+
+                            int x = i % width;
+                            int y = i / width;
+                            left = Math.Min(left, x);
+                            right = Math.Max(right, x);
+                            top = Math.Min(top, y);
+                            bottom = Math.Max(bottom, y);
+                            sumX += x;
+                            opaque++;
+                        }
+
+                        Assert.True(opaque > 0, $"Preset asset '{key}' is fully transparent.");
+                        Assert.Equal((byte)0, pixels[0].A);
+                        Assert.Equal((byte)0, pixels[width - 1].A);
+                        Assert.Equal((byte)0, pixels[(height - 1) * width].A);
+                        Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+
+                        int spriteHeight = bottom - top + 1;
+                        double centroidX = (double)sumX / opaque;
+                        Assert.InRange(spriteHeight, 84, 96);
+                        Assert.InRange(bottom, 104, 112);
+                        Assert.InRange(centroidX, 58.0, 70.0);
+                        Assert.True(right >= left);
+                        presets[preset] = pixels;
+                    }
+
+                    for (int first = 0; first < presets.Length; first++)
+                    {
+                        for (int second = first + 1; second < presets.Length; second++)
+                        {
+                            int differingPixels = 0;
+
+                            for (int i = 0; i < presets[first].Length; i++)
+                            {
+                                if (presets[first][i] != presets[second][i])
+                                {
+                                    differingPixels++;
+                                }
+                            }
+
+                            Assert.True(
+                                differingPixels >= 200,
+                                $"Presets {first + 1} and {second + 1} for {characterClass}/{gender}{direction} differ by only {differingPixels} pixels.");
+                        }
+                    }
+                }
             }
         }
     }

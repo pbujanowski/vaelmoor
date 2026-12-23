@@ -69,7 +69,7 @@ public sealed class SaveData
     /// <summary>Chosen character gender (T10.7); old saves load it as <see cref="CharacterGender.Male"/>.</summary>
     public CharacterGender Gender { get; set; } = CharacterGender.Male;
 
-    /// <summary>Chosen appearance variant in the 0..2 range (T10.7); old saves load it as zero.</summary>
+    /// <summary>Chosen appearance preset in the 0..7 range (T10.7, T12.2); old saves with 0..2 load as presets 1..3.</summary>
     public int AppearanceVariant { get; set; }
 
     public int Level { get; set; } = 1;

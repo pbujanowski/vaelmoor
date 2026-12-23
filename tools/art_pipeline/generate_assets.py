@@ -84,6 +84,7 @@ STONE_LIGHT = (0x68, 0x6B, 0x71)
 STONE_DARK = (0x32, 0x34, 0x3A)
 SKIN = (0xC2, 0xA1, 0x82)
 SKIN_DARK = (0x93, 0x75, 0x5C)
+WITCH_PALE = (0xB7, 0xAA, 0x8C)
 FERAL_RED = (0xC0, 0x3A, 0x2E)
 FLAME_ORANGE = (0xC8, 0x53, 0x27)
 EMBER_CORE = (0xFF, 0xEF, 0xBE)
@@ -949,6 +950,7 @@ def draw_humanoid(
     female: bool = False,
     hair: tuple[int, int, int] | None = None,
     variant: int = 0,
+    appearance_preset: bool = False,
 ) -> Canvas:
     build = FEMALE_BUILD if female else MALE_BUILD
 
@@ -957,6 +959,7 @@ def draw_humanoid(
             build=build, cloak=cloak, body=body, trim=trim, leg=leg, boot=boot, head=head,
             accent=accent, hood=hood, helmet=helmet, hat=hat, weapon=weapon, shield=shield,
             backpack=backpack, staff=staff, face=face, hair=hair, variant=variant,
+            appearance_preset=appearance_preset,
         )
 
     if direction == "side":
@@ -964,6 +967,7 @@ def draw_humanoid(
             build=build, cloak=cloak, body=body, trim=trim, leg=leg, boot=boot, head=head,
             accent=accent, hood=hood, helmet=helmet, hat=hat, weapon=weapon, shield=shield,
             backpack=backpack, staff=staff, face=face, hair=hair, variant=variant,
+            appearance_preset=appearance_preset,
         )
 
     c = Canvas(STANDARD_SIZE)
@@ -1033,8 +1037,9 @@ def draw_humanoid(
     c.rect(60, 67, 67, 70, STEEL)
 
     _apply_character_details(
-        c, "down", build=build, cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet,
+        c, "down", build=build, cloak=cloak, trim=trim, head=head, face=face, hood=hood, helmet=helmet,
         hat=hat, hair=hair, female=female, variant=variant,
+        appearance_preset=appearance_preset,
     )
     c.shade()
     c.outline(thickness=1)
@@ -1069,6 +1074,7 @@ def _draw_humanoid_up(
     face: tuple[int, int, int],
     hair: tuple[int, int, int] | None,
     variant: int,
+    appearance_preset: bool = False,
 ) -> Canvas:
     c = Canvas(STANDARD_SIZE)
     _draw_cloak_front(c, build, cloak, True)
@@ -1138,8 +1144,9 @@ def _draw_humanoid_up(
     c.rect(60, 67, 67, 70, STEEL)
 
     _apply_character_details(
-        c, "up", build=build, cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet,
+        c, "up", build=build, cloak=cloak, trim=trim, head=head, face=face, hood=hood, helmet=helmet,
         hat=hat, hair=hair, female=build.female, variant=variant,
+        appearance_preset=appearance_preset,
     )
     c.shade()
     c.outline(thickness=1)
@@ -1170,6 +1177,7 @@ def _draw_humanoid_side(
     face: tuple[int, int, int],
     hair: tuple[int, int, int] | None,
     variant: int,
+    appearance_preset: bool = False,
 ) -> Canvas:
     c = Canvas(STANDARD_SIZE)
     top_back = build.side_chest_back + 5
@@ -1245,8 +1253,9 @@ def _draw_humanoid_side(
     c.rect(56, 67, 62, 70, STEEL)
 
     _apply_character_details(
-        c, "side", build=build, cloak=cloak, trim=trim, head=head, hood=hood, helmet=helmet,
+        c, "side", build=build, cloak=cloak, trim=trim, head=head, face=face, hood=hood, helmet=helmet,
         hat=hat, hair=hair, female=build.female, variant=variant,
+        appearance_preset=appearance_preset,
     )
     c.shade()
     c.outline(thickness=1)
@@ -1263,6 +1272,312 @@ def _draw_humanoid_side(
     return c
 
 
+def _draw_variant_head_accent(
+    c: Canvas,
+    direction: str,
+    variant: int,
+    hair: tuple[int, int, int] | None,
+    trim: tuple[int, int, int],
+) -> None:
+    """Adds a class-appropriate headgear accent so preset hair colours read on every silhouette."""
+    accent = hair if hair is not None else trim
+    if direction == "side":
+        if variant in (0, 2, 4, 6):
+            c.poly([(54, 18), (64, 14), (67, 20), (58, 23)], accent)
+            c.rect(56, 20, 65, 22, trim)
+        else:
+            c.poly([(52, 19), (40, 15), (46, 26), (56, 23)], accent)
+            c.rect(45, 22, 53, 24, trim)
+        return
+
+    if variant in (0, 2, 4, 6):
+        c.poly([(60, 18), (64, 14), (68, 18), (68, 22), (60, 22)], accent)
+        c.rect(60, 20, 68, 22, trim)
+    else:
+        c.poly([(72, 19), (83, 15), (80, 27), (71, 24)], accent)
+        c.rect(72, 22, 79, 24, trim)
+
+
+def _draw_variant_face_details(
+    c: Canvas,
+    direction: str,
+    build: CharacterBuild,
+    variant: int,
+    trim: tuple[int, int, int],
+    hair: tuple[int, int, int] | None,
+) -> None:
+    """Adds scars, war paint, eye glints and beards so faces differ across presets."""
+    if direction == "up":
+        return
+
+    if direction == "side":
+        ex0, ey0, ex1, ey1 = _profile_eye_rect(build)
+        fx = 64
+        fy = build.face_bottom
+        if variant == 0:
+            c.line(fx + 7, 36, fx + 11, fy - 5, RUST_DARK, 1)
+        elif variant == 1:
+            c.rect(fx + 5, 39, fx + 13, 41, trim)
+            c.rect(fx + 7, 43, fx + 12, 44, trim)
+        elif variant == 2:
+            c.rect(ex0, ey0, ex1, ey1, AMBER)
+            c.line(fx + 8, 34, fx + 10, 44, RUST_DARK, 1)
+        elif variant == 3:
+            c.rect(fx + 6, 37, fx + 8, fy - 4, CRIMSON_DARK)
+            c.rect(fx + 10, 37, fx + 12, fy - 4, CRIMSON_DARK)
+        elif variant == 4:
+            c.rect(ex0, ey0, ex1, ey1, DARK)
+            c.line(fx + 6, 36, fx + 10, 42, ASH_DARK, 1)
+            c.rect(fx + 1, fy - 4, fx + 12, fy - 1, hair if hair is not None else ASH_DARK)
+        elif variant == 5:
+            c.rect(fx + 4, 34, fx + 12, 36, BONE_DARK)
+            c.rect(fx + 6, 40, fx + 11, 41, BONE_DARK)
+        elif variant == 6:
+            c.rect(fx + 5, 38, fx + 12, 39, CRIMSON_DARK)
+            c.rect(fx + 5, 41, fx + 12, 42, CRIMSON_DARK)
+            c.rect(ex0, ey0, ex1, ey1, AMBER)
+        else:
+            c.rect(ex0, ey0, ex1, ey1, BONE)
+            c.line(fx + 8, 32, fx + 11, 44, CRIMSON_DARK, 1)
+        return
+
+    cx = 64
+    jh = build.jaw_half
+    top = 33
+    bottom = build.face_bottom
+    eye_l, eye_r = _front_eye_rects(build)
+
+    if variant == 0:
+        c.line(cx + jh - 1, top + 2, cx + jh - 4, bottom - 4, RUST_DARK, 1)
+    elif variant == 1:
+        c.rect(cx - jh + 1, top + 7, cx - 2, top + 8, trim)
+        c.rect(cx + 2, top + 7, cx + jh - 1, top + 8, trim)
+        c.rect(cx - jh + 2, top + 11, cx - 3, top + 12, trim)
+        c.rect(cx + 3, top + 11, cx + jh - 2, top + 12, trim)
+    elif variant == 2:
+        c.rect(eye_l[0], eye_l[1], eye_l[2], eye_l[3], AMBER)
+        c.rect(eye_r[0], eye_r[1], eye_r[2], eye_r[3], AMBER)
+        c.line(cx + 2, top + 2, cx + jh - 4, bottom - 5, RUST_DARK, 1)
+    elif variant == 3:
+        c.rect(cx - jh + 1, top + 6, cx - jh + 3, bottom - 5, CRIMSON_DARK)
+        c.rect(cx + jh - 3, top + 6, cx + jh - 1, bottom - 5, CRIMSON_DARK)
+    elif variant == 4:
+        c.rect(eye_l[0], eye_l[1], eye_l[2], eye_l[3], DARK)
+        c.line(cx - jh + 1, top + 3, cx + jh - 2, bottom - 4, ASH_DARK, 1)
+        if build.has_beard:
+            c.rect(cx - jh + 1, bottom - 5, cx + jh - 1, bottom - 1, hair if hair is not None else ASH_DARK)
+    elif variant == 5:
+        c.rect(cx - jh + 1, top + 1, cx + jh - 1, top + 3, BONE_DARK)
+        c.rect(cx - jh + 2, top + 8, cx - jh + 4, top + 10, BONE)
+        c.rect(cx + jh - 4, top + 8, cx + jh - 2, top + 10, BONE)
+    elif variant == 6:
+        c.rect(eye_l[0], eye_l[1], eye_l[2], eye_l[3], AMBER)
+        c.rect(eye_r[0], eye_r[1], eye_r[2], eye_r[3], AMBER)
+        c.rect(cx - jh + 1, top + 8, cx + jh - 1, top + 9, CRIMSON_DARK)
+        c.rect(cx - jh + 3, top + 12, cx + jh - 3, top + 13, CRIMSON_DARK)
+    else:
+        c.rect(eye_l[0], eye_l[1], eye_l[2], eye_l[3], BONE)
+        c.rect(eye_r[0], eye_r[1], eye_r[2], eye_r[3], BONE)
+        c.line(cx + 1, top + 1, cx + 3, bottom - 3, CRIMSON_DARK, 1)
+
+
+def _draw_variant_cloak_cut(
+    c: Canvas,
+    direction: str,
+    build: CharacterBuild,
+    variant: int,
+    cloak: tuple[int, int, int],
+    trim: tuple[int, int, int],
+) -> None:
+    """Changes mantle, collar, sash and coat-tail cuts across the eight presets."""
+    cx = 64
+    sh = build.shoulder_half
+    ch = build.chest_half
+    hip = build.hip_half
+
+    if direction == "side":
+        if variant == 0:
+            c.poly([(52, 42), (80, 42), (84, 48), (72, 52), (52, 50)], trim)
+            c.rect(54, 49, 78, 51, cloak)
+        elif variant == 1:
+            c.rect(48, 30, 56, 48, cloak)
+            c.rect(48, 30, 50, 48, trim)
+            c.rect(72, 40, 80, 46, trim)
+        elif variant == 2:
+            c.poly([(54, 44), (66, 43), (84, 80), (74, 84)], trim)
+            c.rect(76, 88, 82, 98, cloak)
+            c.rect(76, 94, 82, 96, trim)
+        elif variant == 3:
+            c.poly([(50, 42), (82, 42), (86, 50), (70, 54), (50, 51)], cloak)
+            c.line(51, 50, 84, 50, trim, 2)
+            c.poly([(70, 58), (82, 60), (85, 76), (74, 72)], trim)
+        elif variant == 4:
+            c.poly([(44, 76), (54, 74), (56, 100), (46, 98)], cloak)
+            c.line(45, 97, 55, 98, trim, 2)
+            c.rect(70, 82, 78, 102, cloak)
+            c.rect(77, 82, 79, 102, trim)
+        elif variant == 5:
+            c.poly([(50, 42), (68, 42), (66, 54), (50, 56)], trim)
+            c.line(51, 54, 66, 53, cloak, 1)
+            c.poly([(52, 54), (62, 55), (60, 72), (50, 68)], cloak)
+        elif variant == 6:
+            c.poly([(48, 44), (80, 44), (84, 54), (60, 58), (48, 52)], trim)
+            for x in (48, 56, 64, 72, 80):
+                c.poly([(x - 3, 96), (x, 104), (x + 3, 96)], trim)
+            c.line(46, 60, 54, 82, DARK, 1)
+        else:
+            c.poly([(46, 40), (56, 38), (58, 96), (48, 94)], cloak)
+            c.line(48, 42, 49, 94, trim, 2)
+            c.rect(54, 30, 60, 48, trim)
+            c.rect(60, 32, 66, 44, cloak)
+        return
+
+    if variant == 0:
+        c.poly([(cx - sh - 1, 42), (cx + sh + 1, 42), (cx + sh, 49), (cx + ch, 53), (cx - ch, 53), (cx - sh, 49)], trim)
+        c.poly([(cx - sh + 3, 44), (cx + sh - 3, 44), (cx + sh - 3, 47), (cx + ch - 3, 50), (cx - ch + 3, 50), (cx - sh + 3, 47)], cloak)
+    elif variant == 1:
+        c.rect(cx - build.jaw_half - 6, 30, cx - build.jaw_half - 3, 48, cloak)
+        c.rect(cx + build.jaw_half + 3, 30, cx + build.jaw_half + 6, 48, cloak)
+        c.rect(cx - build.jaw_half - 6, 30, cx - build.jaw_half - 5, 48, trim)
+        c.rect(cx + build.jaw_half + 5, 30, cx + build.jaw_half + 6, 48, trim)
+        c.rect(cx - sh + 1, 40, cx + sh - 1, 44, cloak)
+        c.rect(cx - sh + 2, 44, cx + sh - 2, 46, trim)
+    elif variant == 2:
+        c.poly([(cx - sh + 2, 40), (cx - sh + 8, 40), (cx + hip, 68), (cx + hip - 7, 72)], trim)
+        c.line(cx - sh + 5, 42, cx + hip - 4, 69, cloak, 1)
+        c.rect(cx - hip, 98, cx - hip + 7, 103, trim)
+        c.rect(cx + hip - 7, 98, cx + hip, 103, trim)
+    elif variant == 3:
+        c.poly([(cx - sh - 2, 40), (cx + sh + 2, 40), (cx + sh, 50), (cx + sh - 4, 56), (cx - ch, 50), (cx - sh + 4, 56), (cx - sh, 50)], cloak)
+        c.line(cx - sh + 2, 49, cx + sh - 2, 49, trim, 2)
+        c.poly([(cx + ch - 4, 52), (cx + ch, 52), (cx + ch - 1, 68), (cx + ch - 4, 66)], trim)
+    elif variant == 4:
+        c.poly([(cx - hip - 4, 76), (cx - hip + 4, 76), (cx - hip + 3, 103), (cx - hip - 3, 100)], cloak)
+        c.line(cx - hip - 2, 99, cx - hip + 2, 101, trim, 2)
+        c.poly([(cx + hip - 4, 76), (cx + hip + 4, 76), (cx + hip + 3, 103), (cx + hip - 3, 100)], cloak)
+        c.line(cx + hip - 2, 99, cx + hip + 2, 101, trim, 2)
+    elif variant == 5:
+        c.poly([(cx - sh - 1, 40), (cx + 2, 42), (cx - 6, 78), (cx - sh + 2, 68)], trim)
+        c.line(cx - sh + 2, 46, cx + 1, 45, cloak, 1)
+        c.rect(cx - sh, 68, cx - sh + 8, 74, cloak)
+    elif variant == 6:
+        c.poly([(cx - sh - 1, 40), (cx + sh + 1, 40), (cx + sh - 2, 52), (cx, 58), (cx - sh + 2, 52)], trim)
+        c.line(cx - sh + 4, 50, cx + sh - 4, 50, cloak, 1)
+        for x in (cx - hip, cx - hip + 6, cx, cx + hip - 6, cx + hip):
+            c.poly([(x - 3, 94), (x, 102), (x + 3, 94)], trim)
+        c.rect(cx - 4, 62, cx + 4, 64, DARK)
+    else:
+        c.poly([(cx - sh + 4, 40), (cx + sh - 4, 40), (cx + sh - 7, 50), (cx - sh + 7, 50)], cloak)
+        c.line(cx - sh + 4, 40, cx + sh - 4, 40, trim, 2)
+        c.line(cx, 50, cx, 70, trim, 2)
+        c.poly([(cx - hip - 1, 70), (cx - hip + 5, 70), (cx - hip + 3, 104), (cx - hip - 4, 100)], trim)
+        c.poly([(cx + hip - 5, 70), (cx + hip + 1, 70), (cx + hip + 4, 100), (cx + hip - 3, 104)], trim)
+        c.rect(cx - build.jaw_half - 5, 29, cx + build.jaw_half + 5, 33, trim)
+
+
+def _draw_variant_accessory(
+    c: Canvas,
+    direction: str,
+    build: CharacterBuild,
+    variant: int,
+    cloak: tuple[int, int, int],
+    trim: tuple[int, int, int],
+) -> None:
+    """Adds pouches, rosaries, bone charms, bandoliers and reliquaries tied to each preset."""
+    if direction == "side":
+        if variant == 0:
+            for i, y in enumerate(range(74, 96, 3)):
+                c.rect(58 + (i % 2), y, 60 + (i % 2), y + 1, BONE if i % 2 == 0 else BONE_DARK)
+            c.rect(57, 96, 62, 99, AMBER)
+        elif variant == 1:
+            c.rect(56, 72, 67, 84, LEATHER_LIGHT)
+            c.rect(56, 72, 67, 76, LEATHER)
+            c.rect(60, 74, 63, 77, AMBER)
+        elif variant == 2:
+            for x, y in ((66, 48), (68, 51), (70, 54), (72, 57)):
+                c.rect(x, y, x + 1, y + 1, BONE_DARK)
+            c.rect(71, 58, 77, 65, BONE)
+            c.rect(73, 60, 75, 63, BONE_DARK)
+        elif variant == 3:
+            c.line(76, 44, 54, 82, LEATHER_LIGHT, 3)
+            c.rect(62, 62, 66, 66, AMBER)
+            c.rect(48, 72, 58, 82, LEATHER_LIGHT)
+            c.rect(48, 72, 58, 75, LEATHER)
+        elif variant == 4:
+            c.rect(58, 72, 72, 86, LEATHER)
+            c.rect(58, 72, 72, 76, LEATHER_LIGHT)
+            c.rect(64, 76, 67, 80, AMBER)
+            for i, y in enumerate(range(76, 96, 3)):
+                c.rect(74 + (i % 2), y, 76 + (i % 2), y + 1, BONE)
+        elif variant == 5:
+            for y in (80, 86, 92):
+                c.line(58, y, 60, y + 5, BONE_DARK, 1)
+                c.rect(56, y + 4, 60, y + 8, BONE)
+        elif variant == 6:
+            c.rect(54, 70, 78, 72, BONE_DARK)
+            c.rect(60, 74, 70, 84, LEATHER_LIGHT)
+            c.rect(60, 74, 70, 77, LEATHER)
+            for x in (56, 64, 72):
+                c.rect(x, 94, x + 2, 98, BONE)
+        else:
+            for i, x in enumerate((60, 64, 68, 72)):
+                c.rect(x, 52 + i, x + 1, 53 + i, BONE_DARK)
+            c.rect(66, 58, 74, 65, STEEL_LIGHT)
+            c.rect(68, 60, 72, 63, AMBER)
+            c.rect(58, 74, 68, 86, LEATHER_LIGHT)
+            c.rect(58, 74, 68, 77, LEATHER)
+        return
+
+    if variant == 0:
+        x0 = 73 if direction == "down" else 55
+        for i, y in enumerate(range(78, 96, 3)):
+            c.rect(x0 + (i % 2), y, x0 + 1 + (i % 2), y + 1, BONE if i % 2 == 0 else BONE_DARK)
+        c.rect(x0, 96, x0 + 3, 99, AMBER)
+    elif variant == 1:
+        x0 = 44 if direction == "down" else 74
+        c.rect(x0, 72, x0 + 12, 86, LEATHER_LIGHT)
+        c.rect(x0, 72, x0 + 12, 76, LEATHER)
+        c.rect(x0 + 4, 74, x0 + 8, 78, AMBER)
+    elif variant == 2:
+        for i, x in enumerate(range(52, 78, 4)):
+            y = 48 + (i % 2)
+            c.rect(x, y, x + 1, y + 1, BONE_DARK)
+        c.rect(62, 55, 67, 62, BONE)
+        c.rect(64, 57, 65, 60, BONE_DARK)
+    elif variant == 3:
+        c.line(84, 44, 46, 82, LEATHER_LIGHT, 3)
+        c.rect(62, 60, 67, 65, AMBER)
+        c.rect(42, 72, 54, 84, LEATHER_LIGHT)
+        c.rect(42, 72, 54, 76, LEATHER)
+    elif variant == 4:
+        c.rect(70, 72, 84, 88, LEATHER)
+        c.rect(70, 72, 84, 77, LEATHER_LIGHT)
+        c.rect(74, 78, 78, 82, AMBER)
+        for i, y in enumerate(range(78, 96, 3)):
+            c.rect(49 + (i % 2), y, 51 + (i % 2), y + 1, BONE)
+    elif variant == 5:
+        for x0 in (47, 76):
+            c.line(x0, 80, x0 + 2, 86, BONE_DARK, 1)
+            c.rect(x0 - 1, 86, x0 + 4, 92, BONE)
+            c.rect(x0 + 1, 88, x0 + 2, 90, BONE_DARK)
+    elif variant == 6:
+        c.rect(46, 70, 82, 72, BONE_DARK)
+        c.rect(70, 74, 82, 86, LEATHER_LIGHT)
+        c.rect(70, 74, 82, 78, LEATHER)
+        c.rect(74, 76, 78, 80, AMBER)
+        for x in (50, 56, 62):
+            c.rect(x, 94, x + 2, 98, BONE)
+    else:
+        for i, x in enumerate((54, 58, 62, 66, 70, 74)):
+            y = 49 + (i % 2)
+            c.rect(x, y, x + 1, y + 1, BONE_DARK)
+        c.rect(61, 57, 69, 65, STEEL_LIGHT)
+        c.rect(63, 59, 67, 63, AMBER)
+        x0 = 42 if direction == "down" else 74
+        c.rect(x0, 73, x0 + 11, 86, LEATHER_LIGHT)
+        c.rect(x0, 73, x0 + 11, 77, LEATHER)
+
+
 def _apply_character_details(
     c: Canvas,
     direction: str,
@@ -1271,29 +1586,48 @@ def _apply_character_details(
     cloak: tuple[int, int, int],
     trim: tuple[int, int, int],
     head: tuple[int, int, int],
+    face: tuple[int, int, int],
     hood: bool,
     helmet: bool,
     hat: bool | tuple[int, int, int],
     hair: tuple[int, int, int] | None,
     female: bool,
     variant: int,
+    appearance_preset: bool = False,
 ) -> None:
-    """Adds appearance-variant cloth/gear details before shading (T10.7, T12.1)."""
-    if variant == 1:
-        if direction == "side":
-            c.rect(60, 54, 72, 64, trim)
-        else:
-            width = 4 if build.female else 6
-            c.rect(64 - width, 54, 64 + width, 64, trim)
-    elif variant == 2:
-        if direction == "side":
-            c.rect(build.side_chest_back + 4, 44, build.side_chest_front - 2, 49, trim)
-            c.rect(64, 56, 72, 62, trim)
-        else:
-            half = build.chest_half - 2
-            c.rect(64 - half, 44, 64 + half, 49, trim)
-            c.rect(64 - 4, 56, 64 + 4, 62, trim)
+    """Applies curated appearance presets before shading (T10.7, T12.1, T12.2)."""
+    if not appearance_preset:
+        # NPCs retain the compact T10.7/T12.1 cloth accents only.
+        if variant == 1:
+            if direction == "side":
+                c.rect(60, 54, 72, 64, trim)
+            else:
+                width = 4 if build.female else 6
+                c.rect(64 - width, 54, 64 + width, 64, trim)
+        elif variant == 2:
+            if direction == "side":
+                c.rect(build.side_chest_back + 4, 44, build.side_chest_front - 2, 49, trim)
+                c.rect(64, 56, 72, 62, trim)
+            else:
+                half = build.chest_half - 2
+                c.rect(64 - half, 44, 64 + half, 49, trim)
+                c.rect(64 - 4, 56, 64 + 4, 62, trim)
+        return
 
+    _ = (head, face, hood, helmet, hat)
+    preset = variant % 8
+    _draw_variant_cloak_cut(c, direction, build, preset, cloak, trim)
+    _draw_variant_accessory(c, direction, build, preset, cloak, trim)
+    _draw_variant_face_details(c, direction, build, preset, trim, hair)
+    _draw_variant_head_accent(c, direction, preset, hair, trim)
+
+    if female and hair is not None and direction != "up" and preset in (1, 3, 5, 7):
+        if direction == "side":
+            c.rect(43, 74, 47, 84, hair)
+            c.rect(44, 78, 46, 80, LEATHER)
+        else:
+            c.rect(81, 74, 85, 84, hair)
+            c.rect(82, 78, 84, 80, LEATHER)
 
 def draw_direwolf(direction: str = "down") -> Canvas:
     if direction == "up":
@@ -2520,11 +2854,23 @@ def build_sprites() -> dict[str, Canvas]:
         ),
     }
 
+    variant_skins = (
+        SKIN,
+        SKIN_DARK,
+        WITCH_PALE,
+        ASH_LIGHT,
+        SKIN_DARK,
+        SKIN,
+        WITCH_PALE,
+        SKIN,
+    )
+
     for class_name in ("vanguard", "stalker", "witchhunter"):
         for gender_name, is_female in (("male", False), ("female", True)):
             for variant_index in range(8):
                 variant_num = variant_index + 1
                 cloak_color, trim_color, hair_color = profile_palettes[class_name][variant_index]
+                face_color = variant_skins[variant_index]
 
                 if class_name == "vanguard":
                     add_humanoid(
@@ -2537,9 +2883,11 @@ def build_sprites() -> dict[str, Canvas]:
                         head=STEEL_LIGHT,
                         helmet=True,
                         shield=True,
+                        face=face_color,
                         female=is_female,
                         hair=hair_color,
                         variant=variant_index,
+                        appearance_preset=True,
                     )
                 elif class_name == "stalker":
                     add_humanoid(
@@ -2552,10 +2900,11 @@ def build_sprites() -> dict[str, Canvas]:
                         head=MOSS,
                         hood=True,
                         weapon="dagger",
-                        face=SKIN_DARK if not is_female else SKIN,
+                        face=face_color,
                         female=is_female,
                         hair=hair_color,
                         variant=variant_index,
+                        appearance_preset=True,
                     )
                 else:
                     add_humanoid(
@@ -2568,10 +2917,11 @@ def build_sprites() -> dict[str, Canvas]:
                         head=(0x2C, 0x2A, 0x33),
                         hat=(0x2C, 0x2A, 0x33),  # type: ignore[arg-type]
                         weapon="crossbow",
-                        face=SKIN,
+                        face=face_color,
                         female=is_female,
                         hair=hair_color,
                         variant=variant_index,
+                        appearance_preset=True,
                     )
     add_character("enemy_direwolf", draw_direwolf)
     add_humanoid(

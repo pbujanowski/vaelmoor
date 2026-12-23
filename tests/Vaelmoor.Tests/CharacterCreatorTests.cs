@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.Xna.Framework.Input;
 
 using Vaelmoor.Components;
@@ -38,6 +40,12 @@ public sealed class CharacterCreatorTests : IDisposable
         Assert.Equal(7, PlayerProfileRules.ClampVariant(99));
         Assert.Equal(0, PlayerProfileRules.ClampVariant(-4));
         Assert.Equal("Aldric", PlayerProfileRules.NormalizeName("   "));
+
+        for (int variant = 0; variant < PlayerProfileRules.AppearanceVariantCount; variant++)
+        {
+            Assert.Equal($"player_vanguard_male_{variant + 1}", PlayerProfileRules.GetSpriteBaseKey(PlayerClass.Vanguard, CharacterGender.Male, variant));
+            Assert.Equal($"player_witchhunter_female_{variant + 1}", PlayerProfileRules.GetSpriteBaseKey("WitchHunter", CharacterGender.Female, variant));
+        }
     }
 
     [Fact]
@@ -100,7 +108,7 @@ public sealed class CharacterCreatorTests : IDisposable
     }
 
     [Fact]
-    public void NewGamePlusCarriesProfileOver()
+    public void SaveApplyPreservesAllEightPresetsClampsOutOfRangeAndLoadsOldSaves()
     {
         EntityManager entities = new();
         EventBus events = new();
@@ -110,19 +118,79 @@ public sealed class CharacterCreatorTests : IDisposable
 
         try
         {
-            SaveData current = new()
-            {
-                ClassId = "Stalker",
-                PlayerName = "Ysolde",
-                Gender = CharacterGender.Female,
-                AppearanceVariant = 1,
-            };
+            int player = entities.CreateEntity();
+            entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock));
+            entities.AddComponent(player, new SkillComponent());
+            entities.AddComponent(player, new SpriteComponent("player_vanguard"));
+            entities.AddComponent(player, new PlayerProfileComponent("Maren", CharacterGender.Female, 0));
 
-            SaveData? next = service.CreateNewGamePlusSave(current);
-            Assert.NotNull(next);
-            Assert.Equal("Ysolde", next!.PlayerName);
-            Assert.Equal(CharacterGender.Female, next.Gender);
-            Assert.Equal(1, next.AppearanceVariant);
+            for (int variant = 0; variant < PlayerProfileRules.AppearanceVariantCount; variant++)
+            {
+                entities.GetPool<PlayerProfileComponent>().Get(player) = new PlayerProfileComponent("Maren", CharacterGender.Female, variant);
+                SaveData captured = Assert.IsType<SaveData>(service.Capture(player));
+                Assert.Equal(variant, captured.AppearanceVariant);
+                Assert.True(service.Save(captured));
+
+                SaveData loaded = Assert.IsType<SaveData>(service.Load());
+                Assert.Equal(variant, loaded.AppearanceVariant);
+
+                entities.GetPool<SpriteComponent>().Get(player).TextureKey = "stale";
+                Assert.True(service.Apply(player, loaded));
+                Assert.Equal(variant, entities.GetPool<PlayerProfileComponent>().Get(player).AppearanceVariant);
+                Assert.Equal($"player_vanguard_female_{variant + 1}", entities.GetPool<SpriteComponent>().Get(player).TextureKey);
+            }
+
+            SaveData outOfRange = Assert.IsType<SaveData>(service.Capture(player));
+            outOfRange.AppearanceVariant = 99;
+            Assert.True(service.Save(outOfRange));
+            SaveData clamped = Assert.IsType<SaveData>(service.Load());
+            Assert.True(service.Apply(player, clamped));
+            Assert.Equal(7, entities.GetPool<PlayerProfileComponent>().Get(player).AppearanceVariant);
+            Assert.Equal("player_vanguard_female_8", entities.GetPool<SpriteComponent>().Get(player).TextureKey);
+
+            File.WriteAllText(service.SaveFilePath, "{ \"version\": 1, \"classId\": \"Vanguard\" }");
+            SaveData legacy = Assert.IsType<SaveData>(service.Load());
+            Assert.Equal(0, legacy.AppearanceVariant);
+            Assert.Equal(CharacterGender.Male, legacy.Gender);
+            entities.GetPool<SpriteComponent>().Get(player).TextureKey = "stale";
+            Assert.True(service.Apply(player, legacy));
+            Assert.Equal(0, entities.GetPool<PlayerProfileComponent>().Get(player).AppearanceVariant);
+            Assert.Equal("player_vanguard_male_1", entities.GetPool<SpriteComponent>().Get(player).TextureKey);
+        }
+        finally
+        {
+            service.Dispose();
+            quests.Dispose();
+        }
+    }
+
+    [Fact]
+    public void NewGamePlusCarriesEveryProfilePresetOver()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(entities, events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>());
+        InventoryService inventory = new(entities, new Dictionary<string, ItemDefinition>());
+        SaveService service = new(entities, quests, inventory, _directory);
+
+        try
+        {
+            for (int variant = 0; variant < PlayerProfileRules.AppearanceVariantCount; variant++)
+            {
+                SaveData current = new()
+                {
+                    ClassId = "Stalker",
+                    PlayerName = "Ysolde",
+                    Gender = CharacterGender.Female,
+                    AppearanceVariant = variant,
+                };
+
+                SaveData? next = service.CreateNewGamePlusSave(current);
+                Assert.NotNull(next);
+                Assert.Equal("Ysolde", next!.PlayerName);
+                Assert.Equal(CharacterGender.Female, next.Gender);
+                Assert.Equal(variant, next.AppearanceVariant);
+            }
         }
         finally
         {
@@ -152,7 +220,7 @@ public sealed class CharacterCreatorTests : IDisposable
             Step(input, menu, source, Keys.D);
             Assert.Equal(CharacterGender.Female, menu.SelectedGender);
 
-            // Down to appearance, cycle to variant 2.
+            // Down to appearance, cycle to preset 2.
             Step(input, menu, source, Keys.S);
             Step(input, menu, source, Keys.D);
             Assert.Equal(2, menu.SelectedAppearanceVariant);
@@ -173,6 +241,162 @@ public sealed class CharacterCreatorTests : IDisposable
         {
             menu.Dispose();
         }
+    }
+
+    [Fact]
+    public void CreatorCyclesAllEightLocalizedPresetsAndTogglesPreviewDirection()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadJson(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadJson(Path.Combine(localizationDirectory, "pl.json"));
+        LocalizationService localization = LocalizationService.Load(localizationDirectory, "en");
+        FakeInputSource source = new();
+        InputService input = new(source);
+        MainMenuOverlay menu = new(localization);
+
+        try
+        {
+            menu.OpenClassSelect();
+            Step(input, menu, source, Keys.None);
+
+            Assert.Equal(PlayerClass.Vanguard, menu.SelectedClass);
+            Assert.Equal(CharacterGender.Male, menu.SelectedGender);
+            Assert.Equal(1, menu.SelectedAppearanceVariant);
+            Assert.Equal(english["menu.creator.appearance.vanguard.male.1"], menu.SelectedAppearanceName);
+            Assert.Equal("player_vanguard_male_1_down", menu.PreviewKey);
+
+            Step(input, menu, source, Keys.S);
+            Step(input, menu, source, Keys.S);
+            Assert.Equal(2, menu.CreatorRow);
+
+            for (int preset = 2; preset <= PlayerProfileRules.AppearanceVariantCount; preset++)
+            {
+                Step(input, menu, source, Keys.D);
+                Assert.Equal(preset, menu.SelectedAppearanceVariant);
+                Assert.Equal(english[$"menu.creator.appearance.vanguard.male.{preset}"], menu.SelectedAppearanceName);
+                Assert.Equal($"player_vanguard_male_{preset}_down", menu.PreviewKey);
+            }
+
+            Step(input, menu, source, Keys.D);
+            Assert.Equal(1, menu.SelectedAppearanceVariant);
+            Assert.Equal("player_vanguard_male_1_down", menu.PreviewKey);
+
+            Step(input, menu, source, Keys.S);
+            Step(input, menu, source, Keys.S);
+            Step(input, menu, source, Keys.D);
+            Assert.Equal(PlayerClass.Stalker, menu.SelectedClass);
+            Step(input, menu, source, Keys.S);
+            Step(input, menu, source, Keys.D);
+            Assert.Equal(CharacterGender.Female, menu.SelectedGender);
+            Step(input, menu, source, Keys.S);
+            Assert.Equal(english["menu.creator.appearance.stalker.female.1"], menu.SelectedAppearanceName);
+            Assert.Equal("player_stalker_female_1_down", menu.PreviewKey);
+
+            Step(input, menu, source, Keys.Q);
+            Assert.Equal("up", menu.PreviewDirection);
+            Assert.Equal(1, menu.PreviewDirectionIndex);
+            Assert.Equal("player_stalker_female_1_up", menu.PreviewKey);
+            Assert.Equal(english["menu.creator.preview.up"], menu.PreviewDirectionLabel);
+            Assert.Null(menu.PreviewTexture);
+
+            Step(input, menu, source, Keys.Q);
+            Assert.Equal("side", menu.PreviewDirection);
+            Assert.Equal("player_stalker_female_1_side", menu.PreviewKey);
+            Assert.Equal(english["menu.creator.preview.side"], menu.PreviewDirectionLabel);
+
+            Assert.True(localization.SetLanguage("pl"));
+            Assert.Equal(polish["menu.creator.appearance.stalker.female.1"], menu.SelectedAppearanceName);
+            Assert.Equal(polish["menu.creator.preview.side"], menu.PreviewDirectionLabel);
+        }
+        finally
+        {
+            menu.Dispose();
+        }
+    }
+
+    [Fact]
+    public void LocalizedAppearanceNamesExistInBothLanguagesAndAreMeaningful()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadJson(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadJson(Path.Combine(localizationDirectory, "pl.json"));
+
+        Assert.True(english.ContainsKey("menu.creator.appearanceValue"));
+        Assert.True(polish.ContainsKey("menu.creator.appearanceValue"));
+        Assert.False(english["menu.creator.appearanceValue"].Contains("Preset", StringComparison.OrdinalIgnoreCase));
+        Assert.False(polish["menu.creator.appearanceValue"].Contains("Preset", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("{1}", english["menu.creator.appearanceValue"]);
+
+        foreach (string characterClass in new[] { "vanguard", "stalker", "witchhunter" })
+        {
+            foreach (string gender in new[] { "male", "female" })
+            {
+                HashSet<string> editableEnglish = new(StringComparer.Ordinal);
+                HashSet<string> editablePolish = new(StringComparer.Ordinal);
+
+                for (int preset = 1; preset <= PlayerProfileRules.AppearanceVariantCount; preset++)
+                {
+                    string key = $"menu.creator.appearance.{characterClass}.{gender}.{preset}";
+                    Assert.True(english.TryGetValue(key, out string? enName), $"Missing English appearance name '{key}'.");
+                    Assert.True(polish.TryGetValue(key, out string? plName), $"Missing Polish appearance name '{key}'.");
+                    Assert.False(string.IsNullOrWhiteSpace(enName));
+                    Assert.False(string.IsNullOrWhiteSpace(plName));
+                    Assert.False(enName!.Contains("Preset", StringComparison.OrdinalIgnoreCase));
+                    Assert.False(enName.Contains("Variant", StringComparison.OrdinalIgnoreCase));
+                    Assert.False(plName!.Contains("Preset", StringComparison.OrdinalIgnoreCase));
+                    Assert.False(plName.Contains("Wariant", StringComparison.OrdinalIgnoreCase));
+                    Assert.NotEqual(enName, plName);
+                    editableEnglish.Add(enName);
+                    editablePolish.Add(plName);
+                }
+
+                Assert.Equal(PlayerProfileRules.AppearanceVariantCount, editableEnglish.Count);
+                Assert.Equal(PlayerProfileRules.AppearanceVariantCount, editablePolish.Count);
+            }
+        }
+    }
+
+    [Fact]
+    public void HeadlessCreatorKeepsPreviewKeysAndFallbackNamesWithoutATexture()
+    {
+        MainMenuOverlay menu = new();
+
+        try
+        {
+            menu.OpenClassSelect();
+            Assert.Null(menu.PreviewTexture);
+            Assert.Equal("menu.creator.appearance.vanguard.male.1", menu.SelectedAppearanceName);
+            Assert.Equal("player_vanguard_male_1_down", menu.PreviewKey);
+            Assert.Equal("down", menu.PreviewDirection);
+            Assert.Equal("Front", menu.PreviewDirectionLabel);
+
+            menu.CyclePreviewDirection(1);
+            Assert.Equal("up", menu.PreviewDirection);
+            Assert.Equal("Back", menu.PreviewDirectionLabel);
+            Assert.Equal("player_vanguard_male_1_up", menu.PreviewKey);
+            Assert.Null(menu.PreviewTexture);
+
+            menu.CyclePreviewDirection(-1);
+            Assert.Equal("down", menu.PreviewDirection);
+
+            menu.SetSelectedClass(PlayerClass.WitchHunter);
+            menu.SetCreatorProfile(CharacterGender.Female, 8, "Maren");
+            Assert.Equal(8, menu.SelectedAppearanceVariant);
+            Assert.Equal("menu.creator.appearance.witchhunter.female.8", menu.SelectedAppearanceName);
+            Assert.Equal("player_witchhunter_female_8_down", menu.PreviewKey);
+            Assert.Null(menu.PreviewTexture);
+        }
+        finally
+        {
+            menu.Dispose();
+        }
+    }
+
+    private static Dictionary<string, string> ReadJson(string path)
+    {
+        Dictionary<string, string> data = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path))
+            ?? throw new InvalidOperationException($"Could not parse '{path}'.");
+        return data;
     }
 
     private static void Step(InputService input, MainMenuOverlay menu, FakeInputSource source, Keys key)

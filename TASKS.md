@@ -94,7 +94,7 @@
 
 ## Phase 12: Character Identity, Silhouette & Customization
 - [x] **T12.1:** Gendered Silhouette Overhaul (Player Sprite Pipeline)
-- [ ] **T12.2:** Expanded Appearance Presets & Character Creator Preview
+- [x] **T12.2:** Expanded Appearance Presets & Character Creator Preview
 - [ ] **T12.3:** Character Art QA Harness & Silhouette Readability
 
 ## Phase 13: Visual Fidelity, Texel Grid & World Art

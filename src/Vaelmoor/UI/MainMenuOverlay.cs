@@ -62,6 +62,14 @@ public sealed class MainMenuOverlay : IDisposable
 
     private static readonly string[] _classIds = { "Vanguard", "Stalker", "WitchHunter" };
 
+    private static readonly string[] _appearanceClassKeys = { "vanguard", "stalker", "witchhunter" };
+
+    private static readonly string[] _appearanceGenderKeys = { "male", "female" };
+
+    private static readonly string[] _previewDirectionKeys = { "down", "up", "side" };
+
+    private static readonly string[,,] _appearanceNameKeys = BuildAppearanceNameKeys();
+
     private static readonly string[] _fallbackAffinities = { string.Empty, string.Empty, string.Empty };
 
     private static readonly (int Strength, int Dexterity, int Vitality, int Endurance, DefensiveStyle Style)[] _fallbackClassStats =
@@ -141,15 +149,22 @@ public sealed class MainMenuOverlay : IDisposable
     private string _creatorClassValue = string.Empty;
     private string _creatorGenderValue = string.Empty;
     private string _creatorAppearanceValue = string.Empty;
+    private string _creatorAppearanceName = string.Empty;
     private string _creatorTitles = string.Empty;
     private readonly string[] _creatorRowLabels = { "Class", "Gender", "Appearance", "Name" };
     private string _genderMaleLabel = "Male";
     private string _genderFemaleLabel = "Female";
-    private string _appearanceTemplate = "{0} / 3";
+    private string _appearanceTemplate = "{0} ({1}/8)";
     private string _creatorHintLabel = string.Empty;
     private Texture2D? _previewTexture;
     private string _previewKey = string.Empty;
+    private int _previewClassIndex = -1;
+    private int _previewGenderIndex = -1;
+    private int _previewVariant = -1;
     private string _previewDirection = "down";
+    private string _previewDirectionApplied = string.Empty;
+    private readonly string[] _previewDirectionLabels = { "Front", "Back", "Profile" };
+    private string _previewDirectionLabel = "Front";
     private MenuNavigationHelper _navigation;
     private bool _disposed;
 
@@ -201,8 +216,14 @@ public sealed class MainMenuOverlay : IDisposable
     /// <summary>Gender chosen in the character creator (T10.7).</summary>
     public CharacterGender SelectedGender => _selectedGender;
 
-    /// <summary>Appearance variant chosen in the creator, in the 1..3 range (T10.7).</summary>
+    /// <summary>Appearance preset chosen in the creator, in the 1..8 range (T12.2).</summary>
     public int SelectedAppearanceVariant => _selectedVariant + 1;
+
+    /// <summary>Localized name of the highlighted appearance preset (T12.2).</summary>
+    public string SelectedAppearanceName => _creatorAppearanceName;
+
+    /// <summary>Localized label of the preview direction (T12.2).</summary>
+    public string PreviewDirectionLabel => _previewDirectionLabel;
 
     /// <summary>Character name chosen in the creator (T10.7).</summary>
     public string SelectedPlayerName => _selectedName;
@@ -236,15 +257,15 @@ public sealed class MainMenuOverlay : IDisposable
     /// <summary>Cycles the preview direction (T12.2).</summary>
     public void CyclePreviewDirection(int direction = 1)
     {
-        string[] directions = { "down", "up", "side" };
-        int index = Array.IndexOf(directions, _previewDirection);
+        int index = Array.IndexOf(_previewDirectionKeys, _previewDirection);
         if (index < 0)
         {
             index = 0;
         }
 
-        index = (index + direction + directions.Length) % directions.Length;
-        _previewDirection = directions[index];
+        index = (index + direction + _previewDirectionKeys.Length) % _previewDirectionKeys.Length;
+        _previewDirection = _previewDirectionKeys[index];
+        UpdatePreviewDirectionLabel();
         RefreshCreatorValues();
         UpdatePreviewTexture();
     }
@@ -359,6 +380,7 @@ public sealed class MainMenuOverlay : IDisposable
         _nameEditing = false;
         _navigation.ResetHorizontal();
         RefreshCreatorValues();
+        UpdatePreviewTexture();
     }
 
     /// <summary>Sets the creator selections explicitly; useful in tests and by custom hosts (T10.7).</summary>
@@ -368,6 +390,7 @@ public sealed class MainMenuOverlay : IDisposable
         _selectedVariant = PlayerProfileRules.ClampVariant(appearanceVariant - 1);
         _selectedName = PlayerProfileRules.NormalizeName(playerName);
         RefreshCreatorValues();
+        UpdatePreviewTexture();
     }
 
     /// <summary>Highlights one class card (0..ClassCount-1).</summary>
@@ -375,6 +398,7 @@ public sealed class MainMenuOverlay : IDisposable
     {
         int index = (int)playerClass - 1;
         _selectedClass = Math.Clamp(index, 0, ClassCount - 1);
+        UpdatePreviewTexture();
     }
 
     /// <summary>
@@ -489,6 +513,11 @@ public sealed class MainMenuOverlay : IDisposable
             _selectedClass = pick - 1;
             _creatorRow = 0;
             RefreshCreatorValues();
+        }
+
+        if (input.IsAbilityPressed)
+        {
+            CyclePreviewDirection(1);
         }
 
         int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
@@ -844,19 +873,36 @@ public sealed class MainMenuOverlay : IDisposable
                 tint);
         }
 
+        HudRenderer.DrawOverlayText(
+            _spriteBatch,
+            _pixel!,
+            _previewDirectionLabel,
+            previewRect.X + HudRenderer.ScaleUi(6),
+            previewRect.Y + HudRenderer.ScaleUi(6),
+            _summaryColor);
         DrawBorder(previewRect, _cardBorderColor);
     }
 
     private void UpdatePreviewTexture()
     {
-        string baseKey = PlayerProfileRules.GetSpriteBaseKey(_classIds[_selectedClass], _selectedGender, _selectedVariant);
-        string key = baseKey + "_" + _previewDirection;
+        int classIndex = Math.Clamp(_selectedClass, 0, ClassCount - 1);
+        int genderIndex = _selectedGender == CharacterGender.Female ? 1 : 0;
 
-        if (string.Equals(key, _previewKey, StringComparison.Ordinal))
+        if (_previewClassIndex == classIndex
+            && _previewGenderIndex == genderIndex
+            && _previewVariant == _selectedVariant
+            && string.Equals(_previewDirectionApplied, _previewDirection, StringComparison.Ordinal))
         {
             return;
         }
 
+        _previewClassIndex = classIndex;
+        _previewGenderIndex = genderIndex;
+        _previewVariant = _selectedVariant;
+        _previewDirectionApplied = _previewDirection;
+
+        string baseKey = PlayerProfileRules.GetSpriteBaseKey(_classIds[classIndex], _selectedGender, _selectedVariant);
+        string key = string.Concat(baseKey, "_", _previewDirection);
         _previewKey = key;
         _previewTexture?.Dispose();
         _previewTexture = null;
@@ -1018,6 +1064,10 @@ public sealed class MainMenuOverlay : IDisposable
         _genderMaleLabel = _localization.Get("menu.creator.gender.male");
         _genderFemaleLabel = _localization.Get("menu.creator.gender.female");
         _appearanceTemplate = _localization.Get("menu.creator.appearanceValue");
+        _previewDirectionLabels[0] = _localization.Get("menu.creator.preview.down");
+        _previewDirectionLabels[1] = _localization.Get("menu.creator.preview.up");
+        _previewDirectionLabels[2] = _localization.Get("menu.creator.preview.side");
+        UpdatePreviewDirectionLabel();
         _creatorHintLabel = _localization.Get("menu.creator.hint");
         _continueSummaryTemplate = _localization.Get("menu.continueSummary");
         _classStatsOffenseTemplate = _localization.Get("menu.classSelect.statsOffense");
@@ -1038,8 +1088,59 @@ public sealed class MainMenuOverlay : IDisposable
     {
         _creatorClassValue = _classNameLabels[Math.Clamp(_selectedClass, 0, ClassCount - 1)];
         _creatorGenderValue = _selectedGender == CharacterGender.Female ? _genderFemaleLabel : _genderMaleLabel;
-        _creatorAppearanceValue = string.Format(CultureInfo.InvariantCulture, _appearanceTemplate, _selectedVariant + 1);
+        _creatorAppearanceName = ResolveAppearanceName();
+        _creatorAppearanceValue = string.Format(
+            CultureInfo.InvariantCulture,
+            _appearanceTemplate,
+            _creatorAppearanceName,
+            _selectedVariant + 1);
         _creatorTitles = _nameEditing ? _selectedName + "_" : _selectedName;
+    }
+
+    private string ResolveAppearanceName()
+    {
+        int classIndex = Math.Clamp(_selectedClass, 0, ClassCount - 1);
+        int genderIndex = _selectedGender == CharacterGender.Female ? 1 : 0;
+        int variant = Math.Clamp(_selectedVariant, 0, PlayerProfileRules.AppearanceVariantCount - 1);
+
+        string key = _appearanceNameKeys[classIndex, genderIndex, variant];
+        return _localization is not null ? _localization.Get(key) : key;
+    }
+
+    private void UpdatePreviewDirectionLabel()
+    {
+        int index = Array.IndexOf(_previewDirectionKeys, _previewDirection);
+
+        if (index < 0)
+        {
+            index = 0;
+        }
+
+        _previewDirectionLabel = _previewDirectionLabels[index];
+    }
+
+    private static string[,,] BuildAppearanceNameKeys()
+    {
+        string[,,] keys = new string[_appearanceClassKeys.Length, _appearanceGenderKeys.Length, PlayerProfileRules.AppearanceVariantCount];
+
+        for (int c = 0; c < _appearanceClassKeys.Length; c++)
+        {
+            for (int g = 0; g < _appearanceGenderKeys.Length; g++)
+            {
+                for (int v = 0; v < PlayerProfileRules.AppearanceVariantCount; v++)
+                {
+                    keys[c, g, v] = string.Concat(
+                        "menu.creator.appearance.",
+                        _appearanceClassKeys[c],
+                        ".",
+                        _appearanceGenderKeys[g],
+                        ".",
+                        (v + 1).ToString(CultureInfo.InvariantCulture));
+                }
+            }
+        }
+
+        return keys;
     }
 
     private void BuildClassLines()
