@@ -47,6 +47,24 @@ public sealed class Camera2D
         ViewportHeight = viewportHeight;
     }
 
+    private bool _isLocked;
+
+    /// <summary>When true, the camera freezes at its current position: follow, snap and shake are all suppressed.</summary>
+    public bool IsLocked
+    {
+        get => _isLocked;
+        set
+        {
+            _isLocked = value;
+
+            if (value)
+            {
+                _shakeOffset = Vector2.Zero;
+                _shakeRemaining = 0f;
+            }
+        }
+    }
+
     /// <summary>Center of the view in world pixels.</summary>
     public Vector2 Position { get; set; }
 
@@ -77,9 +95,14 @@ public sealed class Camera2D
         ViewportHeight = height;
     }
 
-    /// <summary>Places the camera on the target without smoothing.</summary>
+    /// <summary>Places the camera on the target without smoothing. No-op while <see cref="IsLocked"/> is true.</summary>
     public void SnapTo(Vector2 targetPosition)
     {
+        if (IsLocked)
+        {
+            return;
+        }
+
         _target = targetPosition;
         Position = targetPosition;
     }
@@ -90,6 +113,13 @@ public sealed class Camera2D
     /// </summary>
     public void Follow(Vector2 targetPosition, float dt)
     {
+        if (IsLocked)
+        {
+            _shakeOffset = Vector2.Zero;
+            _shakeRemaining = 0f;
+            return;
+        }
+
         _target = targetPosition;
 
         float weight = Smoothing <= 0f
@@ -100,10 +130,15 @@ public sealed class Camera2D
         UpdateShake(dt);
     }
 
-    /// <summary>Starts a screen shake. A new call replaces the running one.</summary>
+    /// <summary>Starts a screen shake. A new call replaces the running one. No-op while <see cref="IsLocked"/> is true.</summary>
     public void Shake(float intensity, float duration)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(intensity);
+
+        if (IsLocked)
+        {
+            return;
+        }
 
         _shakeIntensity = intensity;
         _shakeDuration = MathF.Max(duration, 0f);
@@ -118,6 +153,13 @@ public sealed class Camera2D
     /// <summary>Advances the shake and fades it out. Does nothing when no shake runs.</summary>
     public void UpdateShake(float dt)
     {
+        if (IsLocked)
+        {
+            _shakeOffset = Vector2.Zero;
+            _shakeRemaining = 0f;
+            return;
+        }
+
         if (_shakeRemaining <= 0f)
         {
             _shakeOffset = Vector2.Zero;

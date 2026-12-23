@@ -357,4 +357,43 @@ public sealed class Camera2DTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => camera.Shake(-1f, 0.5f));
     }
+
+    [Fact]
+    public void LockedCameraDoesNotFollowOrShake()
+    {
+        Camera2D camera = new(800, 600);
+        camera.SnapTo(Vector2.Zero);
+        camera.Shake(10f, 0.5f);
+        camera.UpdateShake(0.1f);
+        Assert.True(camera.IsShaking);
+
+        camera.IsLocked = true;
+
+        Assert.False(camera.IsShaking);
+        Assert.Equal(Vector2.Zero, camera.ShakeOffset);
+
+        Vector2 before = camera.Position;
+        camera.Follow(new Vector2(100f, 60f), 1f / 60f);
+        camera.Shake(5f, 0.25f);
+        camera.SnapTo(new Vector2(50f, 70f));
+
+        Assert.Equal(before, camera.Position);
+        Assert.False(camera.IsShaking);
+    }
+
+    [Fact]
+    public void UnlockedCameraResumesTracking()
+    {
+        Camera2D camera = new(800, 600);
+        camera.SnapTo(Vector2.Zero);
+        camera.IsLocked = true;
+        camera.Follow(new Vector2(100f, 0f), 1f / 60f);
+        Assert.Equal(Vector2.Zero, camera.Position);
+
+        camera.IsLocked = false;
+        camera.Follow(new Vector2(100f, 0f), 1f / 60f);
+
+        Assert.True(camera.Position.X > 0f);
+        Assert.True(camera.Position.X < 100f);
+    }
 }

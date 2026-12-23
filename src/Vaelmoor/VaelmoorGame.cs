@@ -263,6 +263,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
         // Campfire hub side effects stay event-driven: the zone reload, respawn and save system subscribe.
         _world.Events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Subscribe<PlayerDiedEvent>(OnPlayerDied);
         _world.Events.Subscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Subscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
         _world.Events.Subscribe<QuestCompletedEvent>(OnQuestCompleted);
@@ -349,6 +350,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         Window.ClientSizeChanged -= OnClientSizeChanged;
         _world.Events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
+        _world.Events.Unsubscribe<PlayerDiedEvent>(OnPlayerDied);
         _world.Events.Unsubscribe<PlayerRespawnedEvent>(OnPlayerRespawned);
         _world.Events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
         _world.Events.Unsubscribe<AutoSaveRequestedEvent>(OnAutoSaveRequested);
@@ -773,6 +775,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _zoneReloadRequired = false;
         spawnPosition = _world.Entities.GetPool<TransformComponent>().Get(player).Position;
         _death.SetFallbackRespawnPoint(spawnPosition);
+        _camera.IsLocked = false;
         _camera.SnapTo(spawnPosition);
     }
 
@@ -881,6 +884,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Frames the VaelmoorCamp campfire as the live main-menu diorama background (T8.6).</summary>
     private void FocusMainMenuCamera()
     {
+        _camera.IsLocked = false;
         Vector2 focus = _zoneTransitions?.SpawnPoint ?? Vector2.Zero;
         ComponentPool<CampfireComponent> campfires = _world.Entities.GetPool<CampfireComponent>();
         ComponentPool<TransformComponent> transforms = _world.Entities.GetPool<TransformComponent>();
@@ -1116,6 +1120,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.FloorLayer = _zoneTransitions.ActiveFloorLayer;
     }
 
+    private void OnPlayerDied(PlayerDiedEvent evt)
+    {
+        _camera.SnapTo(evt.DeathPosition);
+        _camera.IsLocked = true;
+    }
+
     /// <summary>
     /// Wakes the player up in the zone of the last rested campfire. A death in another zone reloads that zone and
     /// puts the player on the campfire respawn point, so a CursedWoods death sends the player back to the camp.
@@ -1131,6 +1141,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         if (string.IsNullOrWhiteSpace(_lastCampfireZoneId)
             || string.Equals(_lastCampfireZoneId, _zoneTransitions.ActiveZoneId, StringComparison.OrdinalIgnoreCase))
         {
+            _camera.IsLocked = false;
             _camera.SnapTo(evt.RespawnPosition);
             return;
         }
@@ -1140,6 +1151,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             Warn($"The respawn zone '{_lastCampfireZoneId}' could not be loaded; the player stays where it died.");
         }
 
+        _camera.IsLocked = false;
         _camera.SnapTo(_world.Entities.GetPool<TransformComponent>().Get(evt.PlayerId).Position);
     }
 
@@ -1208,6 +1220,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
                 Warn($"The Ashen Pilgrimage start zone '{StartZoneId}' could not be loaded.");
             }
 
+            _camera.IsLocked = false;
             _camera.SnapTo(_zoneTransitions.SpawnPoint);
             _states.SetState(GameState.Playing);
             return;

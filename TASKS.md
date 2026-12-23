@@ -101,3 +101,19 @@
 - [x] **T13.1:** Integer Pixel Scale & Camera Framing (Texel-to-Screen Grid)
 - [x] **T13.2:** Unified Asset Texel Density & Resolution Policy
 - [x] **T13.3:** World & Environment Art Readability Pass (128px Tier)
+
+## Phase 14: UX, Save Slots, Dialogues & Diegetic Clarity
+- [x] **T14.1:** Death Camera Lock & Ground Facing Reticle Removal
+- [ ] **T14.2:** Dynamic Multi-Slot Save System & Save Browser UI
+- [ ] **T14.3:** Unified NPC Dialogue Flow & Merchant Quest/Trade Integration
+- [ ] **T14.4:** World-Space Interaction Prompts & Proximity NPC Nameplates
+- [ ] **T14.5:** UI Layout Consistency, Text Wrapping & Overlap Guard
+- [ ] **T14.6:** Equipped Gear Visualization in Inventory & Active Loadout HUD
+
+## Phase 15: Equipment Visuals, Sprite-Sheet Animations & Living World
+- [ ] **T15.1:** Unique 64x64 Item Sprites, In-Hand Gear & Modular Armor Layer
+- [ ] **T15.2:** Multi-Frame Player Sprite-Sheet Animations (End of Procedural Sway)
+- [ ] **T15.3:** Multi-Frame Enemy & Boss Sprite-Sheet Animations
+- [ ] **T15.4:** NPC Routines & Camp Workstations
+- [ ] **T15.5:** Environment Richness: Ground Scatter & Tactical Cover Props
+- [ ] **V4:** Phase 14–15 UX, Multi-Slot Saves, Dialogue, Sprite-Sheet & Environment Audit (`Phase14_15AuditTests`)

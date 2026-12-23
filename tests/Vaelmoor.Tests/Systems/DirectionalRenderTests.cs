@@ -43,21 +43,6 @@ public sealed class DirectionalRenderTests
     }
 
     [Fact]
-    public void SubtleGroundReticleUsesFeetRadiusAndLowAlphaColor()
-    {
-        Assert.Equal(36f, RenderSystem.GroundReticleRadius);
-        Assert.Equal(0.30f, RenderSystem.GroundReticleAlpha, 3);
-
-        // MonoGame primitives draw with premultiplied alpha under BlendState.AlphaBlend.
-        Color reticle = RenderSystem.GetGroundReticleColor();
-        Assert.Equal(new Color(0xCF, 0xC6, 0xB4) * RenderSystem.GroundReticleAlpha, reticle);
-        Assert.InRange((int)reticle.A, 74, 79);
-        Assert.Equal(62, reticle.R);
-        Assert.Equal(59, reticle.G);
-        Assert.Equal(54, reticle.B);
-    }
-
-    [Fact]
     public void EquippedGearDrawsBehindBodyOnlyWhenFacingUp()
     {
         Assert.True(RenderSystem.ShouldDrawGearBehindBody(FacingCardinal.Up));
