@@ -1171,6 +1171,30 @@
       "path": "Audio/sfx_telegraph_glint.wav"
     },
     {
+      "key": "prop_bear_trap",
+      "path": "Sprites/prop_bear_trap.png"
+    },
+    {
+      "key": "prop_corpse_clue",
+      "path": "Sprites/prop_corpse_clue.png"
+    },
+    {
+      "key": "prop_lore_altar",
+      "path": "Sprites/prop_lore_altar.png"
+    },
+    {
+      "key": "prop_lore_tablet",
+      "path": "Sprites/prop_lore_tablet.png"
+    },
+    {
+      "key": "prop_oil_barrel",
+      "path": "Sprites/prop_oil_barrel.png"
+    },
+    {
+      "key": "prop_one_way_gate",
+      "path": "Sprites/prop_one_way_gate.png"
+    },
+    {
       "key": "shd_iron",
       "path": "Sprites/shd_iron.png"
     },
