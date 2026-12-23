@@ -103,7 +103,7 @@ public sealed class SaveServiceTests : IDisposable
     {
         string directory = SaveService.GetDefaultSaveDirectory();
 
-        Assert.EndsWith(SaveService.ApplicationFolderName, directory);
+        Assert.EndsWith(SaveService.SavesFolderName, directory);
         Assert.StartsWith(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             directory);
@@ -124,7 +124,7 @@ public sealed class SaveServiceTests : IDisposable
         Assert.False(_service.HasSave);
         Assert.True(_service.Save(player, "CursedWoods"));
         Assert.True(_service.HasSave);
-        Assert.True(File.Exists(_service.SaveFilePath));
+        Assert.True(File.Exists(Path.Combine(_saveDirectory, "save_" + _service.ActiveSlotId + ".json")));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class SaveServiceTests : IDisposable
         SaveService service = new(_entities, _questService, _inventoryService, nested);
 
         Assert.True(service.Save(player));
-        Assert.True(File.Exists(Path.Combine(nested, SaveService.SaveFileName)));
+        Assert.True(Directory.EnumerateFiles(nested, "save_*.json").Any());
     }
 
     [Fact]

@@ -54,6 +54,12 @@ public sealed class ActiveQuestSaveData
 /// </summary>
 public sealed class SaveData
 {
+    /// <summary>Unique identifier of the save slot (T14.2); empty for legacy saves that are migrated on load.</summary>
+    public string SlotId { get; set; } = string.Empty;
+
+    /// <summary>UTC timestamp of the last successful save (T14.2).</summary>
+    public DateTime LastSavedUtc { get; set; }
+
     /// <summary>Save format version written by this build (2 adds optional run summary counters, T11.7).</summary>
     public const int CurrentVersion = 2;
 
@@ -209,4 +215,27 @@ public sealed class SaveData
 
     /// <summary>First-run hint step that was completed last (T11.4); 0 for a new game, 6 when all hints are done.</summary>
     public int OnboardingStep { get; set; }
+}
+
+
+/// <summary>Summary of one save slot shown by the save browser (T14.2).</summary>
+public sealed class SaveSlotSummary
+{
+    public string SlotId { get; set; } = string.Empty;
+
+    public string PlayerName { get; set; } = string.Empty;
+
+    public string ClassId { get; set; } = string.Empty;
+
+    public CharacterGender Gender { get; set; } = CharacterGender.Male;
+
+    public int Level { get; set; } = 1;
+
+    public int NewGamePlusCycle { get; set; }
+
+    public string LastCampfireZoneId { get; set; } = string.Empty;
+
+    public float PlayTimeSeconds { get; set; }
+
+    public DateTime LastSavedUtc { get; set; }
 }

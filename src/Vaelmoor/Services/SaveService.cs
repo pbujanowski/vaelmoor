@@ -25,11 +25,21 @@ namespace Vaelmoor.Services;
 /// </summary>
 public sealed class SaveService : IDisposable
 {
-    /// <summary>File name of the single save slot.</summary>
+    /// <summary>Legacy file name of the single save slot, used for migration (T14.2).</summary>
     public const string SaveFileName = "save_slot_1.json";
 
-    /// <summary>Folder inside the local application data directory that holds the save file.</summary>
+    /// <summary>Legacy file name of the single save slot, used for migration (T14.2).</summary>
+    public const string LegacySaveFileName = "save_slot_1.json";
+
+    /// <summary>Folder inside the local application data directory that holds the Vaelmoor saves (T14.2).</summary>
     public const string ApplicationFolderName = "Vaelmoor";
+
+    /// <summary>Subfolder inside the application folder that holds the save slots (T14.2).</summary>
+    public const string SavesFolderName = "Saves";
+
+    /// <summary>Aliases for hosts and tests that expect the saves subfolder under different names (T14.2).</summary>
+    public const string SavesDirectoryName = SavesFolderName;
+    public const string SaveFolderName = SavesFolderName;
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -93,6 +103,8 @@ public sealed class SaveService : IDisposable
             ? GetDefaultSaveDirectory()
             : saveDirectory;
 
+        MigrateLegacySaves();
+
         if (_events is not null)
         {
             _events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
@@ -118,21 +130,25 @@ public sealed class SaveService : IDisposable
     public int OnboardingStep { get; set; }
 
 
-    /// <summary>Directory that holds the save file.</summary>
+    /// <summary>Identifier of the save slot that is currently being played (T14.2).</summary>
+    public string ActiveSlotId { get; set; } = string.Empty;
+
+    /// <summary>Directory that holds the save files.</summary>
     public string SaveDirectory { get; }
 
     /// <summary>Full path of <c>save_slot_1.json</c>.</summary>
     public string SaveFilePath => Path.Combine(SaveDirectory, SaveFileName);
 
-    /// <summary>True when a save file exists, so the main menu can offer <c>Continue</c>.</summary>
-    public bool HasSave => File.Exists(SaveFilePath);
+    /// <summary>True when at least one save slot exists, so the main menu can offer <c>Continue</c>.</summary>
+    public bool HasSave => ListSaves().Count > 0;
 
     /// <summary>Save directory under <see cref="Environment.SpecialFolder.LocalApplicationData"/>.</summary>
     public static string GetDefaultSaveDirectory()
     {
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            ApplicationFolderName);
+            ApplicationFolderName,
+            SavesFolderName);
     }
 
     /// <summary>
@@ -295,6 +311,12 @@ public sealed class SaveService : IDisposable
             return false;
         }
 
+        if (string.IsNullOrWhiteSpace(ActiveSlotId))
+        {
+            ActiveSlotId = CreateNewSlotId();
+        }
+
+        data.SlotId = ActiveSlotId;
         return Save(data);
     }
 
@@ -303,26 +325,37 @@ public sealed class SaveService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
 
+        if (string.IsNullOrWhiteSpace(data.SlotId))
+        {
+            data.SlotId = string.IsNullOrWhiteSpace(ActiveSlotId) ? CreateNewSlotId() : ActiveSlotId;
+        }
+
+        data.SlotId = NormalizeSlotId(data.SlotId);
+        data.LastSavedUtc = DateTime.UtcNow;
+        ActiveSlotId = data.SlotId;
+
+        string path = GetSlotPath(data.SlotId);
+
         try
         {
             Directory.CreateDirectory(SaveDirectory);
             string json = JsonSerializer.Serialize(data, _jsonOptions);
-            File.WriteAllText(SaveFilePath, json);
+            File.WriteAllText(path, json);
             return true;
         }
         catch (JsonException exception)
         {
-            _warn($"Save data could not be serialized ({SaveFilePath}): {exception.Message}");
+            _warn($"Save data could not be serialized ({path}): {exception.Message}");
             return false;
         }
         catch (IOException exception)
         {
-            _warn($"Save file could not be written ({SaveFilePath}): {exception.Message}");
+            _warn($"Save file could not be written ({path}): {exception.Message}");
             return false;
         }
         catch (UnauthorizedAccessException exception)
         {
-            _warn($"Save file could not be written ({SaveFilePath}): {exception.Message}");
+            _warn($"Save file could not be written ({path}): {exception.Message}");
             return false;
         }
     }
@@ -331,9 +364,165 @@ public sealed class SaveService : IDisposable
     /// Reads the slot. Returns <see langword="null"/> when the file is missing, has invalid JSON, is empty or comes
     /// from a newer format.
     /// </summary>
-    public SaveData? Load()
+    public static string CreateNewSlotId()
     {
-        if (!File.Exists(SaveFilePath))
+        return Guid.NewGuid().ToString("N");
+    }
+
+    public IReadOnlyList<SaveSlotSummary> ListSaves()
+    {
+        MigrateLegacySaves();
+
+        List<SaveSlotSummary> result = new();
+
+        if (!Directory.Exists(SaveDirectory))
+        {
+            return result;
+        }
+
+        foreach (string path in Directory.EnumerateFiles(SaveDirectory, "save_*.json"))
+        {
+            try
+            {
+                string json = File.ReadAllText(path);
+                SaveData? data = JsonSerializer.Deserialize<SaveData>(json, _jsonOptions);
+
+                if (data is null || data.Version > SaveData.CurrentVersion)
+                {
+                    continue;
+                }
+
+                string slotId = string.IsNullOrWhiteSpace(data.SlotId)
+                    ? NormalizeSlotId(Path.GetFileNameWithoutExtension(path))
+                    : NormalizeSlotId(data.SlotId);
+
+                if (string.IsNullOrWhiteSpace(slotId))
+                {
+                    continue;
+                }
+
+                DateTime lastSaved = data.LastSavedUtc == default
+                    ? File.GetLastWriteTimeUtc(path)
+                    : data.LastSavedUtc;
+
+                result.Add(new SaveSlotSummary
+                {
+                    SlotId = slotId,
+                    PlayerName = data.PlayerName ?? string.Empty,
+                    ClassId = data.ClassId ?? string.Empty,
+                    Gender = data.Gender,
+                    Level = Math.Max(data.Level, 1),
+                    NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0),
+                    LastCampfireZoneId = data.LastCampfireZoneId ?? string.Empty,
+                    PlayTimeSeconds = data.PlayTimeSeconds,
+                    LastSavedUtc = lastSaved,
+                });
+            }
+            catch (Exception exception)
+            {
+                _warn($"Save slot could not be read ({path}): {exception.Message}");
+            }
+        }
+
+        result.Sort((left, right) => right.LastSavedUtc.CompareTo(left.LastSavedUtc));
+        return result;
+    }
+
+    public SaveData? LoadSlot(string slotId)
+    {
+        MigrateLegacySaves();
+
+        string id = NormalizeSlotId(slotId);
+
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return null;
+        }
+
+        string path = GetSlotPath(id);
+
+        if (!File.Exists(path))
+        {
+            string direct = Path.Combine(SaveDirectory, slotId ?? string.Empty);
+
+            if (File.Exists(direct))
+            {
+                path = direct;
+                id = NormalizeSlotId(Path.GetFileNameWithoutExtension(direct));
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        SaveData? data = LoadFromPath(path, setActive: true);
+
+        if (data is not null)
+        {
+            if (string.IsNullOrWhiteSpace(data.SlotId))
+            {
+                data.SlotId = id;
+            }
+            else
+            {
+                data.SlotId = NormalizeSlotId(data.SlotId);
+            }
+
+            ActiveSlotId = string.IsNullOrWhiteSpace(data.SlotId) ? id : data.SlotId;
+        }
+
+        return data;
+    }
+
+    public void SaveSlot(SaveData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        Save(data);
+    }
+
+    public bool DeleteSlot(string slotId)
+    {
+        string id = NormalizeSlotId(slotId);
+
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        string path = GetSlotPath(id);
+
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException exception)
+        {
+            _warn($"Save slot could not be deleted ({path}): {exception.Message}");
+            return false;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            _warn($"Save slot could not be deleted ({path}): {exception.Message}");
+            return false;
+        }
+
+        if (string.Equals(ActiveSlotId, id, StringComparison.OrdinalIgnoreCase))
+        {
+            ActiveSlotId = string.Empty;
+        }
+
+        return true;
+    }
+
+    private SaveData? LoadFromPath(string path, bool setActive)
+    {
+        if (!File.Exists(path))
         {
             return null;
         }
@@ -342,28 +531,28 @@ public sealed class SaveService : IDisposable
 
         try
         {
-            string json = File.ReadAllText(SaveFilePath);
+            string json = File.ReadAllText(path);
             data = JsonSerializer.Deserialize<SaveData>(json, _jsonOptions);
         }
         catch (JsonException exception)
         {
-            _warn($"Save file has invalid JSON ({SaveFilePath}): {exception.Message}");
+            _warn($"Save file has invalid JSON ({path}): {exception.Message}");
             return null;
         }
         catch (IOException exception)
         {
-            _warn($"Save file could not be read ({SaveFilePath}): {exception.Message}");
+            _warn($"Save file could not be read ({path}): {exception.Message}");
             return null;
         }
         catch (UnauthorizedAccessException exception)
         {
-            _warn($"Save file could not be read ({SaveFilePath}): {exception.Message}");
+            _warn($"Save file could not be read ({path}): {exception.Message}");
             return null;
         }
 
         if (data is null)
         {
-            _warn($"Save file is empty or null: {SaveFilePath}");
+            _warn($"Save file is empty or null: {path}");
             return null;
         }
 
@@ -373,8 +562,143 @@ public sealed class SaveService : IDisposable
             return null;
         }
 
+        if (string.IsNullOrWhiteSpace(data.SlotId))
+        {
+            data.SlotId = NormalizeSlotId(Path.GetFileNameWithoutExtension(path));
+        }
+        else
+        {
+            data.SlotId = NormalizeSlotId(data.SlotId);
+        }
+
+        if (setActive && !string.IsNullOrWhiteSpace(data.SlotId))
+        {
+            ActiveSlotId = data.SlotId;
+        }
+
         HasCompletedCampaign |= data.HasCompletedCampaign;
         return data;
+    }
+
+    private void MigrateLegacySaves()
+    {
+        foreach (string legacyPath in GetLegacyCandidatePaths())
+        {
+            if (!File.Exists(legacyPath))
+            {
+                continue;
+            }
+
+            try
+            {
+                string json = File.ReadAllText(legacyPath);
+                SaveData? data = JsonSerializer.Deserialize<SaveData>(json, _jsonOptions);
+
+                if (data is null)
+                {
+                    _warn($"Save file is empty or null: {legacyPath}");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(data.SlotId))
+                {
+                    data.SlotId = CreateNewSlotId();
+                }
+                else
+                {
+                    data.SlotId = NormalizeSlotId(data.SlotId);
+                }
+
+                if (data.LastSavedUtc == default)
+                {
+                    data.LastSavedUtc = File.GetLastWriteTimeUtc(legacyPath);
+                }
+
+                Directory.CreateDirectory(SaveDirectory);
+                string newPath = GetSlotPath(data.SlotId);
+
+                if (!File.Exists(newPath))
+                {
+                    string migratedJson = JsonSerializer.Serialize(data, _jsonOptions);
+                    File.WriteAllText(newPath, migratedJson);
+                }
+
+                File.Delete(legacyPath);
+            }
+            catch (Exception exception)
+            {
+                _warn($"Legacy save could not be migrated ({legacyPath}): {exception.Message}");
+            }
+        }
+    }
+
+    private IEnumerable<string> GetLegacyCandidatePaths()
+    {
+        yield return Path.Combine(SaveDirectory, LegacySaveFileName);
+
+        DirectoryInfo? parent = Directory.GetParent(SaveDirectory);
+
+        if (parent is not null)
+        {
+            yield return Path.Combine(parent.FullName, LegacySaveFileName);
+        }
+    }
+
+    private string GetSlotPath(string slotId)
+    {
+        return Path.Combine(SaveDirectory, $"save_{NormalizeSlotId(slotId)}.json");
+    }
+
+    private static string NormalizeSlotId(string slotId)
+    {
+        if (string.IsNullOrWhiteSpace(slotId))
+        {
+            return string.Empty;
+        }
+
+        string name = Path.GetFileName(slotId.Trim());
+
+        if (name.StartsWith("save_", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name.Substring(5);
+        }
+
+        if (name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            name = name.Substring(0, name.Length - 5);
+        }
+
+        return name;
+    }
+
+    public SaveData? Load()
+    {
+        MigrateLegacySaves();
+
+        if (!string.IsNullOrWhiteSpace(ActiveSlotId))
+        {
+            SaveData? active = LoadSlot(ActiveSlotId);
+            if (active is not null)
+            {
+                return active;
+            }
+        }
+
+        IReadOnlyList<SaveSlotSummary> saves = ListSaves();
+        if (saves.Count > 0)
+        {
+            return LoadSlot(saves[0].SlotId);
+        }
+
+        foreach (string legacyPath in GetLegacyCandidatePaths())
+        {
+            if (File.Exists(legacyPath))
+            {
+                return LoadFromPath(legacyPath, setActive: false);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Loads the slot and applies it to the player. Returns <see langword="false"/> when either step fails.</summary>
@@ -410,6 +734,10 @@ public sealed class SaveService : IDisposable
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
+        if (!string.IsNullOrWhiteSpace(data.SlotId))
+        {
+            ActiveSlotId = NormalizeSlotId(data.SlotId);
+        }
         NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0);
         OnboardingStep = Math.Clamp(data.OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
         HasCompletedCampaign |= data.HasCompletedCampaign;
@@ -468,6 +796,7 @@ public sealed class SaveService : IDisposable
         SaveData next = new()
         {
             Version = SaveData.CurrentVersion,
+            SlotId = string.IsNullOrWhiteSpace(current.SlotId) ? ActiveSlotId : NormalizeSlotId(current.SlotId),
             ClassId = current.ClassId,
             PlayerName = current.PlayerName,
             Gender = current.Gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male,
@@ -501,6 +830,11 @@ public sealed class SaveService : IDisposable
 
         NewGamePlusCycle = nextCycle;
         HasCompletedCampaign = true;
+        if (!string.IsNullOrWhiteSpace(next.SlotId))
+        {
+            ActiveSlotId = NormalizeSlotId(next.SlotId);
+        }
+
         _telemetry?.ResetRun();
 
         if (_telemetry is not null)
