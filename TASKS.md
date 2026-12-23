@@ -93,7 +93,7 @@
 - [x] **T11.7:** Vertical Slice Playtest Telemetry & Balance Baseline
 
 ## Phase 12: Character Identity, Silhouette & Customization
-- [ ] **T12.1:** Gendered Silhouette Overhaul (Player Sprite Pipeline)
+- [x] **T12.1:** Gendered Silhouette Overhaul (Player Sprite Pipeline)
 - [ ] **T12.2:** Expanded Appearance Presets & Character Creator Preview
 - [ ] **T12.3:** Character Art QA Harness & Silhouette Readability
 
