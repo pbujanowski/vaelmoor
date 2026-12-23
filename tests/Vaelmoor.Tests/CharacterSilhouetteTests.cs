@@ -285,7 +285,18 @@ public sealed class CharacterSilhouetteTests : IDisposable
         foreach (string path in Directory.GetFiles(directory, "player_*.png"))
         {
             string key = Path.GetFileNameWithoutExtension(path);
-            hashes[key] = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+            Color[] pixels = PngMapReader.Read(path, out int width, out int height);
+            byte[] raw = new byte[pixels.Length * 4];
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                raw[(i * 4) + 0] = pixels[i].R;
+                raw[(i * 4) + 1] = pixels[i].G;
+                raw[(i * 4) + 2] = pixels[i].B;
+                raw[(i * 4) + 3] = pixels[i].A;
+            }
+
+            hashes[key] = Convert.ToHexString(SHA256.HashData(raw));
         }
 
         return hashes;
