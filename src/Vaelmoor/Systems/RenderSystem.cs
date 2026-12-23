@@ -669,7 +669,6 @@ public sealed class RenderSystem : IDisposable
         _spriteBatch.Begin(transformMatrix: _camera.GetViewMatrix(), samplerState: SamplerState.PointClamp);
 
         DrawFloor();
-        DrawGroundReticle();
 
         ReadOnlySpan<int> spriteEntities = _sprites.Entities;
         EnsureSortCapacity(spriteEntities.Length);
@@ -1016,47 +1015,6 @@ public sealed class RenderSystem : IDisposable
         }
 
         return texture;
-    }
-
-    /// <summary>
-    /// Draws the low-alpha ground reticle arc at the feet of every living player, oriented along
-    /// <see cref="TransformComponent.FacingDirection"/> (T10.5). Drawn before Y-sorted entities so it sits on the
-    /// floor underneath the body, with no chest-origin pointer line.
-    /// </summary>
-    private void DrawGroundReticle()
-    {
-        ReadOnlySpan<int> players = _players.Entities;
-
-        for (int i = 0; i < players.Length; i++)
-        {
-            int player = players[i];
-
-            if (!_transforms.TryGet(player, out TransformComponent transform) || _statsContainsDead(player))
-            {
-                continue;
-            }
-
-            Vector2 feet = transform.Position + new Vector2(0f, GroundReticleFeetOffset);
-            Vector2 direction = transform.FacingDirection.LengthSquared() > 0f
-                ? Vector2.Normalize(transform.FacingDirection)
-                : new Vector2(0f, 1f);
-            float centerAngle = MathF.Atan2(direction.Y, direction.X);
-            Vector2 previous = default;
-
-            for (int segment = 0; segment <= GroundReticleSegments; segment++)
-            {
-                float angle = centerAngle - GroundReticleHalfSweep
-                    + ((2f * GroundReticleHalfSweep) * (segment / (float)GroundReticleSegments));
-                Vector2 point = feet + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * GroundReticleRadius);
-
-                if (segment > 0)
-                {
-                    DrawLine(previous, point, _groundReticleColor, GroundReticleThickness);
-                }
-
-                previous = point;
-            }
-        }
     }
 
     private void DrawLine(Vector2 start, Vector2 end, Color color, float thickness)
