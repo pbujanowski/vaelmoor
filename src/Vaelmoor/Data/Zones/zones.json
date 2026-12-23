@@ -20,11 +20,11 @@
         { "id": "CampOfVaelmoor", "x": 10, "y": 6 }
       ],
       "npcs": [
-        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "x": 9, "y": 2 },
-        { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "x": 13, "y": 9 },
-        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "x": 15, "y": 13 },
-        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "x": 7, "y": 7 },
-        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "x": 12, "y": 5 }
+        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "x": 9, "y": 2 },
+        { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "idleChatterKey": "npc.quartermaster.greeting", "shopId": "quartermaster_shop", "x": 13, "y": 9 },
+        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "idleChatterKey": "npc.mossWitch.greeting", "x": 15, "y": 13 },
+        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "idleChatterKey": "npc.campScout.greeting", "x": 7, "y": 7 },
+        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "x": 12, "y": 5 }
       ],
       "portals": [
         { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false }

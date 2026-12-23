@@ -362,11 +362,100 @@ public sealed class BranchingQuestTests : IDisposable
         }
     }
 
-    private int CreateNpc(Vector2 position, string npcId, string questId)
+    [Fact]
+    public void QuartermasterDialogueOffersQuestAndTradeFlow()
+    {
+        int player = CreatePlayer();
+        CreateNpc(new Vector2(30f, 0f), "Quartermaster", "BreakTheBandits", shopId: "quartermaster_shop");
+        using ProgressionSystem progression = new(_entities, _events, _enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(_entities, _events, input, _service, progression);
+        ShopOpenRequestedEvent? requested = null;
+        _events.Subscribe<ShopOpenRequestedEvent>(evt => requested = evt);
+
+        PressInteract(source, input, interaction);
+
+        Assert.Equal(DialogueKind.Intro, interaction.Dialogue.Kind);
+        Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.AcceptOptionId);
+        Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.DeclineOptionId);
+        Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.TradeOptionId);
+
+        // [Trade & Forge] transitions to the shop without accepting or hiding the quest.
+        int tradeIndex = FindOption(interaction.Dialogue.Options, DialogueOverlay.TradeOptionId);
+        Assert.True(interaction.Dialogue.Select(tradeIndex));
+        Assert.False(interaction.ConfirmDialogue());
+        Assert.False(interaction.Dialogue.IsVisible);
+        Assert.Equal("quartermaster_shop", interaction.LastRequestedShopId);
+        Assert.NotNull(requested);
+        Assert.Equal("quartermaster_shop", requested!.Value.ShopId);
+        Assert.Equal(QuestState.Available, _service.GetState("BreakTheBandits"));
+
+        // Intro -> Accept -> TurnIn still works through the same dialogue.
+        PressInteract(source, input, interaction);
+        Assert.Equal(DialogueKind.Intro, interaction.Dialogue.Kind);
+        Assert.True(interaction.ConfirmDialogue());
+        Assert.Equal(QuestState.InProgress, _service.GetState("BreakTheBandits"));
+
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), player));
+        PressInteract(source, input, interaction);
+        Assert.Equal(DialogueKind.BranchChoice, interaction.Dialogue.Kind);
+        Assert.Equal("quest.breakTheBandits.turnIn", interaction.Dialogue.TextKey);
+        Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.TradeOptionId);
+
+        Assert.True(interaction.ConfirmDialogue());
+        Assert.Equal(QuestState.Completed, _service.GetState("BreakTheBandits"));
+    }
+
+    [Fact]
+    public void NpcWithoutAQuestShowsIdleChatterDialogue()
+    {
+        CreatePlayer();
+        CreateNpc(new Vector2(30f, 0f), "CampScout", string.Empty, idleChatterKey: "npc.campScout.greeting");
+        using ProgressionSystem progression = new(_entities, _events, _enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(_entities, _events, input, _service, progression);
+
+        PressInteract(source, input, interaction);
+
+        Assert.Equal(DialogueKind.IdleChatter, interaction.Dialogue.Kind);
+        Assert.True(interaction.Dialogue.IsVisible);
+        Assert.Equal("CampScout", interaction.Dialogue.NpcId);
+        Assert.Equal("npc.campScout.greeting", interaction.Dialogue.TextKey);
+        Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.LeaveOptionId);
+        Assert.Empty(_service.ActiveQuests);
+    }
+
+    private static int FindOption(IReadOnlyList<DialogueOption> options, string optionId)
+    {
+        for (int i = 0; i < options.Count; i++)
+        {
+            if (string.Equals(options[i].OptionId, optionId, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private int CreateNpc(
+        Vector2 position,
+        string npcId,
+        string questId,
+        string? idleChatterKey = null,
+        string? shopId = null)
     {
         int npc = _entities.CreateEntity();
         _entities.AddComponent(npc, new TransformComponent(position));
-        _entities.AddComponent(npc, new NPCComponent(npcId, "npc." + npcId.ToLowerInvariant() + ".name", questId));
+        _entities.AddComponent(npc, new NPCComponent(
+            npcId,
+            "npc." + npcId.ToLowerInvariant() + ".name",
+            questId,
+            NPCComponent.DefaultInteractRange,
+            idleChatterKey,
+            shopId));
         return npc;
     }
 

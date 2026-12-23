@@ -55,8 +55,7 @@ public readonly struct TransactionCompletedEvent
 
 /// <summary>
 /// Published by <see cref="Systems.InteractionSystem"/> when the interact key opens a conversation (T7.5). The game
-/// listens for it and opens the matching <c>UI.ShopOverlay</c> when the NPC runs a shop, so the interaction system
-/// stays independent of the UI.
+/// and onboarding listen for it, so the interaction system stays independent of the UI.
 /// </summary>
 public readonly struct NpcInteractedEvent
 {
@@ -73,4 +72,27 @@ public readonly struct NpcInteractedEvent
 
     /// <summary>Data id of the NPC, for example <c>Quartermaster</c>.</summary>
     public string NpcId { get; }
+}
+
+/// <summary>
+/// Published by <see cref="Systems.InteractionSystem"/> when the player picks the [Trade &amp; Forge] option in a
+/// merchant conversation (T14.3). The game listens for it and opens <c>UI.ShopOverlay</c> for this shop id.
+/// </summary>
+public readonly struct ShopOpenRequestedEvent
+{
+    public ShopOpenRequestedEvent(int playerId, string npcId, string shopId)
+    {
+        PlayerId = playerId;
+        NpcId = npcId ?? string.Empty;
+        ShopId = shopId ?? string.Empty;
+    }
+
+    /// <summary>Player who picked the trade option.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Data id of the merchant NPC, for example <c>Quartermaster</c>.</summary>
+    public string NpcId { get; }
+
+    /// <summary>Shop id to open, for example <c>quartermaster_shop</c>.</summary>
+    public string ShopId { get; }
 }

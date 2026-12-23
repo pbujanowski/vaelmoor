@@ -118,13 +118,22 @@ public sealed class ZonePortalDefinition
 /// <summary>One named quest giver of a zone, placed at its map tile.</summary>
 public sealed class ZoneNpcDefinition
 {
-    public ZoneNpcDefinition(string npcId, string nameKey, string questId, int tileX, int tileY)
+    public ZoneNpcDefinition(
+        string npcId,
+        string nameKey,
+        string questId,
+        int tileX,
+        int tileY,
+        string? idleChatterKey = null,
+        string? shopId = null)
     {
         NpcId = npcId ?? string.Empty;
         NameKey = nameKey ?? string.Empty;
         QuestId = questId ?? string.Empty;
         TileX = tileX;
         TileY = tileY;
+        IdleChatterKey = idleChatterKey ?? string.Empty;
+        ShopId = shopId ?? string.Empty;
     }
 
     public string NpcId { get; }
@@ -134,6 +143,12 @@ public sealed class ZoneNpcDefinition
 
     /// <summary>Quest the NPC offers; empty means the NPC only talks.</summary>
     public string QuestId { get; }
+
+    /// <summary>Localization key of the idle rumor shown when the NPC has no quest (T14.3).</summary>
+    public string IdleChatterKey { get; }
+
+    /// <summary>Shop hosted by this NPC; empty when the NPC is not a merchant (T14.3).</summary>
+    public string ShopId { get; }
 
     public int TileX { get; }
 
@@ -1253,7 +1268,13 @@ public static class ZoneLoaderService
                 isSolid: true));
             entities.AddComponent(entity, new SpriteComponent(GetNpcTextureKey(npc.NpcId)));
             entities.AddComponent(entity, new SpriteAnimationComponent(AnimationClip.Idle));
-            entities.AddComponent(entity, new NPCComponent(npc.NpcId, npc.NameKey, npc.QuestId));
+            entities.AddComponent(entity, new NPCComponent(
+                npc.NpcId,
+                npc.NameKey,
+                npc.QuestId,
+                NPCComponent.DefaultInteractRange,
+                npc.IdleChatterKey,
+                npc.ShopId));
             count++;
         }
 
@@ -1511,7 +1532,9 @@ public static class ZoneLoaderService
                 dto.NameKey ?? string.Empty,
                 dto.QuestId ?? string.Empty,
                 dto.X,
-                dto.Y));
+                dto.Y,
+                dto.IdleChatterKey?.Trim() ?? string.Empty,
+                dto.ShopId?.Trim() ?? string.Empty));
         }
 
         return npcs.ToArray();
@@ -1765,6 +1788,10 @@ public static class ZoneLoaderService
         public string? NameKey { get; set; }
 
         public string? QuestId { get; set; }
+
+        public string? IdleChatterKey { get; set; }
+
+        public string? ShopId { get; set; }
 
         public int X { get; set; }
 

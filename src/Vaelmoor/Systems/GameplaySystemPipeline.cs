@@ -11,15 +11,20 @@ public sealed class GameplayPipelineResult
     public GameplayPipelineResult(
         ActionStateSystem actionStates,
         FloatingTextSystem floatingText,
-        EntityCleanupSystem cleanup)
+        EntityCleanupSystem cleanup,
+        InteractionSystem interaction)
     {
         ActionStates = actionStates;
         FloatingText = floatingText;
         Cleanup = cleanup;
+        Interaction = interaction;
     }
 
     /// <summary>The shared action state machine that AI and player input feed.</summary>
     public ActionStateSystem ActionStates { get; }
+
+    /// <summary>NPC dialogue and quest interaction system (T14.3).</summary>
+    public InteractionSystem Interaction { get; }
 
     /// <summary>Floating combat text system; headless when no graphics device is supplied.</summary>
     public FloatingTextSystem FloatingText { get; }
@@ -92,7 +97,8 @@ public static class GameplaySystemPipeline
         world.AddSystem(progression);
         world.AddSystem(telemetry);
         world.AddSystem(campfire);
-        world.AddSystem(new InteractionSystem(entities, events, input, quests, progression, items));
+        InteractionSystem interaction = new(entities, events, input, quests, progression, items);
+        world.AddSystem(interaction);
         world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera, events, quests));
         world.AddSystem(death);
         world.AddSystem(new AnimationSystem(entities, events));
@@ -103,6 +109,6 @@ public static class GameplaySystemPipeline
         EntityCleanupSystem cleanup = new(entities, events);
         world.AddSystem(cleanup);
 
-        return new GameplayPipelineResult(actionStates, floatingText, cleanup);
+        return new GameplayPipelineResult(actionStates, floatingText, cleanup, interaction);
     }
 }
