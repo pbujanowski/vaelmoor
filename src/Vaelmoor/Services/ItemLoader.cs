@@ -67,6 +67,12 @@ public sealed class ItemDefinition
     /// <summary>Localization key of the flavor/description text.</summary>
     public string DescriptionKey { get; init; } = string.Empty;
 
+    /// <summary>Manifest key of the unique 64x64 inventory/shop/world-drop icon (T15.1).</summary>
+    public string IconKey { get; init; } = string.Empty;
+
+    /// <summary>Manifest key of the item's unique 64x64 sprite; matches <see cref="IconKey"/> (T15.1).</summary>
+    public string SpriteKey { get; init; } = string.Empty;
+
     public ItemType Type { get; init; }
 
     /// <summary>Weapon family; <see cref="WeaponType.None"/> for armor, consumables and quest items.</summary>
@@ -342,6 +348,8 @@ public static class ItemLoader
             Id = id,
             NameKey = dto.NameKey.Trim(),
             DescriptionKey = dto.DescriptionKey.Trim(),
+            IconKey = dto.IconKey?.Trim() ?? string.Empty,
+            SpriteKey = dto.SpriteKey?.Trim() ?? string.Empty,
             Type = type,
             WeaponType = weaponType,
             Damage = dto.Damage,
@@ -404,6 +412,10 @@ public static class ItemLoader
         public string? NameKey { get; set; }
 
         public string? DescriptionKey { get; set; }
+
+        public string? IconKey { get; set; }
+
+        public string? SpriteKey { get; set; }
 
         public string? Type { get; set; }
 

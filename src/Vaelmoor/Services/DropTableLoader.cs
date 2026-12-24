@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Xna.Framework;
 
 using Vaelmoor.Components;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.Services;
 
@@ -135,9 +136,14 @@ public static class DropTableLoader
         ArgumentNullException.ThrowIfNull(entities);
 
         int drop = entities.CreateEntity();
+        string iconKey = EquipmentVisualRules.ResolveIconTextureKey(itemId);
+        bool hasItemIcon = iconKey.Length > 0;
 
         entities.AddComponent(drop, new TransformComponent(position));
-        entities.AddComponent(drop, new SpriteComponent(LootTextureKey, _lootFrameSize, _lootTint));
+        entities.AddComponent(drop, new SpriteComponent(
+            hasItemIcon ? iconKey : LootTextureKey,
+            _lootFrameSize,
+            hasItemIcon ? Color.White : _lootTint));
         entities.AddComponent(drop, new WorldDropComponent(itemId, quantity));
 
         return drop;

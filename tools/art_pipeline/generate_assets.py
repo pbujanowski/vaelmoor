@@ -2460,6 +2460,495 @@ def draw_wpn_lantern() -> Canvas:
     return c
 
 
+def draw_wpn_vanguard_sword() -> Canvas:
+    """Broad Vanguard issue blade with a crimson-wrapped crossguard (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 56, 4, 3, AMBER)
+    c.rect(30, 34, 34, 54, CRIMSON_DARK)
+    c.rect(20, 30, 44, 35, STEEL_DARK)
+    c.rect(22, 32, 42, 33, CRIMSON)
+    c.poly([(27, 30), (37, 30), (36, 9), (32, 3), (28, 9)], STEEL_LIGHT)
+    c.poly([(32, 29), (35, 29), (34, 11), (32, 7)], STEEL)
+    c.line(32, 10, 32, 27, STEEL_DARK, 1)
+    c.rect(28, 24, 36, 26, AMBER)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_wpn_shadowfang_kris() -> Canvas:
+    """Serpentine Stalker kris with a dull green-black blade and fang pommel (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.rect(30, 32, 34, 48, LEATHER)
+    c.ellipse(29, 51, 3, 3, BONE_DARK)
+    c.ellipse(35, 53, 3, 3, BONE_DARK)
+    c.rect(25, 30, 39, 33, MOSS_DARK)
+    # Wavy kris blade.
+    c.poly([(31, 30), (35, 30), (38, 24), (34, 20), (38, 14), (33, 8), (29, 14), (32, 20), (28, 24), (31, 24)], GHOUL_DARK)
+    c.line(32, 28, 34, 10, TEAL_DARK, 1)
+    c.rect(30, 18, 33, 21, TEAL)
+    c.shade()
+    c.outline(thickness=1)
+    c.ellipse(32, 20, 2, 2, TEAL_LIGHT)
+    return c
+
+
+def draw_wpn_blessed_repeater() -> Canvas:
+    """Ornate repeating crossbow with bone inlays and twin amber-loaded rails (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.rect(29, 12, 35, 54, WOOD_DARK)
+    c.rect(31, 20, 33, 50, WOOD_LIGHT)
+    c.rect(25, 24, 39, 30, BONE_DARK)
+    c.rect(27, 25, 37, 27, AMBER)
+    # Heavy twin prod with curled tips.
+    c.line(12, 18, 52, 18, STEEL_DARK, 3)
+    c.line(12, 18, 20, 27, STEEL, 2)
+    c.line(52, 18, 44, 27, STEEL, 2)
+    c.rect(10, 15, 15, 21, STEEL_LIGHT)
+    c.rect(49, 15, 54, 21, STEEL_LIGHT)
+    c.line(32, 8, 32, 24, BONE, 2)
+    c.poly([(28, 9), (36, 9), (32, 3)], STEEL_LIGHT)
+    c.rect(29, 38, 35, 43, CRIMSON)
+    c.ellipse(32, 42, 3, 3, AMBER_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+# ---------------------------------------------------------------------------
+# Unique 64x64 item, relic and armor sprites (T15.1)
+# ---------------------------------------------------------------------------
+
+
+def _clean_icon(c: Canvas) -> Canvas:
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_icon_lantern_oil() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Squat oil can with a top handle and amber gauge.
+    c.rect(18, 26, 46, 50, LEATHER)
+    c.rect(21, 28, 43, 47, LEATHER_LIGHT)
+    c.rect(24, 18, 32, 26, STEEL_DARK)
+    c.rect(38, 16, 48, 22, STEEL)
+    c.rect(22, 14, 34, 18, STEEL_DARK)
+    c.rect(24, 16, 30, 17, AMBER)
+    c.rect(25, 32, 39, 43, AMBER)
+    c.rect(27, 34, 33, 41, AMBER_LIGHT)
+    c.rect(35, 34, 37, 41, EMBER_CORE)
+    c.rect(18, 46, 46, 49, STEEL_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_sedative_tincture() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(29, 10, 35, 15, BONE_DARK)
+    c.rect(26, 15, 38, 21, STEEL_LIGHT)
+    c.ellipse(32, 38, 15, 18, GHOUL_DARK)
+    c.ellipse(32, 38, 11, 14, GHOUL)
+    c.ellipse(32, 41, 8, 9, TEAL)
+    c.rect(28, 30, 31, 45, TEAL_LIGHT)
+    c.rect(21, 34, 43, 38, BONE_DARK)
+    c.ellipse(32, 44, 3, 3, TEAL_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_whetstone() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(10, 40), (40, 14), (54, 22), (24, 50)], STONE)
+    c.poly([(14, 39), (40, 18), (50, 22), (24, 45)], STONE_LIGHT)
+    c.line(20, 42, 46, 20, ASH_DARK, 2)
+    c.line(26, 47, 50, 25, STONE_DARK, 1)
+    c.rect(36, 30, 43, 33, BONE_DARK)
+    c.rect(40, 26, 44, 31, LEATHER_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_silver_bolt() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    for offset in (0, 8, 16):
+        c.line(14 + offset, 48, 30 + offset, 18, WOOD_LIGHT, 2)
+        c.poly([(28 + offset, 20), (34 + offset, 17), (32 + offset, 10)], STEEL_LIGHT)
+        c.rect(11 + offset, 47, 17 + offset, 51, BONE_DARK)
+        c.line(12 + offset, 50, 17 + offset, 45, BONE, 1)
+    c.rect(18, 36, 46, 40, STEEL)
+    c.rect(20, 37, 44, 38, STEEL_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_fire_oil_flask() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(29, 9, 35, 14, WOOD_DARK)
+    c.rect(25, 14, 39, 20, STEEL_DARK)
+    c.ellipse(32, 38, 16, 18, STEEL_DARK)
+    c.ellipse(32, 38, 12, 14, CRIMSON_DARK)
+    c.ellipse(32, 40, 9, 11, FLAME_ORANGE)
+    c.poly([(32, 28), (38, 40), (35, 48), (29, 48), (26, 40)], AMBER)
+    c.ellipse(32, 42, 4, 5, AMBER_LIGHT)
+    c.ellipse(32, 43, 2, 3, EMBER_CORE)
+    return _clean_icon(c)
+
+
+def draw_icon_healing_draught() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(28, 8, 36, 14, WOOD_DARK)
+    c.rect(29, 14, 35, 22, BONE)
+    c.rect(25, 20, 39, 26, STEEL_DARK)
+    c.rect(24, 26, 40, 52, BONE_DARK)
+    c.rect(27, 28, 37, 50, CRIMSON)
+    c.rect(29, 30, 32, 46, CRIMSON_DARK)
+    c.rect(24, 36, 40, 40, BONE)
+    c.rect(30, 30, 34, 46, BONE)
+    c.ellipse(32, 30, 2, 2, AMBER_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_stamina_tonic() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(29, 7, 35, 12, BONE_DARK)
+    c.rect(30, 12, 34, 26, STEEL_LIGHT)
+    c.poly([(24, 28), (40, 28), (42, 54), (22, 54)], MOSS_DARK)
+    c.poly([(27, 31), (37, 31), (39, 51), (25, 51)], MOSS_LIGHT)
+    c.rect(29, 34, 33, 48, TEAL_LIGHT)
+    c.rect(31, 36, 32, 46, EMBER_CORE)
+    c.rect(22, 44, 42, 47, MOSS)
+    c.rect(32, 12, 34, 26, TEAL_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_grave_moss() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 42, 20, 12, MOSS_DARK)
+    for cx, cy, rx, ry, col in (
+        (20, 38, 9, 8, MOSS_DARK), (32, 34, 11, 10, MOSS),
+        (44, 39, 9, 8, MOSS_DARK), (26, 43, 9, 8, MOSS_LIGHT),
+        (39, 44, 8, 7, MOSS), (32, 47, 10, 6, MOSS_LIGHT),
+    ):
+        c.ellipse(cx, cy, rx, ry, col)
+    c.rect(20, 26, 23, 35, BONE_DARK)
+    c.rect(43, 28, 46, 36, BONE)
+    c.ellipse(32, 22, 4, 5, TEAL_DARK)
+    c.ellipse(32, 21, 2, 2, TEAL)
+    return _clean_icon(c)
+
+
+def draw_icon_wolf_pelt() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 34, 16, 20, ASH_DARK)
+    c.ellipse(32, 35, 12, 16, ASH)
+    c.poly([(18, 22), (12, 12), (24, 18)], ASH_DARK)
+    c.poly([(46, 22), (52, 12), (40, 18)], ASH_DARK)
+    c.poly([(20, 48), (12, 56), (27, 53)], ASH_DARK)
+    c.poly([(44, 48), (52, 56), (37, 53)], ASH_DARK)
+    c.ellipse(32, 26, 8, 7, ASH_LIGHT)
+    c.rect(26, 30, 38, 34, STEEL_DARK)
+    c.rect(24, 36, 40, 40, ASH_LIGHT)
+    c.ellipse(32, 45, 5, 5, BONE_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_corrupted_iron() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(10, 40), (18, 22), (46, 16), (54, 32), (44, 50), (16, 52)], STEEL_DARK)
+    c.poly([(15, 39), (21, 25), (44, 21), (49, 33), (41, 46), (19, 47)], STEEL)
+    c.rect(21, 27, 43, 31, STEEL_LIGHT)
+    c.line(24, 44, 34, 30, CRIMSON, 2)
+    c.line(34, 30, 42, 24, FERAL_RED, 1)
+    c.line(28, 24, 36, 40, RUST_DARK, 1)
+    c.ellipse(37, 35, 3, 3, CRIMSON)
+    c.ellipse(37, 35, 1, 1, FERAL_RED)
+    c.rect(12, 44, 18, 48, RUST)
+    return _clean_icon(c)
+
+
+def draw_icon_beast_hide() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(16, 10), (48, 12), (54, 28), (48, 50), (34, 56), (16, 52), (10, 32)], LEATHER)
+    c.poly([(20, 15), (44, 17), (48, 29), (44, 45), (33, 51), (20, 47), (15, 32)], LEATHER_LIGHT)
+    c.ellipse(32, 32, 13, 12, ASH)
+    c.rect(20, 11, 24, 16, WOOD_DARK)
+    c.rect(42, 12, 46, 17, WOOD_DARK)
+    c.rect(12, 30, 17, 34, WOOD_DARK)
+    c.rect(47, 30, 52, 34, WOOD_DARK)
+    c.rect(31, 51, 35, 56, WOOD_DARK)
+    c.rect(26, 28, 38, 32, BONE_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_wolf_fang() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(22, 12), (42, 14), (44, 30), (36, 48), (32, 57), (26, 46), (20, 30)], BONE)
+    c.poly([(26, 17), (37, 18), (38, 30), (32, 47), (28, 32)], BONE_DARK)
+    c.poly([(28, 16), (35, 17), (34, 30), (32, 39), (30, 30)], WITCH_PALE)
+    c.rect(20, 11, 44, 16, ASH_DARK)
+    c.line(23, 14, 41, 14, LEATHER_LIGHT, 1)
+    c.ellipse(32, 54, 2, 3, BONE_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_bandit_coin() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 33, 19, 19, STONE_DARK)
+    c.ellipse(32, 32, 16, 16, BONE_DARK)
+    c.ellipse(32, 32, 13, 13, ASH)
+    c.ellipse(32, 32, 9, 9, ASH_DARK)
+    c.poly([(32, 22), (38, 32), (32, 42), (26, 32)], BONE_DARK)
+    c.rect(30, 27, 34, 37, CRIMSON_DARK)
+    c.line(18, 38, 22, 44, RUST_DARK, 2)
+    c.rect(14, 18, 18, 22, RUST)
+    return _clean_icon(c)
+
+
+def draw_icon_archer_arrow() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.line(14, 50, 44, 16, WOOD_LIGHT, 3)
+    c.poly([(40, 17), (52, 8), (46, 22)], STEEL_LIGHT)
+    c.poly([(43, 15), (52, 8), (48, 19)], STEEL)
+    c.line(12, 44, 20, 52, BONE, 2)
+    c.poly([(10, 48), (20, 40), (22, 46), (16, 54)], CRIMSON)
+    c.poly([(16, 42), (24, 36), (26, 42), (20, 48)], CRIMSON_DARK)
+    c.rect(26, 36, 30, 40, BONE_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_ghoul_essence() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(29, 8, 35, 14, BONE_DARK)
+    c.rect(25, 14, 39, 22, STEEL_DARK)
+    c.ellipse(32, 38, 15, 16, GHOUL_DARK)
+    c.ellipse(32, 39, 11, 12, GHOUL)
+    c.ellipse(32, 41, 8, 9, MOSS_LIGHT)
+    c.ellipse(32, 42, 5, 6, TEAL_LIGHT)
+    c.ellipse(31, 41, 2, 2, EMBER_CORE)
+    c.line(18, 34, 24, 42, BONE_DARK, 1)
+    c.line(46, 34, 40, 42, BONE_DARK, 1)
+    c.rect(22, 28, 42, 31, STEEL_DARK)
+    c.rect(22, 47, 42, 50, STEEL_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_swamp_heart() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(25, 26, 10, 11, CRIMSON_DARK)
+    c.ellipse(39, 26, 10, 11, CRIMSON_DARK)
+    c.poly([(15, 30), (32, 54), (49, 30), (44, 42), (32, 55), (20, 42)], CRIMSON_DARK)
+    c.ellipse(25, 27, 7, 8, RUST)
+    c.ellipse(39, 27, 7, 8, RUST)
+    c.poly([(21, 30), (32, 46), (43, 30), (36, 38), (32, 42), (28, 38)], MOSS_DARK)
+    c.line(24, 24, 33, 35, TEAL_DARK, 2)
+    c.line(40, 24, 35, 32, TEAL_DARK, 2)
+    c.ellipse(32, 34, 4, 5, CRIMSON)
+    c.ellipse(31, 33, 2, 2, FERAL_RED)
+    return _clean_icon(c)
+
+
+def draw_icon_mireheart_relic() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(24, 25, 11, 11, BONE_DARK)
+    c.ellipse(40, 25, 11, 11, BONE_DARK)
+    c.poly([(13, 28), (32, 56), (51, 28), (44, 42), (32, 56), (20, 42)], BONE_DARK)
+    c.ellipse(24, 25, 7, 7, BONE)
+    c.ellipse(40, 25, 7, 7, BONE)
+    c.poly([(20, 29), (32, 47), (44, 29), (36, 40), (32, 44), (28, 40)], CRIMSON_DARK)
+    c.ellipse(32, 34, 5, 6, CRIMSON)
+    c.ellipse(31, 33, 2, 2, AMBER_LIGHT)
+    c.rect(31, 10, 33, 20, BONE)
+    c.ellipse(32, 9, 4, 4, TEAL_DARK)
+    c.ellipse(32, 9, 2, 2, TEAL_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_bandit_ledger() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(14, 10, 46, 54, LEATHER)
+    c.rect(17, 12, 43, 52, WOOD_DARK)
+    c.rect(20, 15, 40, 49, BONE_DARK)
+    c.rect(22, 17, 38, 47, BONE)
+    c.rect(14, 10, 18, 54, CRIMSON_DARK)
+    c.rect(24, 21, 34, 23, ASH_DARK)
+    c.rect(24, 27, 36, 29, ASH_DARK)
+    c.rect(24, 33, 32, 35, ASH_DARK)
+    c.rect(35, 42, 41, 50, AMBER)
+    c.rect(37, 44, 39, 48, CRIMSON)
+    c.rect(42, 42, 46, 50, STEEL_DARK)
+    return _clean_icon(c)
+
+
+def draw_icon_lantern_of_dawn() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Dawn-ray halo behind an ornate lantern.
+    for angle_x, angle_y in ((32, 6), (12, 14), (52, 14), (8, 34), (56, 34)):
+        c.line(32, 34, angle_x, angle_y, AMBER, 1)
+    c.rect(28, 12, 36, 18, AMBER)
+    c.poly([(22, 20), (42, 20), (38, 26), (26, 26)], BONE_DARK)
+    c.rect(22, 26, 42, 50, BONE_DARK)
+    c.rect(25, 28, 39, 48, AMBER_LIGHT)
+    c.rect(28, 31, 36, 45, EMBER_CORE)
+    c.rect(31, 28, 33, 48, BONE_DARK)
+    c.rect(25, 37, 39, 39, BONE_DARK)
+    c.rect(22, 50, 42, 54, STEEL_DARK)
+    c.ellipse(32, 38, 4, 4, AMBER_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_gold() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    for cx, cy, rx, ry, col in (
+        (23, 46, 15, 6, BONE_DARK), (23, 43, 15, 6, AMBER),
+        (39, 48, 14, 6, BONE_DARK), (39, 45, 14, 6, AMBER),
+        (31, 38, 15, 6, BONE_DARK), (31, 35, 15, 6, AMBER),
+        (23, 30, 14, 6, BONE_DARK), (23, 27, 14, 6, AMBER_LIGHT),
+        (38, 26, 12, 5, BONE_DARK), (38, 23, 12, 5, AMBER_LIGHT),
+    ):
+        c.ellipse(cx, cy, rx, ry, col)
+    c.rect(27, 24, 30, 28, EMBER_CORE)
+    c.rect(20, 25, 23, 28, EMBER_CORE)
+    c.rect(33, 33, 36, 36, EMBER_CORE)
+    c.rect(26, 42, 29, 45, EMBER_CORE)
+    c.rect(42, 44, 45, 47, EMBER_CORE)
+    return _clean_icon(c)
+
+
+def draw_icon_shattered_navigators_compass() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.ellipse(32, 33, 21, 21, STONE_DARK)
+    c.ellipse(32, 33, 17, 17, STEEL_DARK)
+    c.ellipse(32, 33, 13, 13, BONE_DARK)
+    c.ellipse(32, 33, 10, 10, ASH_DARK)
+    # Crack splitting the dial.
+    c.line(32, 12, 28, 26, DARK, 2)
+    c.line(28, 26, 35, 34, DARK, 2)
+    c.line(35, 34, 30, 52, DARK, 2)
+    c.poly([(32, 18), (37, 32), (32, 40), (27, 32)], CRIMSON)
+    c.poly([(32, 24), (35, 32), (32, 37), (29, 32)], TEAL_LIGHT)
+    c.ellipse(32, 33, 3, 3, AMBER)
+    c.rect(30, 8, 34, 12, STEEL_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_blackwood_wolf_fang() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.line(10, 12, 32, 26, LEATHER_LIGHT, 2)
+    c.line(54, 12, 32, 26, LEATHER_LIGHT, 2)
+    c.ellipse(32, 24, 9, 7, WOOD_DARK)
+    c.ellipse(32, 24, 5, 4, MOSS_DARK)
+    c.poly([(24, 30), (40, 30), (38, 42), (32, 56), (26, 42)], BONE)
+    c.poly([(28, 32), (36, 32), (34, 42), (32, 50), (30, 42)], BONE_DARK)
+    c.rect(22, 28, 42, 33, ASH_DARK)
+    c.ellipse(32, 51, 2, 3, BONE_DARK)
+    c.ellipse(32, 22, 2, 2, CRIMSON)
+    return _clean_icon(c)
+
+
+def draw_icon_jar_of_mire_willo_the_wisp() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    c.rect(24, 10, 40, 16, WOOD_DARK)
+    c.rect(22, 15, 42, 20, STEEL_DARK)
+    c.poly([(18, 22), (46, 22), (50, 48), (44, 54), (20, 54), (14, 48)], GHOUL_DARK)
+    c.poly([(21, 24), (43, 24), (46, 47), (41, 51), (23, 51), (18, 47)], TEAL_DARK)
+    c.ellipse(32, 39, 10, 12, TEAL)
+    c.ellipse(32, 38, 6, 8, TEAL_LIGHT)
+    c.ellipse(31, 36, 3, 4, EMBER_CORE)
+    c.ellipse(34, 42, 2, 3, MOSS_LIGHT)
+    c.line(22, 28, 18, 34, BONE_DARK, 1)
+    c.line(42, 28, 46, 34, BONE_DARK, 1)
+    c.rect(28, 23, 36, 25, STEEL)
+    return _clean_icon(c)
+
+
+def draw_icon_executioners_iron_brand() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Heavy branding iron with a hooked, rune-marked head.
+    c.line(14, 52, 40, 18, STEEL_DARK, 4)
+    c.line(16, 52, 42, 18, STEEL_LIGHT, 1)
+    c.rect(10, 49, 19, 56, LEATHER)
+    c.rect(8, 25, 24, 42, CRIMSON_DARK)
+    c.poly([(26, 12), (48, 8), (56, 20), (46, 28), (38, 20), (28, 26)], STEEL)
+    c.poly([(32, 14), (44, 11), (49, 19), (43, 23), (37, 17), (31, 21)], STEEL_LIGHT)
+    c.line(36, 14, 44, 22, CRIMSON, 2)
+    c.line(44, 13, 38, 24, FERAL_RED, 1)
+    c.ellipse(46, 17, 3, 3, AMBER_LIGHT)
+    c.ellipse(46, 17, 1, 1, EMBER_CORE)
+    c.rect(20, 34, 28, 38, BONE_DARK)
+    return _clean_icon(c)
+
+
+def draw_armor_ragged_cloak() -> Canvas:
+    """Modular ragged shoulder cloak overlay, centered on the torso (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(14, 18), (32, 10), (50, 18), (55, 40), (48, 36), (46, 55), (38, 48), (34, 58), (28, 49), (20, 56), (16, 36), (9, 42)], CRIMSON_DARK)
+    c.poly([(18, 20), (32, 14), (46, 20), (49, 35), (43, 32), (41, 47), (35, 43), (32, 52), (28, 43), (22, 47), (20, 32), (15, 36)], RUST)
+    c.poly([(22, 21), (32, 17), (42, 21), (38, 26), (26, 26)], LEATHER)
+    c.ellipse(32, 23, 4, 4, AMBER)
+    c.ellipse(32, 23, 2, 2, BONE_DARK)
+    c.line(22, 32, 20, 44, CRIMSON, 1)
+    c.line(42, 32, 43, 44, CRIMSON, 1)
+    c.line(29, 34, 28, 46, CRIMSON_DARK, 1)
+    c.rect(30, 38, 34, 42, LEATHER_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_armor_vanguard_cuirass() -> Canvas:
+    """Modular Vanguard steel breastplate overlay with crimson trim (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(17, 16), (28, 12), (36, 12), (47, 16), (52, 30), (46, 52), (32, 56), (18, 52), (12, 30)], STEEL_DARK)
+    c.poly([(21, 19), (28, 16), (36, 16), (43, 19), (47, 30), (42, 46), (32, 50), (22, 46), (17, 30)], STEEL)
+    c.poly([(26, 18), (32, 22), (38, 18), (36, 30), (32, 34), (28, 30)], STEEL_LIGHT)
+    c.rect(15, 38, 49, 42, CRIMSON_DARK)
+    c.rect(18, 39, 46, 41, CRIMSON)
+    c.line(32, 22, 32, 49, STEEL_DARK, 1)
+    c.ellipse(32, 30, 4, 4, STEEL_LIGHT)
+    c.ellipse(32, 30, 2, 2, AMBER)
+    c.rect(20, 45, 44, 48, STEEL_DARK)
+    return _clean_icon(c)
+
+
+def draw_armor_warden_chainmail() -> Canvas:
+    """Modular Warden chainmail hauberk overlay with woven iron rings (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    c.poly([(18, 14), (32, 10), (46, 14), (52, 28), (50, 50), (42, 56), (22, 56), (14, 50), (12, 28)], ASH_DARK)
+    c.poly([(21, 17), (32, 14), (43, 17), (48, 28), (46, 48), (40, 52), (24, 52), (18, 48), (16, 28)], STEEL_DARK)
+    # Chainmail ring dither pattern.
+    for y in range(20, 51, 4):
+        for x in range(20 + ((y // 4) % 2) * 2, 46, 4):
+            c.rect(x, y, x + 2, y + 2, STEEL)
+            c.put(x, y, STEEL_LIGHT)
+    c.poly([(25, 56), (32, 48), (39, 56), (32, 60)], ASH)
+    c.rect(18, 39, 46, 42, LEATHER)
+    c.rect(30, 40, 34, 42, AMBER)
+    c.line(21, 18, 32, 22, STEEL_LIGHT, 1)
+    c.line(43, 18, 32, 22, STEEL_LIGHT, 1)
+    return _clean_icon(c)
+
+
+def draw_armor_bogwalker_boots() -> Canvas:
+    """Modular Bogwalker wading boots/greaves overlay, positioned on the lower body (T15.1)."""
+    c = Canvas(WEAPON_SIZE)
+    for left in (True, False):
+        if left:
+            c.rect(14, 16, 28, 44, LEATHER)
+            c.poly([(12, 42), (30, 42), (32, 52), (10, 52)], LEATHER_LIGHT)
+            c.rect(11, 48, 31, 54, WOOD_DARK)
+            c.rect(16, 20, 26, 24, MOSS_DARK)
+            c.rect(16, 30, 26, 34, MOSS)
+            c.line(18, 18, 18, 42, LEATHER_LIGHT, 1)
+        else:
+            c.rect(36, 16, 50, 44, LEATHER)
+            c.poly([(34, 42), (52, 42), (54, 52), (32, 52)], LEATHER_LIGHT)
+            c.rect(33, 48, 53, 54, WOOD_DARK)
+            c.rect(38, 20, 48, 24, MOSS_DARK)
+            c.rect(38, 30, 48, 34, MOSS)
+            c.line(46, 18, 46, 42, LEATHER_LIGHT, 1)
+    c.rect(27, 18, 37, 26, MOSS_DARK)
+    c.rect(29, 20, 35, 24, TEAL_DARK)
+    c.rect(30, 21, 34, 23, TEAL_LIGHT)
+    c.rect(14, 44, 30, 47, MOSS_DARK)
+    c.rect(34, 44, 50, 47, MOSS_DARK)
+    return _clean_icon(c)
+
+
 # ---------------------------------------------------------------------------
 # Props (128x128)
 # ---------------------------------------------------------------------------
@@ -3295,13 +3784,48 @@ def build_sprites() -> dict[str, Canvas]:
 
     # Detached weapon & shield overlays (64x64).
     sprites["wpn_sword"] = draw_wpn_sword()
+    sprites["wpn_vanguard_sword"] = draw_wpn_vanguard_sword()
     sprites["wpn_dagger"] = draw_wpn_dagger()
+    sprites["wpn_shadowfang_kris"] = draw_wpn_shadowfang_kris()
     sprites["wpn_bow"] = draw_wpn_bow()
     sprites["wpn_crossbow"] = draw_wpn_crossbow()
+    sprites["wpn_blessed_repeater"] = draw_wpn_blessed_repeater()
     sprites["wpn_halberd"] = draw_wpn_halberd()
     sprites["wpn_staff"] = draw_wpn_staff()
     sprites["wpn_lantern"] = draw_wpn_lantern()
     sprites["shd_iron"] = draw_shd_iron()
+
+    # Modular armor overlays (64x64, T15.1).
+    sprites["armor_ragged_cloak"] = draw_armor_ragged_cloak()
+    sprites["armor_vanguard_cuirass"] = draw_armor_vanguard_cuirass()
+    sprites["armor_warden_chainmail"] = draw_armor_warden_chainmail()
+    sprites["armor_bogwalker_boots"] = draw_armor_bogwalker_boots()
+
+    # Unique 64x64 item and relic icons (T15.1).
+    sprites["icon_lantern_oil"] = draw_icon_lantern_oil()
+    sprites["icon_sedative_tincture"] = draw_icon_sedative_tincture()
+    sprites["icon_whetstone"] = draw_icon_whetstone()
+    sprites["icon_silver_bolt"] = draw_icon_silver_bolt()
+    sprites["icon_fire_oil_flask"] = draw_icon_fire_oil_flask()
+    sprites["icon_healing_draught"] = draw_icon_healing_draught()
+    sprites["icon_stamina_tonic"] = draw_icon_stamina_tonic()
+    sprites["icon_grave_moss"] = draw_icon_grave_moss()
+    sprites["icon_wolf_pelt"] = draw_icon_wolf_pelt()
+    sprites["icon_corrupted_iron"] = draw_icon_corrupted_iron()
+    sprites["icon_beast_hide"] = draw_icon_beast_hide()
+    sprites["icon_wolf_fang"] = draw_icon_wolf_fang()
+    sprites["icon_bandit_coin"] = draw_icon_bandit_coin()
+    sprites["icon_archer_arrow"] = draw_icon_archer_arrow()
+    sprites["icon_ghoul_essence"] = draw_icon_ghoul_essence()
+    sprites["icon_swamp_heart"] = draw_icon_swamp_heart()
+    sprites["icon_mireheart_relic"] = draw_icon_mireheart_relic()
+    sprites["icon_bandit_ledger"] = draw_icon_bandit_ledger()
+    sprites["icon_lantern_of_dawn"] = draw_icon_lantern_of_dawn()
+    sprites["icon_gold"] = draw_icon_gold()
+    sprites["icon_shattered_navigators_compass"] = draw_icon_shattered_navigators_compass()
+    sprites["icon_blackwood_wolf_fang"] = draw_icon_blackwood_wolf_fang()
+    sprites["icon_jar_of_mire_willo_the_wisp"] = draw_icon_jar_of_mire_willo_the_wisp()
+    sprites["icon_executioners_iron_brand"] = draw_icon_executioners_iron_brand()
 
     # World props (128x128).
     sprites["world_campfire"] = draw_campfire()

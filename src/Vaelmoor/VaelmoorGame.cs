@@ -319,7 +319,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _inventory,
             _world.Events,
             _input,
-            _viewportManager);
+            _viewportManager,
+            _assets.GetTexture);
         _dialogueRenderer = new DialogueRenderer(
             _interaction.Dialogue,
             _world.Entities,

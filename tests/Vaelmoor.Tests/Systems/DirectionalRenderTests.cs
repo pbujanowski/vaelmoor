@@ -72,11 +72,67 @@ public sealed class DirectionalRenderTests
     public void EquippedItemsMapToWeaponAndShieldOverlayKeys()
     {
         Assert.Equal("wpn_sword", EquipmentVisualRules.ResolveMainHandTextureKey("RustyBlade"));
+        Assert.Equal("wpn_vanguard_sword", EquipmentVisualRules.ResolveMainHandTextureKey("VanguardSword"));
+        Assert.Equal("wpn_halberd", EquipmentVisualRules.ResolveMainHandTextureKey("WatchmanHalberd"));
         Assert.Equal("wpn_dagger", EquipmentVisualRules.ResolveMainHandTextureKey("StalkerDagger"));
+        Assert.Equal("wpn_shadowfang_kris", EquipmentVisualRules.ResolveMainHandTextureKey("ShadowfangKris"));
+        Assert.Equal("wpn_bow", EquipmentVisualRules.ResolveMainHandTextureKey("HunterLongbow"));
         Assert.Equal("wpn_crossbow", EquipmentVisualRules.ResolveMainHandTextureKey("WitchHunterCrossbow"));
+        Assert.Equal("wpn_blessed_repeater", EquipmentVisualRules.ResolveMainHandTextureKey("BlessedRepeater"));
         Assert.Equal("shd_iron", EquipmentVisualRules.ResolveOffHandTextureKey("IronShield"));
         Assert.Equal("wpn_lantern", EquipmentVisualRules.ResolveOffHandTextureKey("Lantern"));
         Assert.Equal(string.Empty, EquipmentVisualRules.ResolveOffHandTextureKey(null));
+    }
+
+    [Fact]
+    public void EquippedArmorMapsToModularOverlayKeys()
+    {
+        Assert.Equal("armor_ragged_cloak", EquipmentVisualRules.ResolveArmorTextureKey("RaggedCloak"));
+        Assert.Equal("armor_vanguard_cuirass", EquipmentVisualRules.ResolveArmorTextureKey("VanguardCuirass"));
+        Assert.Equal("armor_warden_chainmail", EquipmentVisualRules.ResolveArmorTextureKey("WardenChainmail"));
+        Assert.Equal("armor_bogwalker_boots", EquipmentVisualRules.ResolveArmorTextureKey("BogwalkerBoots"));
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveArmorTextureKey(null));
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveArmorTextureKey(string.Empty));
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveArmorTextureKey("HealingDraught"));
+        Assert.Equal("armor_ragged_cloak", EquipmentVisualRules.ResolveIconTextureKey("RaggedCloak"));
+        Assert.Equal("icon_lantern_oil", EquipmentVisualRules.ResolveIconTextureKey("LanternOil"));
+        Assert.Equal("icon_executioners_iron_brand", EquipmentVisualRules.ResolveIconTextureKey("ExecutionersIronBrand"));
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveIconTextureKey("UnknownItem"));
+    }
+
+    [Fact]
+    public void ArmorOverlaySitsOnTorsoWhileBootsSitLowerOnTheLegs()
+    {
+        Assert.Equal(Vector2.Zero, RenderSystem.GetArmorOverlayOffset("armor_ragged_cloak", FacingCardinal.Down));
+        Assert.Equal(Vector2.Zero, RenderSystem.GetArmorOverlayOffset("armor_vanguard_cuirass", FacingCardinal.Up));
+        Assert.Equal(32f, RenderSystem.ArmorWorldSize);
+        Vector2 bootsDown = RenderSystem.GetArmorOverlayOffset("armor_bogwalker_boots", FacingCardinal.Down);
+        Vector2 bootsUp = RenderSystem.GetArmorOverlayOffset("armor_bogwalker_boots", FacingCardinal.Up);
+        Assert.True(bootsDown.Y > 0f);
+        Assert.True(bootsUp.Y > 0f);
+        Assert.NotEqual(bootsDown, bootsUp);
+    }
+
+    [Fact]
+    public void LitLanternEmitsWarmAmberCoreAndPulsingGlowAtTheSocket()
+    {
+        Color core = RenderSystem.GetLanternCoreColor();
+        Assert.Equal(new Color(255, 210, 122), core);
+        Assert.Equal(core, RenderSystem.GetLanternGlowColor(isLanternLit: true));
+        Assert.Equal(Color.Transparent, RenderSystem.GetLanternGlowColor(isLanternLit: false));
+
+        float minPulse = float.MaxValue;
+        float maxPulse = float.MinValue;
+        for (int i = 0; i < 100; i++)
+        {
+            float pulse = RenderSystem.GetLanternGlowPulse(i * 0.05f);
+            minPulse = MathF.Min(minPulse, pulse);
+            maxPulse = MathF.Max(maxPulse, pulse);
+        }
+
+        Assert.InRange(minPulse, 0f, 0.05f);
+        Assert.InRange(maxPulse, 0.95f, 1f);
+        Assert.True(RenderSystem.LanternGlowWorldSize > RenderSystem.LanternCoreWorldSize);
     }
 
     [Fact]
@@ -124,7 +180,14 @@ public sealed class DirectionalRenderTests
             _ = DirectionalSpriteRules.GetTextureKey("player/vanguard", FacingCardinal.Left);
             _ = EquipmentVisualRules.ResolveMainHandTextureKey("RustyBlade");
             _ = EquipmentVisualRules.ResolveOffHandTextureKey("Lantern");
+            _ = EquipmentVisualRules.ResolveArmorTextureKey("RaggedCloak");
+            _ = EquipmentVisualRules.ResolveIconTextureKey("HealingDraught");
             _ = RenderSystem.GetGearTint("wpn_lantern", isLanternLit: true, baseTint);
+            _ = RenderSystem.GetGearTint("wpn_lantern", isLanternLit: false, baseTint);
+            _ = RenderSystem.GetLanternGlowColor(isLanternLit: true);
+            _ = RenderSystem.GetLanternGlowColor(isLanternLit: false);
+            _ = RenderSystem.GetLanternGlowPulse(0.5f);
+            _ = RenderSystem.GetArmorOverlayOffset("armor_bogwalker_boots", FacingCardinal.Up);
             _ = RenderSystem.GetMainHandAnchor(FacingCardinal.Left);
             _ = RenderSystem.GetOffHandAnchor(FacingCardinal.Up);
             _ = RenderSystem.GetCardinalSpriteEffects(FacingCardinal.Left, flipX: false);
@@ -141,6 +204,12 @@ public sealed class DirectionalRenderTests
         SpriteEffects lastBody = SpriteEffects.None;
         SpriteEffects lastGear = SpriteEffects.None;
         bool lastBehind = false;
+        string lastArmorKey = string.Empty;
+        string lastIconKey = string.Empty;
+        Color lastLitGlow = default;
+        Color lastUnlitGlow = default;
+        Vector2 lastArmorOffset = default;
+        float lastPulse = 0f;
 
         for (int i = 0; i < 200; i++)
         {
@@ -148,7 +217,13 @@ public sealed class DirectionalRenderTests
             lastSpriteKey = DirectionalSpriteRules.GetTextureKey("player/vanguard", lastCardinal);
             lastWeaponKey = EquipmentVisualRules.ResolveMainHandTextureKey("RustyBlade");
             string shieldKey = EquipmentVisualRules.ResolveOffHandTextureKey("Lantern");
+            lastArmorKey = EquipmentVisualRules.ResolveArmorTextureKey("WardenChainmail");
+            lastIconKey = EquipmentVisualRules.ResolveIconTextureKey("HealingDraught");
             lastTint = RenderSystem.GetGearTint(shieldKey, isLanternLit: true, baseTint);
+            lastLitGlow = RenderSystem.GetLanternGlowColor(isLanternLit: true);
+            lastUnlitGlow = RenderSystem.GetLanternGlowColor(isLanternLit: false);
+            lastPulse = RenderSystem.GetLanternGlowPulse(i * 0.01f);
+            lastArmorOffset = RenderSystem.GetArmorOverlayOffset("armor_bogwalker_boots", FacingCardinal.Up);
             lastMain = RenderSystem.GetMainHandAnchor(lastCardinal);
             lastOff = RenderSystem.GetOffHandAnchor(lastCardinal);
             lastBody = RenderSystem.GetCardinalSpriteEffects(lastCardinal, flipX: false);
@@ -161,7 +236,13 @@ public sealed class DirectionalRenderTests
         Assert.Equal(FacingCardinal.Right, lastCardinal);
         Assert.Equal("player_vanguard_side", lastSpriteKey);
         Assert.Equal("wpn_sword", lastWeaponKey);
+        Assert.Equal("armor_warden_chainmail", lastArmorKey);
+        Assert.Equal("icon_healing_draught", lastIconKey);
         Assert.NotEqual(default, lastTint);
+        Assert.NotEqual(default, lastLitGlow);
+        Assert.Equal(Color.Transparent, lastUnlitGlow);
+        Assert.InRange(lastPulse, 0f, 1f);
+        Assert.NotEqual(default, lastArmorOffset);
         Assert.NotEqual(default, lastMain);
         Assert.NotEqual(default, lastOff);
         Assert.Equal(SpriteEffects.None, lastBody);

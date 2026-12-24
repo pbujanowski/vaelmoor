@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.UI;
 
@@ -41,6 +42,7 @@ public sealed class ShopOverlay : IDisposable
     private readonly InventoryService? _inventoryService;
     private readonly EventBus? _events;
     private readonly InputService? _input;
+    private readonly Func<string, Texture2D?>? _getTexture;
     private MenuNavigationHelper _navigation;
 
     private readonly SpriteBatch? _spriteBatch;
@@ -71,7 +73,8 @@ public sealed class ShopOverlay : IDisposable
         InventoryService? inventoryService = null,
         EventBus? events = null,
         InputService? input = null,
-        ViewportManager? viewportManager = null)
+        ViewportManager? viewportManager = null,
+        Func<string, Texture2D?>? getTexture = null)
     {
         _entities = entities;
         _graphicsDevice = graphicsDevice;
@@ -82,6 +85,7 @@ public sealed class ShopOverlay : IDisposable
         _inventoryService = inventoryService;
         _events = events;
         _input = input;
+        _getTexture = getTexture;
 
         RefreshLabels();
 
@@ -333,7 +337,10 @@ public sealed class ShopOverlay : IDisposable
             }
 
             string name = GetItemLabel(entry.ItemId);
-            int rowX = DrawLabel(name, x, y, _labelColor);
+            int iconSize = HudRenderer.ScaleUi(16);
+            Rectangle iconRect = new(x, y - HudRenderer.ScaleUi(1), iconSize, iconSize);
+            DrawItemIcon(entry.ItemId, iconRect);
+            int rowX = DrawLabel(name, iconRect.Right + HudRenderer.ScaleUi(6), y, _labelColor);
             rowX = DrawLabel(_goldLabel, rowX + HudRenderer.ScaleUi(8), y, _hintColor);
             rowX = HudRenderer.DrawOverlayNumber(_spriteBatch, _pixel, entry.BuyPrice, rowX + HudRenderer.ScaleUi(3), y, _labelColor);
             rowX = DrawLabel("/", rowX + HudRenderer.ScaleUi(6), y, _hintColor);
@@ -422,6 +429,22 @@ public sealed class ShopOverlay : IDisposable
         }
 
         return HudRenderer.DrawOverlayText(_spriteBatch, _pixel, text, x, y, color);
+    }
+
+    private void DrawItemIcon(string itemId, Rectangle destination)
+    {
+        string iconKey = EquipmentVisualRules.ResolveIconTextureKey(itemId);
+        Texture2D? texture = _getTexture is not null && iconKey.Length > 0 ? _getTexture(iconKey) : null;
+
+        if (texture is not null)
+        {
+            _spriteBatch!.Draw(texture, destination, Color.White);
+            DrawBorder(destination);
+            return;
+        }
+
+        _spriteBatch!.Draw(_pixel!, destination, _hintColor);
+        DrawBorder(destination);
     }
 
     private void DrawBorder(Rectangle box)

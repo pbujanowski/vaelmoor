@@ -635,11 +635,14 @@ public static class EquipmentVisualRules
 
         return itemId switch
         {
-            "RustyBlade" or "VanguardSword" => "wpn_sword",
+            "RustyBlade" => "wpn_sword",
+            "VanguardSword" => "wpn_vanguard_sword",
             "WatchmanHalberd" => "wpn_halberd",
-            "StalkerDagger" or "ShadowfangKris" => "wpn_dagger",
+            "StalkerDagger" => "wpn_dagger",
+            "ShadowfangKris" => "wpn_shadowfang_kris",
             "HunterLongbow" => "wpn_bow",
-            "WitchHunterCrossbow" or "BlessedRepeater" => "wpn_crossbow",
+            "WitchHunterCrossbow" => "wpn_crossbow",
+            "BlessedRepeater" => "wpn_blessed_repeater",
             _ when itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
             _ => "wpn_sword",
         };
@@ -659,6 +662,84 @@ public static class EquipmentVisualRules
             "Lantern" => "wpn_lantern",
             _ when itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
                 || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>Texture key of the equipped modular armor overlay, or empty when no armor is worn (T15.1).</summary>
+    public static string ResolveArmorTextureKey(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId))
+        {
+            return string.Empty;
+        }
+
+        return itemId switch
+        {
+            "RaggedCloak" => "armor_ragged_cloak",
+            "VanguardCuirass" => "armor_vanguard_cuirass",
+            "WardenChainmail" => "armor_warden_chainmail",
+            "BogwalkerBoots" => "armor_bogwalker_boots",
+            _ when itemId.StartsWith("armor_", StringComparison.OrdinalIgnoreCase) => itemId,
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>
+    /// Unique 64x64 icon texture key for every shipped item and cursed relic (T15.1). Returns static
+    /// literals only, so HUD, shop and drop lookups stay allocation-free.
+    /// </summary>
+    public static string ResolveIconTextureKey(string? itemId)
+    {
+        if (string.IsNullOrEmpty(itemId))
+        {
+            return string.Empty;
+        }
+
+        return itemId switch
+        {
+            "RustyBlade" => "wpn_sword",
+            "VanguardSword" => "wpn_vanguard_sword",
+            "StalkerDagger" => "wpn_dagger",
+            "HunterLongbow" => "wpn_bow",
+            "WitchHunterCrossbow" => "wpn_crossbow",
+            "IronShield" => "shd_iron",
+            "Lantern" => "wpn_lantern",
+            "RaggedCloak" => "armor_ragged_cloak",
+            "VanguardCuirass" => "armor_vanguard_cuirass",
+            "WatchmanHalberd" => "wpn_halberd",
+            "ShadowfangKris" => "wpn_shadowfang_kris",
+            "BlessedRepeater" => "wpn_blessed_repeater",
+            "WardenChainmail" => "armor_warden_chainmail",
+            "BogwalkerBoots" => "armor_bogwalker_boots",
+            "LanternOil" => "icon_lantern_oil",
+            "SedativeTincture" => "icon_sedative_tincture",
+            "Whetstone" => "icon_whetstone",
+            "SilverBolt" => "icon_silver_bolt",
+            "FireOilFlask" => "icon_fire_oil_flask",
+            "HealingDraught" => "icon_healing_draught",
+            "StaminaTonic" => "icon_stamina_tonic",
+            "GraveMoss" => "icon_grave_moss",
+            "WolfPelt" => "icon_wolf_pelt",
+            "CorruptedIron" => "icon_corrupted_iron",
+            "BeastHide" => "icon_beast_hide",
+            "WolfFang" => "icon_wolf_fang",
+            "BanditCoin" => "icon_bandit_coin",
+            "ArcherArrow" => "icon_archer_arrow",
+            "GhoulEssence" => "icon_ghoul_essence",
+            "SwampHeart" => "icon_swamp_heart",
+            "MireheartRelic" => "icon_mireheart_relic",
+            "BanditLedger" => "icon_bandit_ledger",
+            "LanternOfDawn" => "icon_lantern_of_dawn",
+            "Gold" => "icon_gold",
+            "ShatteredNavigatorsCompass" => "icon_shattered_navigators_compass",
+            "BlackwoodWolfFang" => "icon_blackwood_wolf_fang",
+            "JarOfMireWilloTheWisp" => "icon_jar_of_mire_willo_the_wisp",
+            "ExecutionersIronBrand" => "icon_executioners_iron_brand",
+            _ when itemId.StartsWith("icon_", StringComparison.OrdinalIgnoreCase)
+                || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase)
+                || itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
+                || itemId.StartsWith("armor_", StringComparison.OrdinalIgnoreCase) => itemId,
             _ => string.Empty,
         };
     }
@@ -784,6 +865,7 @@ public sealed class AnimationSystem : ISystem, IDisposable
             {
                 visual.WeaponTextureKey = EquipmentVisualRules.ResolveMainHandTextureKey(equipment.MainHandItemId);
                 visual.ShieldTextureKey = EquipmentVisualRules.ResolveOffHandTextureKey(equipment.OffHandItemId);
+                visual.ArmorTextureKey = EquipmentVisualRules.ResolveArmorTextureKey(equipment.ArmorItemId);
             }
 
             bool isGuarding = _defenses.TryGet(entity, out DefenseComponent defense) && defense.IsGuarding;

@@ -65,6 +65,9 @@ public struct VisualTransformComponent
     /// <summary>Asset key of the equipped shield overlay, for example <c>shd_iron</c>; empty hides the layer.</summary>
     public string ShieldTextureKey;
 
+    /// <summary>Asset key of the equipped armor overlay, for example <c>armor_ragged_cloak</c>; empty hides the layer.</summary>
+    public string ArmorTextureKey;
+
     /// <summary>Rotation of the weapon overlay in radians, written by the animation system.</summary>
     public float WeaponAngle;
 
@@ -108,6 +111,7 @@ public struct VisualTransformComponent
         FacingCardinal = FacingCardinal.Down;
         WeaponTextureKey = weaponTextureKey ?? string.Empty;
         ShieldTextureKey = shieldTextureKey ?? string.Empty;
+        ArmorTextureKey = string.Empty;
         CurrentWeaponPose = WeaponPose.Idle;
         Scale = Vector2.One;
         VisualOffset = Vector2.Zero;

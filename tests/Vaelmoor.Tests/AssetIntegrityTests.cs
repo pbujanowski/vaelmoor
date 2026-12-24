@@ -704,6 +704,109 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
+    public void EveryItemAndRelicDefinesAUniqueNonDuplicate64x64Sprite()
+    {
+        List<string> warnings = new();
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems(warnings.Add);
+        IReadOnlyDictionary<string, RelicDefinition> relics = RelicLoader.LoadRelics(warnings.Add);
+        Assert.Empty(warnings);
+        Assert.NotEmpty(items);
+        Assert.NotEmpty(relics);
+
+        HashSet<string> keys = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> fingerprints = new(StringComparer.Ordinal);
+        int total = 0;
+
+        foreach (ItemDefinition item in items.Values)
+        {
+            VerifySprite(item.Id, item.IconKey, item.SpriteKey);
+        }
+
+        foreach (RelicDefinition relic in relics.Values)
+        {
+            VerifySprite(relic.Id, relic.IconKey, relic.SpriteKey);
+        }
+
+        Assert.Equal(items.Count + relics.Count, total);
+        Assert.Equal(total, keys.Count);
+        Assert.Equal(total, fingerprints.Count);
+
+        void VerifySprite(string id, string iconKey, string spriteKey)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(iconKey), $"Item/relic '{id}' has no IconKey.");
+            Assert.False(string.IsNullOrWhiteSpace(spriteKey), $"Item/relic '{id}' has no SpriteKey.");
+            Assert.Equal(iconKey, spriteKey, StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(iconKey, EquipmentVisualRules.ResolveIconTextureKey(id), StringComparer.OrdinalIgnoreCase);
+            Assert.True(keys.Add(iconKey), $"Item/relic '{id}' reuses sprite key '{iconKey}'.");
+            Assert.True(
+                AssetResolution.IsIcon(iconKey) || AssetResolution.IsArmor(iconKey) || AssetResolution.IsGear(iconKey),
+                $"Item/relic '{id}' sprite '{iconKey}' must use an icon/gear/armor key.");
+            Assert.Equal(64, AssetResolution.GetCanvasSize(iconKey));
+            Assert.True(Manifest.TryGet(iconKey, out AssetEntry entry), $"Item/relic '{id}' sprite '{iconKey}' is missing from the manifest.");
+            Assert.Equal(AssetKind.Texture, entry.Kind);
+
+            string path = ResolvePath(entry);
+            PngHeader header = ReadPngHeader(path);
+            Assert.Equal(64, header.Width);
+            Assert.Equal(64, header.Height);
+
+            Color[] pixels = PngMapReader.Read(path, out int width, out int height);
+            Assert.Equal(64, width);
+            Assert.Equal(64, height);
+
+            StringBuilder fingerprintBuilder = new(pixels.Length * 8);
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                fingerprintBuilder.Append(pixels[i].PackedValue.ToString("X8", System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            string fingerprint = fingerprintBuilder.ToString();
+            Assert.False(
+                fingerprints.TryGetValue(fingerprint, out string? duplicateOf),
+                $"Item/relic '{id}' sprite '{iconKey}' duplicates '{duplicateOf}' pixel-for-pixel.");
+            fingerprints.Add(fingerprint, iconKey);
+            total++;
+        }
+    }
+
+    [Fact]
+    public void ModularArmorOverlaysExistForEveryArmorItem()
+    {
+        List<string> warnings = new();
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems(warnings.Add);
+        Assert.Empty(warnings);
+
+        (string ItemId, string TextureKey)[] expectedArmor =
+        {
+            ("RaggedCloak", "armor_ragged_cloak"),
+            ("VanguardCuirass", "armor_vanguard_cuirass"),
+            ("WardenChainmail", "armor_warden_chainmail"),
+            ("BogwalkerBoots", "armor_bogwalker_boots"),
+        };
+
+        foreach ((string itemId, string textureKey) in expectedArmor)
+        {
+            Assert.True(items.ContainsKey(itemId), $"Armor item '{itemId}' is missing from items.json.");
+            ItemDefinition item = items[itemId];
+            Assert.Equal(textureKey, item.IconKey);
+            Assert.Equal(textureKey, item.SpriteKey);
+            Assert.Equal(textureKey, EquipmentVisualRules.ResolveArmorTextureKey(itemId));
+            Assert.True(AssetResolution.IsArmor(textureKey));
+            Assert.Equal(64, AssetResolution.GetCanvasSize(textureKey));
+            Assert.Equal(32, AssetResolution.GetWorldFrameSize(textureKey));
+            Assert.True(Manifest.TryGet(textureKey, out AssetEntry entry), $"Armor overlay '{textureKey}' is missing from the manifest.");
+            Assert.Equal(AssetKind.Texture, entry.Kind);
+
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+            Assert.Equal(64, header.Width);
+            Assert.Equal(64, header.Height);
+        }
+
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveArmorTextureKey(null));
+        Assert.Equal(string.Empty, EquipmentVisualRules.ResolveArmorTextureKey("HealingDraught"));
+    }
+
+    [Fact]
     public void GroundTilesKeepLowContrastSoActorsReadClearly()
     {
         foreach (AssetEntry entry in Manifest.Entries)

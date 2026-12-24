@@ -1967,15 +1967,11 @@ public sealed class HudRenderer : IDisposable
     private void DrawGearIcon(Rectangle destination, string? itemId)
     {
         Texture2D? texture = null;
+        string iconKey = EquipmentVisualRules.ResolveIconTextureKey(itemId);
 
-        if (_getTexture is not null && !string.IsNullOrWhiteSpace(itemId) && !string.Equals(itemId, "-", StringComparison.Ordinal))
+        if (_getTexture is not null && iconKey.Length > 0)
         {
-            texture = _getTexture(itemId);
-
-            if (texture is null)
-            {
-                texture = _getTexture(itemId.ToLowerInvariant());
-            }
+            texture = _getTexture(iconKey);
         }
 
         if (texture is not null)
@@ -2025,7 +2021,10 @@ public sealed class HudRenderer : IDisposable
                     _spriteBatch.Draw(_pixel, row, _selectionColor);
                 }
 
-                int x = DrawText(GetItemLabel(slot.ItemId), panel.X + PanelPadding + ScaleUi(4), y, _labelColor);
+                int iconSize = ScaleUi(16);
+                Rectangle rowIcon = new(panel.X + PanelPadding + ScaleUi(2), y - ScaleUi(1), iconSize, iconSize);
+                DrawGearIcon(rowIcon, slot.ItemId);
+                int x = DrawText(GetItemLabel(slot.ItemId), rowIcon.Right + ScaleUi(6), y, _labelColor);
 
                 EquipmentComponent equipment = default;
                 bool hasEquipment = player >= 0 && _equipment.TryGet(player, out equipment);
@@ -2059,11 +2058,14 @@ public sealed class HudRenderer : IDisposable
 
         if (RelicCatalog.TryGet(null, relicId, out _))
         {
-            DrawText(_relicTitleLine, x, y, _labelColor);
+            int iconSize = ScaleUi(24);
+            DrawGearIcon(new Rectangle(x, y, iconSize, iconSize), relicId);
+            int textX = x + iconSize + ScaleUi(6);
+            DrawText(_relicTitleLine, textX, y, _labelColor);
             y += LineHeight;
-            DrawText(_relicBlessingLine, x, y, _labelColor);
+            DrawText(_relicBlessingLine, textX, y, _labelColor);
             y += LineHeight;
-            DrawText(_relicCurseLine, x, y, _hintColor);
+            DrawText(_relicCurseLine, textX, y, _hintColor);
             y += LineHeight;
         }
         else

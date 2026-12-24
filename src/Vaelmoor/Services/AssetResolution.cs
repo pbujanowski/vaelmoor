@@ -35,6 +35,12 @@ public static class AssetResolution
     /// <summary>World footprint of a world drop pickup.</summary>
     public const int LootWorldFrame = LootCanvas / TexelsPerWorldUnit;
 
+    /// <summary>Canvas of entity-tint-free inventory icons, relic icons and armor overlays (T15.1).</summary>
+    public const int IconCanvas = 64;
+
+    /// <summary>World footprint of a 64 px item icon/armor overlay at the canonical 2 px/u tier.</summary>
+    public const int IconWorldFrame = IconCanvas / TexelsPerWorldUnit;
+
     /// <summary>Canvas of projectile sprites (greybox only today; no bolt texture ships yet).</summary>
     public const int ProjectileCanvas = 24;
 
@@ -44,6 +50,8 @@ public static class AssetResolution
     private const string BossPrefix = "boss_";
     private const string GearPrefix = "wpn_";
     private const string ShieldPrefix = "shd_";
+    private const string ArmorPrefix = "armor_";
+    private const string IconPrefix = "icon_";
     private const string LootPrefix = "loot";
     private const string ProjectilePrefix = "projectile";
 
@@ -63,6 +71,14 @@ public static class AssetResolution
     public static bool IsShield(string? key) =>
         key is not null && key.StartsWith(ShieldPrefix, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for modular armor overlays and their inventory icons (<c>armor_*</c>, T15.1).</summary>
+    public static bool IsArmor(string? key) =>
+        key is not null && key.StartsWith(ArmorPrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True for 64x64 inventory/relic icons (<c>icon_*</c>, T15.1).</summary>
+    public static bool IsIcon(string? key) =>
+        key is not null && key.StartsWith(IconPrefix, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>True for world drop pickups (<c>loot_drop</c>, <c>loot/drop</c>).</summary>
     public static bool IsLoot(string? key) =>
         key is not null && key.StartsWith(LootPrefix, StringComparison.OrdinalIgnoreCase);
@@ -79,7 +95,7 @@ public static class AssetResolution
             return BossCanvas;
         }
 
-        if (IsGear(key))
+        if (IsGear(key) || IsArmor(key) || IsIcon(key))
         {
             return GearCanvas;
         }
@@ -105,7 +121,7 @@ public static class AssetResolution
             return BossWorldFrame;
         }
 
-        if (IsGear(key))
+        if (IsGear(key) || IsArmor(key) || IsIcon(key))
         {
             return GearWorldFrame;
         }
