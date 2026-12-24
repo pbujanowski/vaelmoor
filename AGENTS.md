@@ -1,5 +1,9 @@
 # AGENTS.md — Vaelmoor
 
+## Token-Saving Navigation Rules
+- **Always read `docs/CODEBASE_MAP.md` first** before opening any file larger than 150 lines (`RenderSystem.cs`, `HudRenderer.cs`, `VaelmoorGame.cs`, `ZoneLoaderService.cs`, `generate_assets.py`), then use `read` with `offset` and `limit` for the exact line range.
+- **Targeted Testing During Iteration:** Run `dotnet test --filter FullyQualifiedName~<AreaName> --nologo -v q` while iterating; run the full `dotnet test Vaelmoor.sln --nologo -v q` only once at the end of a task.
+
 ## Stack & Structure
 - **Stack:** C# (.NET 10.0), MonoGame 3.8.* (DesktopGL), xUnit.
 - **Paths:** `src/Vaelmoor/` (`Core/`, `Components/`, `Systems/`, `Services/`, `Models/`, `UI/`, `Data/`, `Content/Raw/`), `tests/Vaelmoor.Tests/`, `docs/tasks/`, `TASKS.md`.
