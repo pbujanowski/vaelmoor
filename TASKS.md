@@ -120,7 +120,7 @@
 
 ## Phase 16: Game Feel, Hitstop & World Lore
 - [x] **T16.1:** Combat Hitstop, Directional Hit-Impulse & Critical Flash
-- [ ] **T16.2:** World Lore Pickups Placement & Journal Lore Tab
+- [x] **T16.2:** World Lore Pickups Placement & Journal Lore Tab
 - [ ] **T16.3:** Contextual Campfire & Blacksmith Upgrade Feedback
 
 ## Phase 17: Dark Magic & Ritual Catalysts

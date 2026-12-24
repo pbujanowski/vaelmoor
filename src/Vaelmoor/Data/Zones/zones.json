@@ -22,7 +22,8 @@
       "props": [
         { "kind": "GuardPost", "x": 10, "y": 2 },
         { "kind": "MerchantStall", "x": 13, "y": 8 },
-        { "kind": "AlchemyTable", "x": 15, "y": 12 }
+        { "kind": "AlchemyTable", "x": 15, "y": 12 },
+        { "kind": "LoreTablet", "x": 6, "y": 10, "loreKey": "lore.camp.ledgerScrap" }
       ],
       "decor": [
         { "TextureKey": "decor_camp_cobbles", "x": 12, "y": 7 },
@@ -71,7 +72,9 @@
       "props": [
         { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" },
         { "kind": "CorpseClue", "x": 12, "y": 8, "archetypeId": "DireWolf" },
-        { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "Cultist" }
+        { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "Cultist" },
+        { "kind": "LoreTablet", "x": 5, "y": 5, "loreKey": "lore.woods.hunterNote" },
+        { "kind": "LoreTablet", "x": 33, "y": 8, "loreKey": "lore.woods.graveMarker" }
       ],
       "decor": [
         { "TextureKey": "decor_woods_roots", "x": 10, "y": 7 },
@@ -116,7 +119,10 @@
       "props": [
         { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" },
         { "kind": "CorpseClue", "x": 14, "y": 9, "archetypeId": "MireGhoul" },
-        { "kind": "LoreAltar", "x": 30, "y": 11, "archetypeId": "SwampLurker" }
+        { "kind": "LoreAltar", "x": 30, "y": 11, "archetypeId": "SwampLurker" },
+        { "kind": "LoreTablet", "x": 6, "y": 14, "loreKey": "lore.swamp.cultistScroll" },
+        { "kind": "LoreTablet", "x": 22, "y": 14, "loreKey": "lore.swamp.wardenOrders" },
+        { "kind": "LoreTablet", "x": 30, "y": 18, "loreKey": "lore.swamp.alchemistNote" }
       ],
       "decor": [
         { "TextureKey": "decor_swamp_bones", "x": 18, "y": 12 },

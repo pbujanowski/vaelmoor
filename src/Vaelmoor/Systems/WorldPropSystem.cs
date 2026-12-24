@@ -426,7 +426,7 @@ public sealed class WorldPropSystem : ISystem
 
             ref readonly WorldPropComponent prop = ref _props.Get(entity);
 
-            if (prop.Kind != WorldPropKind.CorpseClue && prop.Kind != WorldPropKind.LoreAltar)
+            if (prop.Kind != WorldPropKind.CorpseClue && prop.Kind != WorldPropKind.LoreAltar && prop.Kind != WorldPropKind.LoreTablet)
             {
                 continue;
             }
