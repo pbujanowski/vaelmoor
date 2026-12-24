@@ -1203,6 +1203,10 @@
       "path": "Sprites/player_witchhunter_up.png"
     },
     {
+      "key": "prop_alchemy_table",
+      "path": "Sprites/prop_alchemy_table.png"
+    },
+    {
       "key": "prop_bear_trap",
       "path": "Sprites/prop_bear_trap.png"
     },
@@ -1215,8 +1219,16 @@
       "path": "Sprites/prop_lore_altar.png"
     },
     {
+      "key": "prop_guard_post",
+      "path": "Sprites/prop_guard_post.png"
+    },
+    {
       "key": "prop_lore_tablet",
       "path": "Sprites/prop_lore_tablet.png"
+    },
+    {
+      "key": "prop_merchant_stall",
+      "path": "Sprites/prop_merchant_stall.png"
     },
     {
       "key": "prop_oil_barrel",

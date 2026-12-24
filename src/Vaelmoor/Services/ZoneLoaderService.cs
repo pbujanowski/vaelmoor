@@ -125,7 +125,11 @@ public sealed class ZoneNpcDefinition
         int tileX,
         int tileY,
         string? idleChatterKey = null,
-        string? shopId = null)
+        string? shopId = null,
+        int? secondaryTileX = null,
+        int? secondaryTileY = null,
+        Vector2? workFacing = null,
+        float pauseDuration = 0f)
     {
         NpcId = npcId ?? string.Empty;
         NameKey = nameKey ?? string.Empty;
@@ -134,6 +138,10 @@ public sealed class ZoneNpcDefinition
         TileY = tileY;
         IdleChatterKey = idleChatterKey ?? string.Empty;
         ShopId = shopId ?? string.Empty;
+        SecondaryTileX = secondaryTileX;
+        SecondaryTileY = secondaryTileY;
+        WorkFacing = workFacing;
+        PauseDuration = pauseDuration;
     }
 
     public string NpcId { get; }
@@ -153,6 +161,17 @@ public sealed class ZoneNpcDefinition
     public int TileX { get; }
 
     public int TileY { get; }
+
+    /// <summary>Optional routine waypoint tile the NPC walks to; null keeps the NPC at its workstation (T15.4).</summary>
+    public int? SecondaryTileX { get; }
+
+    public int? SecondaryTileY { get; }
+
+    /// <summary>Optional facing direction while working; null uses the default forward facing (T15.4).</summary>
+    public Vector2? WorkFacing { get; }
+
+    /// <summary>Seconds the NPC works before walking its routine; zero uses the system default (T15.4).</summary>
+    public float PauseDuration { get; }
 }
 
 /// <summary>One campfire of a zone, placed at its map tile.</summary>
@@ -471,6 +490,21 @@ public static class ZoneLoaderService
 
     /// <summary>Collider height of a named NPC body in pixels.</summary>
     public const int NamedNpcColliderHeight = 24;
+
+    /// <summary>Sprite key of the Quartermaster merchant stall workstation (T15.4).</summary>
+    public const string MerchantStallTextureKey = "prop_merchant_stall";
+
+    /// <summary>Sprite key of the Moss Witch alchemy table workstation (T15.4).</summary>
+    public const string AlchemyTableTextureKey = "prop_alchemy_table";
+
+    /// <summary>Sprite key of the Warden guard post workstation (T15.4).</summary>
+    public const string GuardPostTextureKey = "prop_guard_post";
+
+    /// <summary>Default walk speed of a camp NPC routine in pixels per second (T15.4).</summary>
+    public const float NpcRoutineWalkSpeed = 42f;
+
+    /// <summary>Default seconds a camp NPC works before walking its routine (T15.4).</summary>
+    public const float NpcRoutinePauseDuration = 5f;
 
     /// <summary>Default radius in pixels of the lit lantern light circle when the data omits it (T6.5).</summary>
     public const float DefaultLanternLightRadius = 260f;
@@ -1204,6 +1238,33 @@ public static class ZoneLoaderService
                 tint = new Color(180, 140, 220);
                 break;
 
+            case WorldPropKind.MerchantStall:
+                width = 48;
+                height = 36;
+                solid = true;
+                textureKey = MerchantStallTextureKey;
+                radius = 0f;
+                tint = Color.White;
+                break;
+
+            case WorldPropKind.AlchemyTable:
+                width = 48;
+                height = 36;
+                solid = true;
+                textureKey = AlchemyTableTextureKey;
+                radius = 0f;
+                tint = Color.White;
+                break;
+
+            case WorldPropKind.GuardPost:
+                width = 48;
+                height = 36;
+                solid = true;
+                textureKey = GuardPostTextureKey;
+                radius = 0f;
+                tint = Color.White;
+                break;
+
             default:
                 width = 28;
                 height = 28;
@@ -1259,8 +1320,13 @@ public static class ZoneLoaderService
 
             int entity = entities.CreateEntity();
             Vector2 center = GetSpawnCenter(layout, npc.TileX, npc.TileY);
+            Vector2 secondary = npc.SecondaryTileX is int secondaryX && npc.SecondaryTileY is int secondaryY
+                ? GetSpawnCenter(layout, secondaryX, secondaryY)
+                : center;
+            Vector2 workFacing = npc.WorkFacing ?? Vector2.UnitY;
 
-            entities.AddComponent(entity, new TransformComponent(center));
+            entities.AddComponent(entity, new TransformComponent(center, workFacing));
+            entities.AddComponent(entity, new VelocityComponent(NpcRoutineWalkSpeed));
             entities.AddComponent(entity, new FactionComponent(Faction.NeutralNPC));
             entities.AddComponent(entity, new ColliderComponent(
                 NamedNpcColliderWidth,
@@ -1275,6 +1341,12 @@ public static class ZoneLoaderService
                 NPCComponent.DefaultInteractRange,
                 npc.IdleChatterKey,
                 npc.ShopId));
+            entities.AddComponent(entity, new NpcRoutineComponent(
+                center,
+                secondary,
+                workFacing,
+                npc.PauseDuration > 0f ? npc.PauseDuration : NpcRoutinePauseDuration,
+                NpcRoutineWalkSpeed));
             count++;
         }
 
@@ -1527,6 +1599,10 @@ public static class ZoneLoaderService
                 continue;
             }
 
+            Vector2? workFacing = dto.WorkFacingX is int facingX && dto.WorkFacingY is int facingY
+                ? new Vector2(facingX, facingY)
+                : null;
+
             npcs.Add(new ZoneNpcDefinition(
                 dto.Id.Trim(),
                 dto.NameKey ?? string.Empty,
@@ -1534,7 +1610,11 @@ public static class ZoneLoaderService
                 dto.X,
                 dto.Y,
                 dto.IdleChatterKey?.Trim() ?? string.Empty,
-                dto.ShopId?.Trim() ?? string.Empty));
+                dto.ShopId?.Trim() ?? string.Empty,
+                dto.SecondaryX,
+                dto.SecondaryY,
+                workFacing,
+                dto.PauseDuration));
         }
 
         return npcs.ToArray();
@@ -1796,6 +1876,16 @@ public static class ZoneLoaderService
         public int X { get; set; }
 
         public int Y { get; set; }
+
+        public int? SecondaryX { get; set; }
+
+        public int? SecondaryY { get; set; }
+
+        public int? WorkFacingX { get; set; }
+
+        public int? WorkFacingY { get; set; }
+
+        public float PauseDuration { get; set; }
     }
 
     private sealed class CampfireDto

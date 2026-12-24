@@ -82,7 +82,9 @@ public static class GameplaySystemPipeline
         EventBus events = world.Events;
 
         ActionStateSystem actionStates = new(entities, input, events);
+        DialogueOverlay dialogue = new();
         world.AddSystem(new AISystem(entities));
+        world.AddSystem(new NpcRoutineSystem(entities, dialogue));
         world.AddSystem(new BossSystem(entities, events));
         world.AddSystem(new StealthSystem(entities, input, items, events));
         world.AddSystem(new DreadHallucinationSystem(entities, events));
@@ -97,7 +99,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(progression);
         world.AddSystem(telemetry);
         world.AddSystem(campfire);
-        InteractionSystem interaction = new(entities, events, input, quests, progression, items);
+        InteractionSystem interaction = new(entities, events, input, quests, progression, items, dialogue);
         world.AddSystem(interaction);
         world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera, events, quests));
         world.AddSystem(death);
