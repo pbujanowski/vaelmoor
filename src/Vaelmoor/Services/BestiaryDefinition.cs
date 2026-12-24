@@ -30,6 +30,12 @@ public sealed class RelicDefinition
 
     public string DescriptionKey { get; init; } = string.Empty;
 
+    /// <summary>Manifest key of the unique 64x64 relic icon (T15.1).</summary>
+    public string IconKey { get; init; } = string.Empty;
+
+    /// <summary>Manifest key of the relic's unique 64x64 sprite; matches <see cref="IconKey"/> (T15.1).</summary>
+    public string SpriteKey { get; init; } = string.Empty;
+
     public string BlessingKey { get; init; } = string.Empty;
 
     public string CurseKey { get; init; } = string.Empty;

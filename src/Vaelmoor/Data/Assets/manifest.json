@@ -3,12 +3,36 @@
     "texelsPerWorldUnit": 2,
     "rule": "canvas_px = world_frame_u * texelsPerWorldUnit per axis; sprite-sheet strips keep square cells",
     "categories": [
-      { "prefix": "boss_", "canvas": 256, "worldFrame": 128 },
-      { "prefix": "wpn_", "canvas": 64, "worldFrame": 32 },
-      { "prefix": "shd_", "canvas": 64, "worldFrame": 32 },
-      { "prefix": "loot", "canvas": 32, "worldFrame": 16 },
-      { "prefix": "projectile", "canvas": 24, "worldFrame": 12 },
-      { "prefix": "*", "canvas": 128, "worldFrame": 64 }
+      {
+        "prefix": "boss_",
+        "canvas": 256,
+        "worldFrame": 128
+      },
+      {
+        "prefix": "wpn_",
+        "canvas": 64,
+        "worldFrame": 32
+      },
+      {
+        "prefix": "shd_",
+        "canvas": 64,
+        "worldFrame": 32
+      },
+      {
+        "prefix": "loot",
+        "canvas": 32,
+        "worldFrame": 16
+      },
+      {
+        "prefix": "projectile",
+        "canvas": 24,
+        "worldFrame": 12
+      },
+      {
+        "prefix": "*",
+        "canvas": 128,
+        "worldFrame": 64
+      }
     ],
     "exceptions": [],
     "policy": "docs/ASSET_RESOLUTION_POLICY.md"
@@ -25,6 +49,22 @@
     {
       "key": "ambient_woods",
       "path": "Audio/ambient_woods.ogg"
+    },
+    {
+      "key": "armor_bogwalker_boots",
+      "path": "Sprites/armor_bogwalker_boots.png"
+    },
+    {
+      "key": "armor_ragged_cloak",
+      "path": "Sprites/armor_ragged_cloak.png"
+    },
+    {
+      "key": "armor_vanguard_cuirass",
+      "path": "Sprites/armor_vanguard_cuirass.png"
+    },
+    {
+      "key": "armor_warden_chainmail",
+      "path": "Sprites/armor_warden_chainmail.png"
     },
     {
       "key": "bgm_ash_swamp",
@@ -161,6 +201,102 @@
     {
       "key": "enemy_swamplurker_up",
       "path": "Sprites/enemy_swamplurker_up.png"
+    },
+    {
+      "key": "icon_archer_arrow",
+      "path": "Sprites/icon_archer_arrow.png"
+    },
+    {
+      "key": "icon_bandit_coin",
+      "path": "Sprites/icon_bandit_coin.png"
+    },
+    {
+      "key": "icon_bandit_ledger",
+      "path": "Sprites/icon_bandit_ledger.png"
+    },
+    {
+      "key": "icon_beast_hide",
+      "path": "Sprites/icon_beast_hide.png"
+    },
+    {
+      "key": "icon_blackwood_wolf_fang",
+      "path": "Sprites/icon_blackwood_wolf_fang.png"
+    },
+    {
+      "key": "icon_corrupted_iron",
+      "path": "Sprites/icon_corrupted_iron.png"
+    },
+    {
+      "key": "icon_executioners_iron_brand",
+      "path": "Sprites/icon_executioners_iron_brand.png"
+    },
+    {
+      "key": "icon_fire_oil_flask",
+      "path": "Sprites/icon_fire_oil_flask.png"
+    },
+    {
+      "key": "icon_ghoul_essence",
+      "path": "Sprites/icon_ghoul_essence.png"
+    },
+    {
+      "key": "icon_gold",
+      "path": "Sprites/icon_gold.png"
+    },
+    {
+      "key": "icon_grave_moss",
+      "path": "Sprites/icon_grave_moss.png"
+    },
+    {
+      "key": "icon_healing_draught",
+      "path": "Sprites/icon_healing_draught.png"
+    },
+    {
+      "key": "icon_jar_of_mire_willo_the_wisp",
+      "path": "Sprites/icon_jar_of_mire_willo_the_wisp.png"
+    },
+    {
+      "key": "icon_lantern_of_dawn",
+      "path": "Sprites/icon_lantern_of_dawn.png"
+    },
+    {
+      "key": "icon_lantern_oil",
+      "path": "Sprites/icon_lantern_oil.png"
+    },
+    {
+      "key": "icon_mireheart_relic",
+      "path": "Sprites/icon_mireheart_relic.png"
+    },
+    {
+      "key": "icon_sedative_tincture",
+      "path": "Sprites/icon_sedative_tincture.png"
+    },
+    {
+      "key": "icon_shattered_navigators_compass",
+      "path": "Sprites/icon_shattered_navigators_compass.png"
+    },
+    {
+      "key": "icon_silver_bolt",
+      "path": "Sprites/icon_silver_bolt.png"
+    },
+    {
+      "key": "icon_stamina_tonic",
+      "path": "Sprites/icon_stamina_tonic.png"
+    },
+    {
+      "key": "icon_swamp_heart",
+      "path": "Sprites/icon_swamp_heart.png"
+    },
+    {
+      "key": "icon_whetstone",
+      "path": "Sprites/icon_whetstone.png"
+    },
+    {
+      "key": "icon_wolf_fang",
+      "path": "Sprites/icon_wolf_fang.png"
+    },
+    {
+      "key": "icon_wolf_pelt",
+      "path": "Sprites/icon_wolf_pelt.png"
     },
     {
       "key": "loot_drop",
@@ -1067,6 +1203,30 @@
       "path": "Sprites/player_witchhunter_up.png"
     },
     {
+      "key": "prop_bear_trap",
+      "path": "Sprites/prop_bear_trap.png"
+    },
+    {
+      "key": "prop_corpse_clue",
+      "path": "Sprites/prop_corpse_clue.png"
+    },
+    {
+      "key": "prop_lore_altar",
+      "path": "Sprites/prop_lore_altar.png"
+    },
+    {
+      "key": "prop_lore_tablet",
+      "path": "Sprites/prop_lore_tablet.png"
+    },
+    {
+      "key": "prop_oil_barrel",
+      "path": "Sprites/prop_oil_barrel.png"
+    },
+    {
+      "key": "prop_one_way_gate",
+      "path": "Sprites/prop_one_way_gate.png"
+    },
+    {
       "key": "sfx_backstab_critical",
       "path": "Audio/sfx_backstab_critical.wav"
     },
@@ -1171,30 +1331,6 @@
       "path": "Audio/sfx_telegraph_glint.wav"
     },
     {
-      "key": "prop_bear_trap",
-      "path": "Sprites/prop_bear_trap.png"
-    },
-    {
-      "key": "prop_corpse_clue",
-      "path": "Sprites/prop_corpse_clue.png"
-    },
-    {
-      "key": "prop_lore_altar",
-      "path": "Sprites/prop_lore_altar.png"
-    },
-    {
-      "key": "prop_lore_tablet",
-      "path": "Sprites/prop_lore_tablet.png"
-    },
-    {
-      "key": "prop_oil_barrel",
-      "path": "Sprites/prop_oil_barrel.png"
-    },
-    {
-      "key": "prop_one_way_gate",
-      "path": "Sprites/prop_one_way_gate.png"
-    },
-    {
       "key": "shd_iron",
       "path": "Sprites/shd_iron.png"
     },
@@ -1223,6 +1359,10 @@
       "path": "Sprites/world_wall.png"
     },
     {
+      "key": "wpn_blessed_repeater",
+      "path": "Sprites/wpn_blessed_repeater.png"
+    },
+    {
       "key": "wpn_bow",
       "path": "Sprites/wpn_bow.png"
     },
@@ -1243,12 +1383,20 @@
       "path": "Sprites/wpn_lantern.png"
     },
     {
+      "key": "wpn_shadowfang_kris",
+      "path": "Sprites/wpn_shadowfang_kris.png"
+    },
+    {
       "key": "wpn_staff",
       "path": "Sprites/wpn_staff.png"
     },
     {
       "key": "wpn_sword",
       "path": "Sprites/wpn_sword.png"
+    },
+    {
+      "key": "wpn_vanguard_sword",
+      "path": "Sprites/wpn_vanguard_sword.png"
     },
     {
       "key": "zone_camp_ground",

@@ -133,6 +133,8 @@ public static class RelicLoader
             Id = dto.Id.Trim(),
             NameKey = dto.NameKey.Trim(),
             DescriptionKey = dto.DescriptionKey.Trim(),
+            IconKey = dto.IconKey?.Trim() ?? string.Empty,
+            SpriteKey = dto.SpriteKey?.Trim() ?? string.Empty,
             BlessingKey = dto.BlessingKey?.Trim() ?? string.Empty,
             CurseKey = dto.CurseKey?.Trim() ?? string.Empty,
             MovementSpeedMultiplier = dto.MovementSpeedMultiplier > 0f ? dto.MovementSpeedMultiplier : 1f,
@@ -171,6 +173,10 @@ public static class RelicLoader
         public string? NameKey { get; set; }
 
         public string? DescriptionKey { get; set; }
+
+        public string? IconKey { get; set; }
+
+        public string? SpriteKey { get; set; }
 
         public string? BlessingKey { get; set; }
 

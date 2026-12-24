@@ -269,8 +269,11 @@ public sealed class DropTableLoaderTests : IDisposable
         Assert.Equal("BeastHide", entities.GetPool<WorldDropComponent>().Get(drop).ItemId);
         Assert.Equal(2, entities.GetPool<WorldDropComponent>().Get(drop).Quantity);
         Assert.Equal(
-            DropTableLoader.LootTextureKey,
+            "icon_beast_hide",
             entities.GetPool<SpriteComponent>().Get(drop).TextureKey);
+        Assert.Equal(Color.White, entities.GetPool<SpriteComponent>().Get(drop).Tint);
+        int fallback = DropTableLoader.SpawnDrop(entities, "UnknownItem", 1, position);
+        Assert.Equal(DropTableLoader.LootTextureKey, entities.GetPool<SpriteComponent>().Get(fallback).TextureKey);
         Assert.False(entities.HasComponent<ColliderComponent>(drop));
         Assert.False(entities.HasComponent<VelocityComponent>(drop));
     }

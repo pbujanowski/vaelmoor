@@ -40,6 +40,24 @@ public sealed class RenderSystem : IDisposable
     /// <summary>World-space size of a detached shield overlay: 64 px at the canonical 2 px/u tier (T13.2).</summary>
     public const float ShieldWorldSize = AssetResolution.GearWorldFrame;
 
+    /// <summary>World-space size of a modular 64x64 armor overlay drawn over the torso (T15.1).</summary>
+    public const float ArmorWorldSize = AssetResolution.IconWorldFrame;
+
+    /// <summary>Radial glow diameter in world units around a lit off-hand lantern (T15.1).</summary>
+    public const float LanternGlowWorldSize = 44f;
+
+    /// <summary>Side length in world units of the bright amber lantern core drawn at the hand socket (T15.1).</summary>
+    public const float LanternCoreWorldSize = 5f;
+
+    /// <summary>Angular speed of the lit-lantern glow pulse in radians per second (T15.1).</summary>
+    public const float LanternGlowPulseSpeed = 5f;
+
+    /// <summary>Smallest scale factor of the pulsing lantern glow (T15.1).</summary>
+    public const float LanternGlowMinScale = 0.85f;
+
+    /// <summary>Largest scale factor of the pulsing lantern glow (T15.1).</summary>
+    public const float LanternGlowMaxScale = 1.15f;
+
     /// <summary>Thickness of the greybox line that replaces a missing weapon or shield overlay (T7.1b).</summary>
     public const float GearGreyboxThickness = 3f;
 
@@ -511,6 +529,35 @@ public sealed class RenderSystem : IDisposable
         return (uint)index < (uint)_offHandAnchors.Length ? _offHandAnchors[index] : _offHandAnchors[0];
     }
 
+    /// <summary>Warm amber core color (<c>#FFD27A</c>) of a lit lantern and its glow pulse (T15.1).</summary>
+    public static Color GetLanternCoreColor()
+    {
+        return _lanternLitTint;
+    }
+
+    /// <summary>Pulsing <c>0..1</c> strength of the lit-lantern glow, deterministic from elapsed render time (T15.1).</summary>
+    public static float GetLanternGlowPulse(float time)
+    {
+        return 0.5f + (0.5f * MathF.Sin(time * LanternGlowPulseSpeed));
+    }
+
+    /// <summary>Cardinal offset of a modular armor overlay from the entity center; boots sit lower on the legs (T15.1).</summary>
+    public static Vector2 GetArmorOverlayOffset(string? armorTextureKey, FacingCardinal cardinal)
+    {
+        if (!string.Equals(armorTextureKey, "armor_bogwalker_boots", StringComparison.OrdinalIgnoreCase))
+        {
+            return Vector2.Zero;
+        }
+
+        return cardinal == FacingCardinal.Up ? new Vector2(0f, 11f) : new Vector2(0f, 13f);
+    }
+
+    /// <summary>Returns the lit-lantern core/glow color when the lantern is lit, otherwise transparent (T15.1).</summary>
+    public static Color GetLanternGlowColor(bool isLanternLit)
+    {
+        return isLanternLit ? _lanternLitTint : Color.Transparent;
+    }
+
     /// <summary>
     /// Stable greybox color derived from the texture key. The same key always gives the same color,
     /// so entities stay recognizable without an asset. Biome walls and portals use hand-picked colors that
@@ -797,9 +844,19 @@ public sealed class RenderSystem : IDisposable
                     0f);
             }
 
+            if (hasVisual)
+            {
+                DrawArmorOverlay(entity, ref visual, cardinal, sprite.FlipX, transform.Position, tint);
+            }
+
             if (!drawGearBehind)
             {
                 DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
+            }
+
+            if (hasVisual)
+            {
+                DrawLanternGlowIfLit(entity, ref visual, cardinal, transform.Position);
             }
 
             if (hasAction && hasVisual && action.CurrentState == ActionState.Attacking && action.CurrentPhase == ActionPhase.Active)
@@ -1158,6 +1215,109 @@ public sealed class RenderSystem : IDisposable
                 GetGearTint(weaponKey, isLanternLit, tint),
                 cardinal);
         }
+    }
+
+    /// <summary>
+    /// Draws the equipped modular armor overlay between the character body and the detached weapon layer (T15.1).
+    /// A missing overlay texture falls back to a translucent greybox panel so the layer stays debuggable.
+    /// </summary>
+    private void DrawArmorOverlay(
+        int entity,
+        ref VisualTransformComponent visual,
+        FacingCardinal cardinal,
+        bool flipX,
+        Vector2 basePosition,
+        Color tint)
+    {
+        string armorKey = visual.ArmorTextureKey;
+
+        if (_equipment.TryGet(entity, out EquipmentComponent equipment))
+        {
+            armorKey = EquipmentVisualRules.ResolveArmorTextureKey(equipment.ArmorItemId);
+        }
+
+        if (armorKey.Length == 0)
+        {
+            return;
+        }
+
+        Vector2 position = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
+        position = Camera2D.SnapToPixelGrid(position + GetArmorOverlayOffset(armorKey, cardinal), _camera.Zoom);
+        Texture2D? texture = ResolveTexture(armorKey);
+        SpriteEffects effects = GetCardinalSpriteEffects(cardinal, flipX);
+
+        if (texture is null)
+        {
+            _spriteBatch.Draw(
+                _pixel,
+                position,
+                null,
+                MultiplyTint(GetGreyboxColor(armorKey), tint) * 0.45f,
+                visual.RotationRadians,
+                new Vector2(0.5f),
+                (new Vector2(ArmorWorldSize, ArmorWorldSize)) * visual.Scale,
+                effects,
+                0f);
+            return;
+        }
+
+        Vector2 scale = new(ArmorWorldSize / texture.Width, ArmorWorldSize / texture.Height);
+        scale *= visual.Scale;
+        Vector2 origin = new(texture.Width * 0.5f, texture.Height * 0.5f);
+        _spriteBatch.Draw(texture, position, null, tint, visual.RotationRadians, origin, scale, effects, 0f);
+    }
+
+    /// <summary>
+    /// Draws a warm <c>#FFD27A</c> core and pulsing radial glow at the lantern hand socket when a lit lantern is
+    /// equipped in the off hand (T15.1). Unlit lanterns and all other gear draw nothing here.
+    /// </summary>
+    private void DrawLanternGlowIfLit(int entity, ref VisualTransformComponent visual, FacingCardinal cardinal, Vector2 basePosition)
+    {
+        if (!_stealths.TryGet(entity, out StealthComponent stealth) || !stealth.IsLanternLit)
+        {
+            return;
+        }
+
+        string offHandKey = visual.ShieldTextureKey;
+
+        if (_equipment.TryGet(entity, out EquipmentComponent equipment))
+        {
+            offHandKey = EquipmentVisualRules.ResolveOffHandTextureKey(equipment.OffHandItemId);
+        }
+
+        if (!string.Equals(offHandKey, "wpn_lantern", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Vector2 anchor = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
+        Vector2 socket = Camera2D.SnapToPixelGrid(anchor + GetOffHandAnchor(cardinal), _camera.Zoom);
+        float pulse = GetLanternGlowPulse(_flashTime);
+        float glowScale = LanternGlowMinScale + ((LanternGlowMaxScale - LanternGlowMinScale) * pulse);
+        float glowWorldSize = LanternGlowWorldSize * glowScale;
+        Color glowColor = _lanternLitTint * (0.75f + (0.25f * pulse));
+        _spriteBatch.Draw(
+            _glowTexture,
+            socket,
+            null,
+            glowColor,
+            0f,
+            new Vector2(0.5f),
+            glowWorldSize / LightTextureSize,
+            SpriteEffects.None,
+            0f);
+
+        float coreSize = LanternCoreWorldSize * (0.8f + (0.4f * pulse));
+        _spriteBatch.Draw(
+            _pixel,
+            socket,
+            null,
+            _lanternLitTint,
+            0f,
+            new Vector2(0.5f),
+            new Vector2(coreSize, coreSize),
+            SpriteEffects.None,
+            0f);
     }
 
     /// <summary>

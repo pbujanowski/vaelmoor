@@ -853,6 +853,8 @@ public sealed class DataIntegrityTests
                 if (property.Value.ValueKind == JsonValueKind.String
                     && property.Name.EndsWith("Key", StringComparison.Ordinal)
                     && !property.Name.EndsWith("TextureKey", StringComparison.Ordinal)
+                    && !property.Name.EndsWith("IconKey", StringComparison.OrdinalIgnoreCase)
+                    && !property.Name.EndsWith("SpriteKey", StringComparison.OrdinalIgnoreCase)
                     && !property.Name.EndsWith("AudioKey", StringComparison.Ordinal))
                 {
                     string key = property.Value.GetString() ?? string.Empty;
@@ -886,13 +888,17 @@ public sealed class DataIntegrityTests
 
                 if (property.Value.ValueKind == JsonValueKind.String
                     && (property.Name.EndsWith("TextureKey", StringComparison.Ordinal)
+                        || property.Name.EndsWith("IconKey", StringComparison.OrdinalIgnoreCase)
+                        || property.Name.EndsWith("SpriteKey", StringComparison.OrdinalIgnoreCase)
                         || property.Name.EndsWith("AudioKey", StringComparison.Ordinal)))
                 {
                     string key = property.Value.GetString() ?? string.Empty;
                     Assert.False(string.IsNullOrWhiteSpace(key), $"{childPath} has an empty asset key.");
                     Assert.True(Data.Manifest.TryGet(key, out AssetEntry entry), $"{childPath} key '{key}' is missing from the manifest.");
 
-                    if (property.Name.EndsWith("TextureKey", StringComparison.Ordinal))
+                    if (property.Name.EndsWith("TextureKey", StringComparison.Ordinal)
+                        || property.Name.EndsWith("IconKey", StringComparison.OrdinalIgnoreCase)
+                        || property.Name.EndsWith("SpriteKey", StringComparison.OrdinalIgnoreCase))
                     {
                         Assert.Equal(AssetKind.Texture, entry.Kind);
                     }

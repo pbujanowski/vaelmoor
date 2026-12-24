@@ -149,6 +149,10 @@ public sealed class CharacterCreatorTests : IDisposable
             Assert.Equal("player_vanguard_female_8", entities.GetPool<SpriteComponent>().Get(player).TextureKey);
 
             service.ActiveSlotId = string.Empty;
+            foreach (string staleSave in Directory.EnumerateFiles(_directory, "save_*.json"))
+            {
+                File.Delete(staleSave);
+            }
             File.WriteAllText(service.SaveFilePath, "{ \"version\": 1, \"classId\": \"Vanguard\" }");
             SaveData legacy = Assert.IsType<SaveData>(service.Load());
             Assert.Equal(0, legacy.AppearanceVariant);
