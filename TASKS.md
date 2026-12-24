@@ -126,7 +126,7 @@
 ## Phase 17: Dark Magic & Ritual Catalysts
 - [x] **T17.1:** Cultist Hex Totems & Interruptible Incantations
 - [x] **T17.2:** Off-Hand Ritual Catalysts (Cinder, Void & Blood Magic)
-- [ ] **T17.3:** Catalyst Sprites, VFX & Localized Descriptions
+- [x] **T17.3:** Catalyst Sprites, VFX & Localized Descriptions
 
 ## Phase 18: World Expansion — Sunken Catacombs
 - [ ] **T18.1:** Sunken Catacombs Map, Zone Definition & One-Way Camp Shortcut

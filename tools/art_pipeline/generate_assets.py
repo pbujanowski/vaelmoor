@@ -2466,6 +2466,93 @@ def draw_wpn_lantern() -> Canvas:
     return c
 
 
+def draw_wpn_cinder_censer() -> Canvas:
+    """Iron thurible swinging from a chain, amber coals glowing through the vents (T17.3)."""
+    c = Canvas(WEAPON_SIZE)
+    # Chain and suspension ring, crossing the grip pivot at (32, 32).
+    c.ellipse(32, 6, 4, 3, STEEL_DARK)
+    c.rect(31, 6, 33, 20, STEEL_DARK)
+    for y in (9, 13, 17):
+        c.rect(30, y, 34, y + 1, STEEL)
+    # Lid and riveted collar.
+    c.poly([(22, 22), (42, 22), (38, 28), (26, 28)], STEEL_DARK)
+    c.rect(24, 23, 40, 26, STEEL)
+    # Tapered bowl.
+    c.poly([(20, 28), (44, 28), (40, 50), (24, 50)], STEEL_DARK)
+    c.poly([(23, 30), (41, 30), (38, 47), (26, 47)], STEEL)
+    # Vent slots let the ember light out.
+    for x in (26, 30, 34):
+        c.rect(x, 34, x + 2, 38, AMBER)
+    # Foot of the censer.
+    c.rect(27, 50, 37, 54, STEEL_DARK)
+    c.rect(25, 54, 39, 56, STEEL)
+    c.shade()
+    c.outline(thickness=1)
+    # Embers survive the outline so the catalyst reads in darkness.
+    c.rect(28, 40, 36, 45, AMBER)
+    c.ellipse(32, 42, 3, 3, AMBER_LIGHT)
+    c.rect(31, 41, 33, 44, EMBER_CORE)
+    return c
+
+
+def draw_wpn_void_idol() -> Canvas:
+    """Hooded stone idol with a hollow face and twin teal eyes (T17.3)."""
+    c = Canvas(WEAPON_SIZE)
+    # Stepped plinth.
+    c.rect(22, 54, 42, 60, STONE_DARK)
+    c.rect(25, 50, 39, 56, STONE)
+    # Draped robe body crossing the grip pivot.
+    c.poly([(26, 50), (38, 50), (41, 30), (32, 12), (24, 30)], STONE_DARK)
+    c.poly([(29, 47), (35, 47), (37, 31), (32, 17), (27, 31)], STONE)
+    c.line(32, 20, 32, 46, STONE_DARK, 1)
+    c.line(26, 34, 38, 34, STONE_DARK, 1)
+    # Hood and hollow face.
+    c.poly([(23, 21), (41, 21), (37, 11), (27, 11)], STONE_DARK)
+    c.ellipse(32, 22, 8, 8, ASH_DARK)
+    c.ellipse(32, 23, 6, 6, DARK)
+    # Curled horns.
+    c.poly([(24, 15), (16, 8), (22, 20)], BONE_DARK)
+    c.poly([(40, 15), (48, 8), (42, 20)], BONE_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    # Emissive teal gaze survives the outline.
+    c.rect(28, 21, 30, 24, TEAL_LIGHT)
+    c.rect(34, 21, 36, 24, TEAL_LIGHT)
+    c.rect(31, 37, 33, 40, TEAL)
+    return c
+
+
+def draw_wpn_blood_chalice() -> Canvas:
+    """Iron chalice brimming with crimson blood and a bone spine finial (T17.3)."""
+    c = Canvas(WEAPON_SIZE)
+    # Base and stem through the grip pivot.
+    c.ellipse(32, 56, 12, 4, STEEL_DARK)
+    c.ellipse(32, 55, 9, 3, STEEL)
+    c.rect(30, 30, 34, 54, STEEL_DARK)
+    c.rect(31, 31, 33, 53, STEEL_LIGHT)
+    # Knop.
+    c.ellipse(32, 42, 4, 3, STEEL)
+    # Cup.
+    c.poly([(20, 14), (44, 14), (40, 34), (24, 34)], STEEL_DARK)
+    c.poly([(23, 16), (41, 16), (38, 31), (26, 31)], STEEL)
+    c.rect(18, 12, 46, 16, STEEL_DARK)
+    c.rect(20, 13, 44, 15, STEEL_LIGHT)
+    # Blood filling the bowl, overflowing the rim.
+    c.poly([(25, 20), (39, 20), (36, 31), (28, 31)], CRIMSON_DARK)
+    c.rect(24, 18, 40, 21, CRIMSON)
+    c.rect(23, 20, 27, 24, CRIMSON_DARK)
+    # Bone spine rising from the blood.
+    c.rect(31, 4, 33, 14, BONE_DARK)
+    c.poly([(29, 10), (35, 10), (34, 4), (30, 4)], BONE)
+    c.shade()
+    c.outline(thickness=1)
+    # Bright blood and bone tip survive the outline.
+    c.rect(25, 18, 39, 20, CRIMSON)
+    c.rect(31, 5, 33, 12, BONE)
+    c.ellipse(32, 19, 3, 2, FERAL_RED)
+    return c
+
+
 def draw_wpn_vanguard_sword() -> Canvas:
     """Broad Vanguard issue blade with a crimson-wrapped crossguard (T15.1)."""
     c = Canvas(WEAPON_SIZE)
@@ -3484,6 +3571,48 @@ def draw_lore_altar() -> Canvas:
     return c
 
 
+def draw_prop_dread_totem() -> Canvas:
+    """Skull-crowned hex totem: a dark pole, bone horns and a teal hex core (T17.3)."""
+    c = Canvas(STANDARD_SIZE)
+    # Broken stone footing and crossed pole.
+    c.rect(44, 112, 84, 118, STONE_DARK)
+    c.rect(48, 108, 80, 114, STONE)
+    c.rect(60, 40, 68, 112, WOOD_DARK)
+    c.rect(62, 42, 66, 110, WOOD)
+    # Crossbar with hanging bone charms.
+    c.rect(30, 78, 98, 84, WOOD_DARK)
+    c.rect(32, 79, 96, 82, WOOD_LIGHT)
+    for x in (34, 44, 84, 94):
+        c.rect(x, 84, x + 2, 96, BONE_DARK)
+        c.rect(x - 1, 95, x + 3, 99, BONE)
+    # Skull mass.
+    c.ellipse(64, 52, 24, 22, BONE_DARK)
+    c.ellipse(64, 54, 19, 18, BONE)
+    c.rect(50, 58, 78, 70, BONE_DARK)
+    c.rect(54, 62, 74, 70, BONE)
+    # Eye sockets and jaw.
+    c.ellipse(55, 53, 6, 6, DARK)
+    c.ellipse(73, 53, 6, 6, DARK)
+    c.rect(58, 64, 70, 66, DARK)
+    c.rect(60, 68, 68, 71, ASH_DARK)
+    # Curved horns.
+    c.poly([(44, 42), (18, 20), (30, 46), (14, 32), (40, 52)], BONE_DARK)
+    c.poly([(84, 42), (110, 20), (98, 46), (114, 32), (88, 52)], BONE_DARK)
+    # Skull crown spikes.
+    for x in (52, 64, 76):
+        c.poly([(x - 4, 36), (x, 20), (x + 4, 36)], BONE_DARK)
+    # Hex rune carved into the pole.
+    c.poly([(64, 88), (72, 94), (72, 104), (64, 110), (56, 104), (56, 94)], TEAL_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    # Teal gaze and rune core survive the outline.
+    c.ellipse(55, 53, 3, 3, TEAL_LIGHT)
+    c.ellipse(73, 53, 3, 3, TEAL_LIGHT)
+    c.poly([(64, 92), (69, 95), (69, 102), (64, 106), (59, 102), (59, 95)], TEAL)
+    c.ellipse(64, 99, 2, 3, TEAL_LIGHT)
+    return c
+
+
 def draw_marker() -> Canvas:
     c = Canvas(STANDARD_SIZE)
     c.poly([(64, 16), (84, 40), (64, 64), (44, 40)], (0xC8, 0x8A, 0x2E))
@@ -4490,6 +4619,9 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["wpn_halberd"] = draw_wpn_halberd()
     sprites["wpn_staff"] = draw_wpn_staff()
     sprites["wpn_lantern"] = draw_wpn_lantern()
+    sprites["wpn_cinder_censer"] = draw_wpn_cinder_censer()
+    sprites["wpn_void_idol"] = draw_wpn_void_idol()
+    sprites["wpn_blood_chalice"] = draw_wpn_blood_chalice()
     sprites["shd_iron"] = draw_shd_iron()
 
     # Modular armor overlays (64x64, T15.1).
@@ -4537,6 +4669,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["prop_lore_tablet"] = draw_lore_tablet()
     sprites["prop_corpse_clue"] = draw_corpse_clue()
     sprites["prop_lore_altar"] = draw_lore_altar()
+    sprites["prop_dread_totem"] = draw_prop_dread_totem()
     sprites["prop_merchant_stall"] = draw_merchant_stall()
     sprites["prop_alchemy_table"] = draw_alchemy_table()
     sprites["prop_guard_post"] = draw_guard_post()

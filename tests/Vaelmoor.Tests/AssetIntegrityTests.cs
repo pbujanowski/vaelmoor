@@ -860,6 +860,68 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
+    public void RitualCatalystAndDreadTotemSpritesExistWithDimensionsPaletteAndHardAlpha()
+    {
+        (string Key, int Width, int Height)[] assets =
+        {
+            ("wpn_cinder_censer", 64, 64),
+            ("wpn_void_idol", 64, 64),
+            ("wpn_blood_chalice", 64, 64),
+            ("prop_dread_totem", 128, 128),
+        };
+
+        foreach ((string key, int width, int height) in assets)
+        {
+            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"T17.3 asset '{key}' is missing from the manifest.");
+            Assert.Equal(AssetKind.Texture, entry.Kind);
+            string path = ResolvePath(entry);
+            Assert.True(File.Exists(path), $"T17.3 asset '{key}' is missing at '{path}'.");
+
+            PngHeader header = ReadPngHeader(path);
+            Assert.Equal(width, header.Width);
+            Assert.Equal(height, header.Height);
+            Assert.Equal(8, header.BitDepth);
+            Assert.Equal(6, header.ColorType);
+
+            Color[] pixels = PngMapReader.Read(path, out int pixelWidth, out int pixelHeight);
+            Assert.Equal(width, pixelWidth);
+            Assert.Equal(height, pixelHeight);
+            Assert.Equal((byte)0, pixels[0].A);
+            Assert.Equal((byte)0, pixels[width - 1].A);
+            Assert.Equal((byte)0, pixels[(height - 1) * width].A);
+            Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+
+            int opaque = 0;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color pixel = pixels[i];
+                Assert.True(pixel.A == 0 || pixel.A == 255, $"T17.3 asset '{key}' has semi-transparent alpha {pixel.A} at {i}.");
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                opaque++;
+                Assert.True(
+                    NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                    $"T17.3 asset '{key}' has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at {i}.");
+            }
+
+            Assert.True(opaque > 0, $"T17.3 asset '{key}' is fully transparent.");
+        }
+    }
+
+    [Fact]
+    public void RitualCatalystsRenderInTheOffHandTextureSlot()
+    {
+        Assert.Equal("wpn_cinder_censer", EquipmentVisualRules.ResolveOffHandTextureKey("CinderCenser"));
+        Assert.Equal("wpn_void_idol", EquipmentVisualRules.ResolveOffHandTextureKey("VoidIdol"));
+        Assert.Equal("wpn_blood_chalice", EquipmentVisualRules.ResolveOffHandTextureKey("BloodChalice"));
+    }
+
+    [Fact]
     public void WeaponAndShieldOverlaysCenterOnGripPivot()
     {
         foreach (AssetEntry entry in Manifest.Entries)

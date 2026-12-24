@@ -1239,6 +1239,10 @@
       "path": "Sprites/prop_corpse_clue.png"
     },
     {
+      "key": "prop_dread_totem",
+      "path": "Sprites/prop_dread_totem.png"
+    },
+    {
       "key": "prop_gnarled_tree",
       "path": "Sprites/prop_gnarled_tree.png"
     },
@@ -1415,6 +1419,14 @@
       "path": "Sprites/wpn_bow.png"
     },
     {
+      "key": "wpn_blood_chalice",
+      "path": "Sprites/wpn_blood_chalice.png"
+    },
+    {
+      "key": "wpn_cinder_censer",
+      "path": "Sprites/wpn_cinder_censer.png"
+    },
+    {
       "key": "wpn_crossbow",
       "path": "Sprites/wpn_crossbow.png"
     },
@@ -1445,6 +1457,10 @@
     {
       "key": "wpn_vanguard_sword",
       "path": "Sprites/wpn_vanguard_sword.png"
+    },
+    {
+      "key": "wpn_void_idol",
+      "path": "Sprites/wpn_void_idol.png"
     },
     {
       "key": "zone_camp_ground",
