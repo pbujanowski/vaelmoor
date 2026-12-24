@@ -217,4 +217,127 @@ public sealed class AnimationSystemTests
         Assert.Equal(new Rectangle(0, 0, 64, 64), RenderSystem.GetSourceRectangle(64, 64, new Point(64, 64), 0));
         Assert.Equal(new Rectangle(0, 0, 64, 64), RenderSystem.GetSourceRectangle(64, 64, new Point(64, 64), 3));
     }
+
+    [Fact]
+    public void EnemySpriteSheetUsesSix128CellsAndMapsClips()
+    {
+        Assert.Equal(768, EnemySpriteSheetRules.SheetWidth);
+        Assert.Equal(6, EnemySpriteSheetRules.FrameCount);
+        Assert.Equal(new Point(128, 128), RenderSystem.GetTextureFrameSize(768, 128));
+
+        for (int frame = 0; frame < EnemySpriteSheetRules.FrameCount; frame++)
+        {
+            Rectangle expected = new(frame * 128, 0, 128, 128);
+            Assert.Equal(expected, EnemySpriteSheetRules.GetSourceRectangle(frame));
+            Assert.Equal(expected, RenderSystem.GetSourceRectangle(768, 128, new Point(128, 128), frame));
+        }
+
+        SpriteAnimationComponent animation = new(AnimationClip.Idle);
+        Assert.False(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Idle, 1f / 60f));
+        Assert.Equal(EnemySpriteSheetRules.IdleFrame, animation.FrameIndex);
+
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Walk, 1f / 60f));
+        Assert.Equal(EnemySpriteSheetRules.WalkFirstFrame, animation.FrameIndex);
+
+        float walkStep = 1f / EnemySpriteSheetRules.WalkFramesPerSecond;
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Walk, walkStep));
+        Assert.Equal(2, animation.FrameIndex);
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Walk, walkStep));
+        Assert.Equal(3, animation.FrameIndex);
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Walk, walkStep));
+        Assert.Equal(EnemySpriteSheetRules.WalkFirstFrame, animation.FrameIndex);
+
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Windup, 1f / 60f));
+        Assert.Equal(EnemySpriteSheetRules.WindupFrame, animation.FrameIndex);
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Attack, 1f / 60f));
+        Assert.Equal(EnemySpriteSheetRules.StrikeFrame, animation.FrameIndex);
+        Assert.True(EnemySpriteSheetRules.Advance(ref animation, AnimationClip.Stagger, 1f / 60f));
+        Assert.Equal(EnemySpriteSheetRules.StaggerFrame, animation.FrameIndex);
+    }
+
+    [Fact]
+    public void BossSpriteSheetUsesSix256CellsAndMapsClips()
+    {
+        Assert.Equal(1536, BossSpriteSheetRules.SheetWidth);
+        Assert.Equal(6, BossSpriteSheetRules.FrameCount);
+        Assert.Equal(new Point(256, 256), RenderSystem.GetTextureFrameSize(1536, 256));
+
+        for (int frame = 0; frame < BossSpriteSheetRules.FrameCount; frame++)
+        {
+            Rectangle expected = new(frame * 256, 0, 256, 256);
+            Assert.Equal(expected, BossSpriteSheetRules.GetSourceRectangle(frame));
+            Assert.Equal(expected, RenderSystem.GetSourceRectangle(1536, 256, new Point(256, 256), frame));
+        }
+
+        SpriteAnimationComponent animation = new(AnimationClip.Idle);
+        Assert.False(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Idle, 1f / 60f));
+        Assert.Equal(BossSpriteSheetRules.IdleFrame, animation.FrameIndex);
+
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Walk, 1f / 60f));
+        Assert.Equal(BossSpriteSheetRules.WalkFirstFrame, animation.FrameIndex);
+
+        float walkStep = 1f / BossSpriteSheetRules.WalkFramesPerSecond;
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Walk, walkStep));
+        Assert.Equal(2, animation.FrameIndex);
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Walk, walkStep));
+        Assert.Equal(BossSpriteSheetRules.WalkFirstFrame, animation.FrameIndex);
+
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Windup, 1f / 60f));
+        Assert.Equal(BossSpriteSheetRules.WindupFrame, animation.FrameIndex);
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Attack, 1f / 60f));
+        Assert.Equal(BossSpriteSheetRules.StrikeFrame, animation.FrameIndex);
+        Assert.True(BossSpriteSheetRules.Advance(ref animation, AnimationClip.Stagger, 1f / 60f));
+        Assert.Equal(BossSpriteSheetRules.ExposedFrame, animation.FrameIndex);
+    }
+
+    [Fact]
+    public void SystemAnimatesEnemyAndBossSheetsWithoutTilt()
+    {
+        int wolf = _entities.CreateEntity();
+        _entities.AddComponent(wolf, new SpriteComponent("enemy_direwolf"));
+        _entities.AddComponent(wolf, new VisualTransformComponent("wpn_sword"));
+        _entities.AddComponent(wolf, new VelocityComponent(new Vector2(100f, 0f), 100f));
+        _entities.AddComponent(wolf, new ActionStateComponent(ActionState.Moving, ActionPhase.None));
+        _entities.AddComponent(wolf, new SpriteAnimationComponent(AnimationClip.Idle));
+
+        int boss = _entities.CreateEntity();
+        _entities.AddComponent(boss, new SpriteComponent("boss_mire_sovereign"));
+        _entities.AddComponent(boss, new VisualTransformComponent("wpn_sword"));
+        _entities.AddComponent(boss, new VelocityComponent(new Vector2(100f, 0f), 100f));
+        _entities.AddComponent(boss, new ActionStateComponent(ActionState.Moving, ActionPhase.None));
+        _entities.AddComponent(boss, new SpriteAnimationComponent(AnimationClip.Idle));
+
+        AnimationSystem system = new(_entities);
+        ComponentPool<ActionStateComponent> actions = _entities.GetPool<ActionStateComponent>();
+        ComponentPool<SpriteAnimationComponent> animations = _entities.GetPool<SpriteAnimationComponent>();
+        ComponentPool<VisualTransformComponent> visuals = _entities.GetPool<VisualTransformComponent>();
+
+        system.Update(1f / 60f);
+        Assert.Equal(EnemySpriteSheetRules.WalkFirstFrame, animations.Get(wolf).FrameIndex);
+        Assert.Equal(BossSpriteSheetRules.WalkFirstFrame, animations.Get(boss).FrameIndex);
+        Assert.Equal(0f, visuals.Get(wolf).RotationRadians);
+        Assert.Equal(0f, visuals.Get(boss).RotationRadians);
+
+        actions.Get(wolf).CurrentState = ActionState.Attacking;
+        actions.Get(wolf).CurrentPhase = ActionPhase.Windup;
+        actions.Get(boss).CurrentState = ActionState.Attacking;
+        actions.Get(boss).CurrentPhase = ActionPhase.Windup;
+        system.Update(1f / 60f);
+        Assert.Equal(EnemySpriteSheetRules.WindupFrame, animations.Get(wolf).FrameIndex);
+        Assert.Equal(BossSpriteSheetRules.WindupFrame, animations.Get(boss).FrameIndex);
+
+        actions.Get(wolf).CurrentPhase = ActionPhase.Active;
+        actions.Get(boss).CurrentPhase = ActionPhase.Active;
+        system.Update(1f / 60f);
+        Assert.Equal(EnemySpriteSheetRules.StrikeFrame, animations.Get(wolf).FrameIndex);
+        Assert.Equal(BossSpriteSheetRules.StrikeFrame, animations.Get(boss).FrameIndex);
+
+        actions.Get(wolf).CurrentState = ActionState.Staggered;
+        actions.Get(boss).CurrentState = ActionState.Staggered;
+        system.Update(1f / 60f);
+        Assert.Equal(EnemySpriteSheetRules.StaggerFrame, animations.Get(wolf).FrameIndex);
+        Assert.Equal(BossSpriteSheetRules.ExposedFrame, animations.Get(boss).FrameIndex);
+        Assert.Equal(0f, visuals.Get(wolf).RotationRadians);
+        Assert.Equal(0f, visuals.Get(boss).RotationRadians);
+    }
 }

@@ -293,6 +293,195 @@ public static class PlayerSpriteSheetRules
 }
 
 /// <summary>
+/// Deterministic 6-frame layout of the horizontal enemy sprite sheet (T15.3):
+/// frame 0 Idle, frames 1-3 Walk/Prowl, frame 4 Windup, frame 5 Strike.
+/// </summary>
+public static class EnemySpriteSheetRules
+{
+    public const int FrameSize = 128;
+    public const int IdleFrame = 0;
+    public const int WalkFirstFrame = 1;
+    public const int WalkFrameCount = 3;
+    public const int WindupFrame = 4;
+    public const int StrikeFrame = 5;
+    public const int StaggerFrame = IdleFrame;
+    public const int FrameCount = 6;
+    public const int SheetWidth = FrameSize * FrameCount;
+    public const float WalkFramesPerSecond = 10f;
+
+    /// <summary>Base sheet frame of a clip: clip-local frame zero maps to its authored sheet cell.</summary>
+    public static int GetClipBaseFrame(AnimationClip clip)
+    {
+        return clip switch
+        {
+            AnimationClip.Walk => WalkFirstFrame,
+            AnimationClip.Windup => WindupFrame,
+            AnimationClip.Attack => StrikeFrame,
+            _ => IdleFrame,
+        };
+    }
+
+    /// <summary>Exact 128x128 source cell of a frame in the 768x128 enemy strip.</summary>
+    public static Rectangle GetSourceRectangle(int frameIndex)
+    {
+        int frame = Math.Clamp(frameIndex, 0, FrameCount - 1);
+        return new Rectangle(frame * FrameSize, 0, FrameSize, FrameSize);
+    }
+
+    /// <summary>Advances an enemy strip using absolute sheet frames: Idle 0, Walk 1-3, Windup 4, Strike 5.</summary>
+    public static bool Advance(ref SpriteAnimationComponent animation, AnimationClip clip, float dt)
+    {
+        int baseFrame = GetClipBaseFrame(clip);
+
+        if (animation.Clip != clip)
+        {
+            animation.Clip = clip;
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        if (clip != AnimationClip.Walk)
+        {
+            if (animation.FrameIndex == baseFrame)
+            {
+                return false;
+            }
+
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        float step = MathF.Max(dt, 0f);
+
+        if (step <= 0f)
+        {
+            return false;
+        }
+
+        float frameDuration = 1f / WalkFramesPerSecond;
+        animation.FrameTimer += step;
+        bool changed = false;
+
+        while (animation.FrameTimer >= frameDuration)
+        {
+            animation.FrameTimer -= frameDuration;
+            int current = animation.FrameIndex;
+            int next = current >= WalkFirstFrame && current < WalkFirstFrame + WalkFrameCount
+                ? current + 1
+                : WalkFirstFrame;
+
+            if (next >= WalkFirstFrame + WalkFrameCount)
+            {
+                next = WalkFirstFrame;
+            }
+
+            animation.FrameIndex = next;
+            changed = true;
+        }
+
+        return changed;
+    }
+}
+
+/// <summary>
+/// Deterministic 6-frame layout of the horizontal boss sprite sheet (T15.3):
+/// frame 0 Idle, frames 1-2 Lumbering Advance, frame 3 Claw Sweep Windup, frame 4 Strike,
+/// frame 5 Snuffing Roar / Weak-Point Exposed.
+/// </summary>
+public static class BossSpriteSheetRules
+{
+    public const int FrameSize = 256;
+    public const int IdleFrame = 0;
+    public const int WalkFirstFrame = 1;
+    public const int WalkFrameCount = 2;
+    public const int WindupFrame = 3;
+    public const int StrikeFrame = 4;
+    public const int ExposedFrame = 5;
+    public const int StaggerFrame = ExposedFrame;
+    public const int FrameCount = 6;
+    public const int SheetWidth = FrameSize * FrameCount;
+    public const float WalkFramesPerSecond = 6f;
+
+    /// <summary>Base sheet frame of a clip: clip-local frame zero maps to its authored sheet cell.</summary>
+    public static int GetClipBaseFrame(AnimationClip clip)
+    {
+        return clip switch
+        {
+            AnimationClip.Walk => WalkFirstFrame,
+            AnimationClip.Windup => WindupFrame,
+            AnimationClip.Attack => StrikeFrame,
+            AnimationClip.Stagger => ExposedFrame,
+            _ => IdleFrame,
+        };
+    }
+
+    /// <summary>Exact 256x256 source cell of a frame in the 1536x256 boss strip.</summary>
+    public static Rectangle GetSourceRectangle(int frameIndex)
+    {
+        int frame = Math.Clamp(frameIndex, 0, FrameCount - 1);
+        return new Rectangle(frame * FrameSize, 0, FrameSize, FrameSize);
+    }
+
+    /// <summary>Advances the boss strip: Idle 0, Advance 1-2, Windup 3, Strike 4, Exposed 5.</summary>
+    public static bool Advance(ref SpriteAnimationComponent animation, AnimationClip clip, float dt)
+    {
+        int baseFrame = GetClipBaseFrame(clip);
+
+        if (animation.Clip != clip)
+        {
+            animation.Clip = clip;
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        if (clip != AnimationClip.Walk)
+        {
+            if (animation.FrameIndex == baseFrame)
+            {
+                return false;
+            }
+
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        float step = MathF.Max(dt, 0f);
+
+        if (step <= 0f)
+        {
+            return false;
+        }
+
+        float frameDuration = 1f / WalkFramesPerSecond;
+        animation.FrameTimer += step;
+        bool changed = false;
+
+        while (animation.FrameTimer >= frameDuration)
+        {
+            animation.FrameTimer -= frameDuration;
+            int current = animation.FrameIndex;
+            int next = current >= WalkFirstFrame && current < WalkFirstFrame + WalkFrameCount
+                ? current + 1
+                : WalkFirstFrame;
+
+            if (next >= WalkFirstFrame + WalkFrameCount)
+            {
+                next = WalkFirstFrame;
+            }
+
+            animation.FrameIndex = next;
+            changed = true;
+        }
+
+        return changed;
+    }
+}
+
+/// <summary>
 /// Pure rules of the detached weapon and shield layer (T7.1b): which <see cref="WeaponPose"/> an action state and a
 /// guard state produce, and where the hand and shoulder sockets sit for that pose. The values are presentation values,
 /// not game balance, and they are shared by the system and its tests.
@@ -945,13 +1134,24 @@ public sealed class AnimationSystem : ISystem, IDisposable
                 : 0f;
 
             AnimationClip clip = SpriteAnimationRules.ResolveClip(in state, speedSquared);
+            bool hasSprite = _sprites.TryGet(entity, out SpriteComponent sprite);
             bool isPlayer = _players.Contains(entity)
-                || (_sprites.TryGet(entity, out SpriteComponent sprite)
+                || (hasSprite
                     && sprite.TextureKey.StartsWith("player_", StringComparison.OrdinalIgnoreCase));
 
             if (isPlayer)
             {
                 PlayerSpriteSheetRules.Advance(ref animation, clip, step);
+            }
+            else if (hasSprite
+                && sprite.TextureKey.StartsWith("boss_", StringComparison.OrdinalIgnoreCase))
+            {
+                BossSpriteSheetRules.Advance(ref animation, clip, step);
+            }
+            else if (hasSprite
+                && sprite.TextureKey.StartsWith("enemy_", StringComparison.OrdinalIgnoreCase))
+            {
+                EnemySpriteSheetRules.Advance(ref animation, clip, step);
             }
             else
             {
