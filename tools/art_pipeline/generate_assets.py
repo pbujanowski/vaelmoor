@@ -9,6 +9,8 @@ standard library plus ffmpeg for Ogg Vorbis encoding:
     y=108, centered at x=64, hard binary alpha, crisp #121016 outline).
   * 1024x128 horizontal 8-frame ``player_*`` sprite strips: frame 0 Idle,
     frames 1-4 Walk, frame 5 Windup, frame 6 Strike, frame 7 Stagger (T15.2).
+  * 768x128 horizontal 6-frame ``enemy_*`` strips (0 Idle, 1-3 Walk/Prowl,
+    4 Windup, 5 Strike) and 1536x256 6-frame ``boss_*`` strips (T15.3).
   * 256x256 boss sprites (``boss_*``) with feet at y=216, centered at x=128.
   * 64x64 detached weapon/shield overlays (``wpn_*``, ``shd_*``) centered on
     grip pivot (32, 32), oriented upright.
@@ -3528,12 +3530,17 @@ class SpriteSheet:
         return min(xs), min(ys), max(xs), max(ys)
 
 
-def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canvas:
-    """Normalizes a directional character variant to the HD proportions (T10.5).
+def _normalize_sprite_canvas(
+    canvas: Canvas,
+    target_height: int,
+    foot_y: int,
+    center_x: float | None = None,
+) -> Canvas:
+    """Normalizes a sprite cell to HD proportions while preserving nearest-neighbour palette/alpha.
 
-    Nearest-neighbour rescaling only, so palette values and strict binary alpha are preserved.
-    The body height becomes ``target_height`` px, feet land on y≈108 and the pixel centroid
-    is centered on x≈64, matching ``AssetIntegrityTests``.
+    The opaque body height becomes ``target_height`` px, the feet land on ``foot_y - 1`` and the
+    pixel centroid is centered on ``center_x`` (defaults to half the canvas width). Shared by the
+    128 px character sheets and 256 px boss sheets (T15.2 / T15.3).
     """
     box = canvas.bbox()
 
@@ -3564,15 +3571,26 @@ def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canva
     centroid_x = sum_x / len(placed)
     min_nx = min(p[0] for p in placed)
     max_nx = max(p[0] for p in placed)
-    offset_x = int(round((canvas.size / 2) - centroid_x))
+    target_center = canvas.size / 2 if center_x is None else center_x
+    offset_x = int(round(target_center - centroid_x))
     offset_x = max(-min_nx, min(canvas.size - 1 - max_nx, offset_x))
-    offset_y = max(0, 108 - new_height)
+    offset_y = max(0, foot_y - new_height)
     result = Canvas(canvas.size)
 
     for nx, ny, pixel in placed:
         result.px[ny + offset_y][nx + offset_x] = pixel
 
     return result
+
+
+def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canvas:
+    """Normalizes a directional character variant to the HD proportions (T10.5).
+
+    Nearest-neighbour rescaling only, so palette values and strict binary alpha are preserved.
+    The body height becomes ``target_height`` px, feet land on y≈108 and the pixel centroid
+    is centered on x≈64, matching ``AssetIntegrityTests``.
+    """
+    return _normalize_sprite_canvas(canvas, target_height, 108)
 
 
 def _apply_player_pose(canvas: Canvas, frame: int, direction: str) -> Canvas:
@@ -3657,6 +3675,264 @@ def build_player_sheet(draw_direction, direction: str) -> SpriteSheet:
     return SpriteSheet(cells)
 
 
+# ---------------------------------------------------------------------------
+# Enemy & boss sprite sheets (T15.3)
+# ---------------------------------------------------------------------------
+
+ENEMY_SHEET_STYLES = {
+    "enemy_direwolf": "quadruped",
+    "enemy_cursedstag": "quadruped",
+    "enemy_mireghoul": "shambling",
+    "enemy_swamplurker": "shambling",
+    "enemy_shadowstalker": "shambling",
+    "enemy_deserterbandit": "armed",
+    "enemy_banditarcher": "armed",
+    "enemy_cultistacolyte": "armed",
+}
+
+
+def _transform_pixels(canvas: Canvas, offset_for) -> Canvas:
+    """Shifts each opaque pixel by ``offset_for(x, y)`` into a fresh same-size canvas."""
+    result = Canvas(canvas.size)
+
+    for y in range(canvas.size):
+        row = canvas.px[y]
+
+        for x in range(canvas.size):
+            pixel = row[x]
+
+            if pixel is None or pixel[3] == 0:
+                continue
+
+            dx, dy = offset_for(x, y)
+            nx = x + dx
+            ny = y + dy
+
+            if 0 <= nx < canvas.size and 0 <= ny < canvas.size:
+                result.px[ny][nx] = pixel
+
+    return result
+
+
+def _apply_enemy_pose(canvas: Canvas, frame: int, direction: str, style: str) -> Canvas:
+    """Poses an enemy frame for the 6-cell strip: 0 Idle, 1-3 Walk/Prowl, 4 Windup, 5 Strike (T15.3)."""
+    if frame == 0:
+        return canvas
+
+    lower_cut = {"quadruped": 72, "shambling": 84, "armed": 80}.get(style, 80)
+
+    def offset(x: int, y: int) -> tuple[int, int]:
+        lower = y >= lower_cut
+        dx = 0
+        dy = 0
+
+        if frame in (1, 2, 3):
+            if style == "quadruped":
+                # Galloping stride: front/back legs alternate while the spine bobs.
+                if frame == 1:
+                    if lower:
+                        if x < 64:
+                            dx = -3
+                        else:
+                            dx = 3
+                            dy = -1
+                    elif y < lower_cut - 16:
+                        dy = -2
+                elif frame == 2:
+                    if lower:
+                        dx = 2 if x < 64 else -2
+                        dy = -2
+                    elif y < lower_cut - 16:
+                        dy = -1
+                else:
+                    if lower:
+                        if x < 64:
+                            dx = 3
+                            dy = -1
+                        else:
+                            dx = -3
+                    elif y < lower_cut - 16:
+                        dy = -2
+            elif style == "shambling":
+                # Uneven dragging gait: one leg lags while the hunched torso sways.
+                if lower:
+                    if frame == 1:
+                        dx = 2 if x < 64 else 1
+                    elif frame == 2:
+                        dx = -1 if x < 64 else -2
+                        dy = -1 if x < 64 else 0
+                    else:
+                        dx = 1 if x < 64 else 2
+                        dy = -1
+                elif frame == 1:
+                    dx = -1
+                    dy = -1
+                elif frame == 2:
+                    dx = 1
+                else:
+                    dy = -1
+            else:
+                # Armed march: crisp alternating step with a slight upper-body bob.
+                if lower:
+                    if frame == 1:
+                        dx = -2 if x < 64 else 2
+                    elif frame == 2:
+                        dx = 2 if x < 64 else -2
+                        dy = -1
+                    else:
+                        dx = 2 if x < 64 else -2
+                elif frame in (1, 3):
+                    dy = -1
+        elif frame == 4:
+            # Readable telegraph: rear/pull back and brace the legs.
+            if lower:
+                dx = 1
+            elif direction == "side":
+                dx = -4
+                dy = -2
+
+                if style == "quadruped" and y < lower_cut - 20:
+                    dx -= 2
+            elif direction == "up":
+                dy = -3
+            else:
+                dx = -1
+                dy = -3
+        else:
+            # Strike follow-through: lunge along the facing direction.
+            if direction == "side":
+                if lower:
+                    dx = -2
+                else:
+                    dx = 6
+                    dy = 1
+
+                    if style == "quadruped" and y < lower_cut - 20:
+                        dx += 3
+            elif direction == "up":
+                if lower:
+                    dy = 1
+                else:
+                    dy = -4
+            elif lower:
+                dy = -1
+            else:
+                dy = 4
+
+        return dx, dy
+
+    result = _transform_pixels(canvas, offset)
+    result.outline(thickness=1)
+    return result
+
+
+def build_enemy_sheet(draw_direction, direction: str, style: str) -> SpriteSheet:
+    """Builds the 6-frame horizontal enemy strip with normalized 128x128 cells (T15.3)."""
+    cells: list[Canvas] = []
+    base = draw_direction()
+
+    for frame in range(6):
+        posed = base if frame == 0 else _apply_enemy_pose(base, frame, direction, style)
+        cells.append(normalize_character_canvas(posed, target_height=90))
+
+    return SpriteSheet(cells)
+
+
+def _apply_boss_pose(canvas: Canvas, frame: int) -> Canvas:
+    """Poses a boss frame: 0 Idle, 1-2 Advance, 3 Windup, 4 Strike, 5 Roar/Exposed (T15.3)."""
+    if frame == 0:
+        return canvas
+
+    def offset(x: int, y: int) -> tuple[int, int]:
+        dx = 0
+        dy = 0
+        head = y < 96
+        arms = (x < 84 or x > 172) and 80 <= y <= 212
+        legs = y >= 190
+
+        if frame == 1:
+            if head:
+                dx = -2
+                dy = -1
+            elif arms:
+                dx = -4 if x < 128 else 4
+            elif legs:
+                dx = -3 if x < 128 else 3
+            else:
+                dx = -1
+                dy = -1
+        elif frame == 2:
+            if head:
+                dx = 2
+                dy = -1
+            elif arms:
+                dx = 4 if x < 128 else -4
+                dy = 1
+            elif legs:
+                dx = 3 if x < 128 else -3
+            else:
+                dx = 1
+        elif frame == 3:
+            if head:
+                dx = -3
+                dy = -2
+            elif arms:
+                dx = -5 if x < 128 else 5
+                dy = -4
+            elif legs:
+                dx = 2 if x < 128 else -2
+            else:
+                dx = -2
+                dy = 1
+        elif frame == 4:
+            if head:
+                dx = 5
+                dy = 2
+            elif arms:
+                dx = 6 if x < 128 else 8
+                dy = 2 if x < 128 else 1
+            elif legs:
+                dx = -2 if x < 128 else -1
+            else:
+                dx = 3
+                dy = 2
+        else:
+            if head:
+                dy = -4
+            elif arms:
+                dx = -8 if x < 128 else 8
+                dy = -2
+            elif legs:
+                dx = -2 if x < 128 else 2
+            else:
+                dy = 1
+
+        return dx, dy
+
+    result = _transform_pixels(canvas, offset)
+    result.outline(thickness=2)
+
+    if frame == 5:
+        # Snuffing roar: the chest weak-point flares open and teal light spills through the ribs.
+        result.ellipse(128, 128, 16, 20, TEAL_DARK)
+        result.ellipse(128, 128, 11, 14, TEAL)
+        result.ellipse(128, 128, 5, 8, TEAL_LIGHT)
+
+    return result
+
+
+def build_boss_sheet(draw_base) -> SpriteSheet:
+    """Builds the 6-frame horizontal boss strip with normalized 256x256 cells (T15.3)."""
+    cells: list[Canvas] = []
+    base = draw_base()
+
+    for frame in range(6):
+        posed = base if frame == 0 else _apply_boss_pose(base, frame)
+        cells.append(_normalize_sprite_canvas(posed, target_height=184, foot_y=216, center_x=128.0))
+
+    return SpriteSheet(cells)
+
+
 def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites: dict[str, Canvas | SpriteSheet] = {}
 
@@ -3668,6 +3944,18 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
                 sprites[f"{key}_{direction}"] = build_player_sheet(
                     lambda direction=direction: draw(direction),
                     direction,
+                )
+            return
+
+        if key.startswith("enemy_"):
+            style = ENEMY_SHEET_STYLES.get(key, "armed")
+            sprites[key] = build_enemy_sheet(lambda: draw("down"), "down", style)
+
+            for direction in ("down", "up", "side"):
+                sprites[f"{key}_{direction}"] = build_enemy_sheet(
+                    lambda direction=direction: draw(direction),
+                    direction,
+                    style,
                 )
             return
 
@@ -3859,7 +4147,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
         face=GHOUL,
     )
     add_character("enemy_swamplurker", draw_swamplurker)
-    sprites["boss_mire_sovereign"] = draw_boss_mire_sovereign()
+    sprites["boss_mire_sovereign"] = build_boss_sheet(draw_boss_mire_sovereign)
     add_humanoid(
         "npc_warden",
         cloak=SLATE,
