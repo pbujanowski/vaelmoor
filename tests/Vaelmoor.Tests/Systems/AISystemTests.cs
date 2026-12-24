@@ -231,6 +231,97 @@ public sealed class AISystemTests
     }
 
     [Fact]
+    public void HittingChantingCultistInterruptsCastAndStaggersIt()
+    {
+        EnemyDefinition definition = DataLoader.LoadEnemies()["CultistAcolyte"];
+        int cultist = DataLoader.SpawnEnemy(_entities, definition, new Vector2(200f, 200f));
+        _entities.GetPool<DetectionComponent>().Get(cultist).AwarenessMeter = DetectionComponent.MaxAwareness;
+        _entities.GetPool<FactionComponent>().Get(cultist).IsUnaware = false;
+        _entities.GetPool<AIComponent>().Get(cultist).DecisionTimer = 0f;
+        CreateTarget(new Vector2(345f, 200f), Faction.Player, health: 1000f);
+
+        Step(FrameTime);
+
+        Assert.Equal(AIState.Incantation, AIOf(cultist).State);
+        Assert.Equal(ActionState.Attacking, ActionOf(cultist).CurrentState);
+        Assert.Equal(ActionPhase.Windup, ActionOf(cultist).CurrentPhase);
+
+        // A hit during the incantation drops health and must cancel the cast immediately.
+        _entities.GetPool<StatsComponent>().Get(cultist).CurrentHealth -= 10f;
+        Step(FrameTime);
+
+        Assert.Equal(AIState.Chase, AIOf(cultist).State);
+        ActionStateComponent action = ActionOf(cultist);
+        Assert.Equal(ActionState.Staggered, action.CurrentState);
+        Assert.InRange(action.PhaseTimer, AISystem.IncantationStaggerDuration - FrameTime - 0.001f, AISystem.IncantationStaggerDuration);
+        Assert.Equal(0f, AIOf(cultist).IncantationRemaining);
+        Assert.Equal(0, _entities.GetPool<DreadTotemComponent>().Entities.Length);
+    }
+
+    [Fact]
+    public void DreadTotemRaisesPlayerDreadInsideAuraAndStopsWhenDestroyed()
+    {
+        int player = _entities.CreateEntity();
+        _entities.AddComponent(player, new PlayerTagComponent());
+        _entities.AddComponent(player, new TransformComponent(new Vector2(300f, 300f)));
+        _entities.AddComponent(player, new FactionComponent(Faction.Player));
+        _entities.AddComponent(player, new StealthComponent());
+        _entities.AddComponent(player, new StatsComponent("Dummy", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentDread = 10f,
+        });
+        StealthSystem stealth = new(_entities, _input);
+
+        int totem = _entities.CreateEntity();
+        _entities.AddComponent(totem, new TransformComponent(new Vector2(400f, 300f)));
+        _entities.AddComponent(totem, new FactionComponent(Faction.HostileBandit));
+        _entities.AddComponent(totem, new StatsComponent("DreadTotem", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = AISystem.TotemMaxHealth,
+            MaxHealth = AISystem.TotemMaxHealth,
+        });
+        _entities.AddComponent(totem, new DreadTotemComponent(AISystem.TotemAuraRadius, AISystem.TotemDreadPerSecond));
+
+        for (int i = 0; i < 60; i++)
+        {
+            _source.Keyboard = new KeyboardState();
+            _input.Update();
+            stealth.Update(FrameTime);
+        }
+
+        float insideAura = StatsOf(player).CurrentDread;
+        Assert.InRange(insideAura, 14.4f, 14.6f);
+
+        // Outside the 120u aura the totem adds nothing.
+        SetPosition(player, new Vector2(600f, 300f));
+
+        for (int i = 0; i < 60; i++)
+        {
+            _source.Keyboard = new KeyboardState();
+            _input.Update();
+            stealth.Update(FrameTime);
+        }
+
+        Assert.Equal(insideAura, StatsOf(player).CurrentDread, 3);
+
+        // Back inside, but the smashed totem stops radiating.
+        SetPosition(player, new Vector2(300f, 300f));
+        _entities.GetPool<StatsComponent>().Get(totem).CurrentHealth = 0f;
+        float beforeDestroy = StatsOf(player).CurrentDread;
+
+        for (int i = 0; i < 60; i++)
+        {
+            _source.Keyboard = new KeyboardState();
+            _input.Update();
+            stealth.Update(FrameTime);
+        }
+
+        Assert.Equal(beforeDestroy, StatsOf(player).CurrentDread, 3);
+    }
+
+    [Fact]
     public void DeadAgentDoesNotAct()
     {
         int agent = CreateAgent(Vector2.Zero, Faction.HostileBeast);
