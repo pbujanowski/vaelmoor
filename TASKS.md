@@ -116,4 +116,4 @@
 - [x] **T15.3:** Multi-Frame Enemy & Boss Sprite-Sheet Animations
 - [x] **T15.4:** NPC Routines & Camp Workstations
 - [x] **T15.5:** Environment Richness: Ground Scatter & Tactical Cover Props
-- [ ] **V4:** Phase 14–15 UX, Multi-Slot Saves, Dialogue, Sprite-Sheet & Environment Audit (`Phase14_15AuditTests`)
+- [x] **V4:** Phase 14–15 UX, Multi-Slot Saves, Dialogue, Sprite-Sheet & Environment Audit (`Phase14_15AuditTests`)
