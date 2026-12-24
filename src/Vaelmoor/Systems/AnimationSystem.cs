@@ -953,6 +953,9 @@ public static class EquipmentVisualRules
         {
             "IronShield" => "shd_iron",
             "Lantern" => "wpn_lantern",
+            "CinderCenser" => "wpn_cinder_censer",
+            "VoidIdol" => "wpn_void_idol",
+            "BloodChalice" => "wpn_blood_chalice",
             _ when itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
                 || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
             _ => string.Empty,
