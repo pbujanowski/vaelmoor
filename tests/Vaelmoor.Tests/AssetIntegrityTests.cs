@@ -279,14 +279,17 @@ public sealed class AssetIntegrityTests
 
             PngHeader header = ReadPngHeader(ResolvePath(entry));
             int expectedSize = GetExpectedCanvasSize(entry.Key);
+            int expectedWidth = IsPlayerSprite(entry.Key)
+                ? expectedSize * PlayerSpriteSheetRules.FrameCount
+                : expectedSize;
 
             Assert.Equal(8, header.BitDepth);
             Assert.Equal(6, header.ColorType);
             Assert.Equal(0, header.Interlace);
             Assert.True(header.Width > 0 && header.Height > 0, $"Sprite '{entry.Key}' has an empty canvas.");
             Assert.True(
-                header.Width == expectedSize && header.Height == expectedSize,
-                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; expected {expectedSize}x{expectedSize}.");
+                header.Width == expectedWidth && header.Height == expectedSize,
+                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; expected {expectedWidth}x{expectedSize}.");
         }
     }
 
@@ -301,6 +304,9 @@ public sealed class AssetIntegrityTests
             }
 
             int expectedCanvas = AssetResolution.GetCanvasSize(entry.Key);
+            int expectedWidth = IsPlayerSprite(entry.Key)
+                ? expectedCanvas * PlayerSpriteSheetRules.FrameCount
+                : expectedCanvas;
             PngHeader header = ReadPngHeader(ResolvePath(entry));
 
             Assert.True(
@@ -308,8 +314,8 @@ public sealed class AssetIntegrityTests
                 $"Sprite '{entry.Key}' breaks the 2 px/u policy: canvas {expectedCanvas} px, world frame {AssetResolution.GetWorldFrameSize(entry.Key)} u.");
             Assert.Equal(2f, AssetResolution.GetDensity(entry.Key), 3);
             Assert.True(
-                header.Width == expectedCanvas && header.Height == expectedCanvas,
-                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; its category density requires {expectedCanvas}x{expectedCanvas} for a {AssetResolution.GetWorldFrameSize(entry.Key)} u frame.");
+                header.Width == expectedWidth && header.Height == expectedCanvas,
+                $"Sprite '{entry.Key}' is {header.Width}x{header.Height}; its category density requires {expectedWidth}x{expectedCanvas} for a {AssetResolution.GetWorldFrameSize(entry.Key)} u frame.");
         }
     }
 
@@ -389,7 +395,10 @@ public sealed class AssetIntegrityTests
 
             Assert.Equal(128, GetExpectedCanvasSize(entry.Key));
             PngHeader header = ReadPngHeader(ResolvePath(entry));
-            Assert.Equal(128, header.Width);
+            int expectedWidth = IsPlayerSprite(entry.Key)
+                ? PlayerSpriteSheetRules.SheetWidth
+                : 128;
+            Assert.Equal(expectedWidth, header.Width);
             Assert.Equal(128, header.Height);
         }
     }
@@ -404,7 +413,7 @@ public sealed class AssetIntegrityTests
                 continue;
             }
 
-            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
+            Color[] pixels = ReadSpritePixels(entry.Key, ResolvePath(entry), out int width, out int height);
 
             if (!_fullBleedKeys.Contains(entry.Key))
             {
@@ -453,7 +462,7 @@ public sealed class AssetIntegrityTests
                 continue;
             }
 
-            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out _, out _);
+            Color[] pixels = ReadSpritePixels(entry.Key, ResolvePath(entry), out _, out _);
             double worstDistance = 0.0;
             Color worstColor = default;
 
@@ -508,6 +517,20 @@ public sealed class AssetIntegrityTests
         {
             if (entry.Kind != AssetKind.Texture || (!IsCharacter(entry.Key) && !IsBoss(entry.Key)))
             {
+                continue;
+            }
+
+            if (IsPlayerSprite(entry.Key))
+            {
+                Color[] sheetPixels = ReadSpritePixels(entry.Key, ResolvePath(entry), out int sheetWidth, out int sheetHeight);
+                Assert.Equal(PlayerSpriteSheetRules.SheetWidth, sheetWidth);
+                Assert.Equal(PlayerSpriteSheetRules.FrameSize, sheetHeight);
+
+                for (int frame = 0; frame < PlayerSpriteSheetRules.FrameCount; frame++)
+                {
+                    ValidatePlayerSpriteCell(entry.Key, frame, sheetPixels, sheetWidth, validatePixels: false);
+                }
+
                 continue;
             }
 
@@ -569,6 +592,62 @@ public sealed class AssetIntegrityTests
     }
 
     [Fact]
+    public void EveryPlayerSheetCellHasTransparentCornersHardAlphaPaletteAndFootAnchor()
+    {
+        foreach (AssetEntry entry in Manifest.Entries)
+        {
+            if (entry.Kind != AssetKind.Texture || !IsPlayerSprite(entry.Key))
+            {
+                continue;
+            }
+
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+            Assert.Equal(PlayerSpriteSheetRules.SheetWidth, header.Width);
+            Assert.Equal(PlayerSpriteSheetRules.FrameSize, header.Height);
+
+            Color[] pixels = ReadSpritePixels(entry.Key, ResolvePath(entry), out int width, out int height);
+            Assert.Equal(PlayerSpriteSheetRules.FrameSize, height);
+
+            for (int frame = 0; frame < PlayerSpriteSheetRules.FrameCount; frame++)
+            {
+                ValidatePlayerSpriteCell(entry.Key, frame, pixels, width);
+
+                int cellLeft = frame * PlayerSpriteSheetRules.FrameSize;
+                Assert.Equal((byte)0, pixels[cellLeft].A);
+                Assert.Equal((byte)0, pixels[cellLeft + PlayerSpriteSheetRules.FrameSize - 1].A);
+                Assert.Equal((byte)0, pixels[((height - 1) * width) + cellLeft].A);
+                Assert.Equal((byte)0, pixels[((height - 1) * width) + cellLeft + PlayerSpriteSheetRules.FrameSize - 1].A);
+            }
+
+            for (int first = 0; first < PlayerSpriteSheetRules.FrameCount; first++)
+            {
+                for (int second = first + 1; second < PlayerSpriteSheetRules.FrameCount; second++)
+                {
+                    int differing = 0;
+
+                    for (int y = 0; y < height; y++)
+                    {
+                        for (int x = 0; x < PlayerSpriteSheetRules.FrameSize; x++)
+                        {
+                            int firstIndex = (y * width) + (first * PlayerSpriteSheetRules.FrameSize) + x;
+                            int secondIndex = (y * width) + (second * PlayerSpriteSheetRules.FrameSize) + x;
+
+                            if (pixels[firstIndex] != pixels[secondIndex])
+                            {
+                                differing++;
+                            }
+                        }
+                    }
+
+                    Assert.True(
+                        differing >= 40,
+                        $"Player sheet '{entry.Key}' frames {first} and {second} differ by only {differing} pixels.");
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void AppearancePresetsExistValidateAndArePairwiseDistinct()
     {
         string[] classes = { "vanguard", "stalker", "witchhunter" };
@@ -590,53 +669,15 @@ public sealed class AssetIntegrityTests
                         string path = ResolvePath(entry);
                         Assert.True(File.Exists(path), $"Preset asset '{key}' is missing at '{path}'.");
 
-                        Color[] pixels = PngMapReader.Read(path, out int width, out int height);
-                        Assert.Equal(128, width);
-                        Assert.Equal(128, height);
+                        Color[] pixels = ReadSpritePixels(key, path, out int width, out int height);
+                        Assert.Equal(PlayerSpriteSheetRules.SheetWidth, width);
+                        Assert.Equal(PlayerSpriteSheetRules.FrameSize, height);
 
-                        int left = width;
-                        int right = -1;
-                        int top = int.MaxValue;
-                        int bottom = -1;
-                        long sumX = 0;
-                        long opaque = 0;
-
-                        for (int i = 0; i < pixels.Length; i++)
+                        for (int frame = 0; frame < PlayerSpriteSheetRules.FrameCount; frame++)
                         {
-                            Color pixel = pixels[i];
-
-                            if (pixel.A == 0)
-                            {
-                                continue;
-                            }
-
-                            Assert.True(pixel.A == 255, $"Preset asset '{key}' contains semi-transparent alpha {pixel.A}.");
-                            Assert.True(
-                                NearestPaletteDistance(pixel) <= MaxPaletteDistance,
-                                $"Preset asset '{key}' contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}).");
-
-                            int x = i % width;
-                            int y = i / width;
-                            left = Math.Min(left, x);
-                            right = Math.Max(right, x);
-                            top = Math.Min(top, y);
-                            bottom = Math.Max(bottom, y);
-                            sumX += x;
-                            opaque++;
+                            ValidatePlayerSpriteCell(key, frame, pixels, width, validatePixels: false);
                         }
 
-                        Assert.True(opaque > 0, $"Preset asset '{key}' is fully transparent.");
-                        Assert.Equal((byte)0, pixels[0].A);
-                        Assert.Equal((byte)0, pixels[width - 1].A);
-                        Assert.Equal((byte)0, pixels[(height - 1) * width].A);
-                        Assert.Equal((byte)0, pixels[(height * width) - 1].A);
-
-                        int spriteHeight = bottom - top + 1;
-                        double centroidX = (double)sumX / opaque;
-                        Assert.InRange(spriteHeight, 84, 96);
-                        Assert.InRange(bottom, 104, 112);
-                        Assert.InRange(centroidX, 58.0, 70.0);
-                        Assert.True(right >= left);
                         presets[preset] = pixels;
                     }
 
@@ -1328,6 +1369,59 @@ public sealed class AssetIntegrityTests
         key.StartsWith("floor_", StringComparison.OrdinalIgnoreCase)
         || key.EndsWith("_ground", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsPlayerSprite(string key) =>
+        key.StartsWith("player_", StringComparison.OrdinalIgnoreCase);
+
+    private static void ValidatePlayerSpriteCell(
+        string key,
+        int frame,
+        Color[] sheetPixels,
+        int sheetWidth,
+        bool validatePixels = true)
+    {
+        int cellSize = PlayerSpriteSheetRules.FrameSize;
+        int cellLeft = frame * cellSize;
+        int top = int.MaxValue;
+        int bottom = -1;
+        long sumX = 0;
+        long opaque = 0;
+
+        for (int y = 0; y < cellSize; y++)
+        {
+            int rowStart = y * sheetWidth;
+
+            for (int x = 0; x < cellSize; x++)
+            {
+                Color pixel = sheetPixels[rowStart + cellLeft + x];
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                if (validatePixels)
+                {
+                    Assert.True(pixel.A == 255, $"Player sheet '{key}' frame {frame} contains semi-transparent alpha {pixel.A}.");
+                    Assert.True(
+                        NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                        $"Player sheet '{key}' frame {frame} contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}).");
+                }
+
+                top = Math.Min(top, y);
+                bottom = Math.Max(bottom, y);
+                sumX += x;
+                opaque++;
+            }
+        }
+
+        Assert.True(opaque > 0, $"Player sheet '{key}' frame {frame} is fully transparent.");
+        int spriteHeight = bottom - top + 1;
+        double centroidX = (double)sumX / opaque;
+        Assert.InRange(spriteHeight, 84, 96);
+        Assert.InRange(bottom, 104, 112);
+        Assert.InRange(centroidX, 58.0, 70.0);
+    }
+
     private static bool IsCharacter(string key)
     {
         if (string.Equals(key, "npc_marker", StringComparison.OrdinalIgnoreCase))
@@ -1340,8 +1434,36 @@ public sealed class AssetIntegrityTests
             || key.StartsWith("npc_", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (Color[] Pixels, int Width, int Height)> _playerSheetCache = new();
+
+    private static Color[] ReadSpritePixels(string key, string path, out int width, out int height)
+    {
+        if (!IsPlayerSprite(key))
+        {
+            return PngMapReader.Read(path, out width, out height);
+        }
+
+        (Color[] Pixels, int Width, int Height) cached = _playerSheetCache.GetOrAdd(path, static resolved =>
+        {
+            Color[] decoded = PngMapReader.Read(resolved, out int decodedWidth, out int decodedHeight);
+            return (decoded, decodedWidth, decodedHeight);
+        });
+        width = cached.Width;
+        height = cached.Height;
+        return cached.Pixels;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, double> _paletteDistanceCache = new();
+
     internal static double NearestPaletteDistance(Color pixel)
     {
+        int key = (pixel.R << 16) | (pixel.G << 8) | pixel.B;
+
+        if (_paletteDistanceCache.TryGetValue(key, out double cached))
+        {
+            return cached;
+        }
+
         double bestSquared = double.MaxValue;
 
         for (int i = 0; i < _vaelmoorPalette.Length; i++)
@@ -1358,7 +1480,9 @@ public sealed class AssetIntegrityTests
             }
         }
 
-        return Math.Sqrt(bestSquared);
+        double distance = Math.Sqrt(bestSquared);
+        _paletteDistanceCache.TryAdd(key, distance);
+        return distance;
     }
 
     private static double LuminanceDiff(Color a, Color b)

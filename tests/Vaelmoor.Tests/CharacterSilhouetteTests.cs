@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Microsoft.Xna.Framework;
 
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 using Vaelmoor.Tests.Services;
 
 using Xunit;
@@ -116,28 +117,45 @@ public sealed class CharacterSilhouetteTests : IDisposable
 
         foreach (string key in keys)
         {
-            SpriteMetrics metrics = Load(key);
-            Assert.Equal(128, metrics.Width);
-            Assert.Equal(128, metrics.Height);
-            Assert.True(metrics.OpaqueCount > 0, $"Sprite '{key}' is fully transparent.");
-            Assert.InRange(metrics.HeightPixels, 84, 96);
-            Assert.InRange(metrics.Bottom, 104, 112);
-            Assert.InRange(metrics.CentroidX, 58.0, 70.0);
+            Color[] pixels = PngMapReader.Read(Path.Combine(_spriteDirectory, key + ".png"), out int width, out int height);
+            Assert.Equal(PlayerSpriteSheetRules.SheetWidth, width);
+            Assert.Equal(PlayerSpriteSheetRules.FrameSize, height);
 
-            for (int i = 0; i < metrics.Pixels.Length; i++)
+            for (int frame = 0; frame < PlayerSpriteSheetRules.FrameCount; frame++)
             {
-                Color pixel = metrics.Pixels[i];
+                int cellLeft = frame * PlayerSpriteSheetRules.FrameSize;
+                int top = int.MaxValue;
+                int bottom = -1;
+                long sumX = 0;
+                int opaque = 0;
 
-                if (pixel.A == 0)
+                for (int y = 0; y < height; y++)
                 {
-                    continue;
+                    for (int x = 0; x < PlayerSpriteSheetRules.FrameSize; x++)
+                    {
+                        Color pixel = pixels[(y * width) + cellLeft + x];
+
+                        if (pixel.A == 0)
+                        {
+                            continue;
+                        }
+
+                        Assert.True(pixel.A == 255, $"Sprite '{key}' frame {frame} contains non-binary alpha {pixel.A}.");
+                        double distance = AssetIntegrityTests.NearestPaletteDistance(pixel);
+                        Assert.True(
+                            distance <= AssetIntegrityTests.MaxPaletteDistance,
+                            $"Sprite '{key}' frame {frame} contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at distance {distance:F1}.");
+                        top = Math.Min(top, y);
+                        bottom = Math.Max(bottom, y);
+                        sumX += x;
+                        opaque++;
+                    }
                 }
 
-                Assert.True(pixel.A == 255, $"Sprite '{key}' contains non-binary alpha {pixel.A}.");
-                double distance = AssetIntegrityTests.NearestPaletteDistance(pixel);
-                Assert.True(
-                    distance <= AssetIntegrityTests.MaxPaletteDistance,
-                    $"Sprite '{key}' contains off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at distance {distance:F1}.");
+                Assert.True(opaque > 0, $"Sprite '{key}' frame {frame} is fully transparent.");
+                Assert.InRange(bottom - top + 1, 84, 96);
+                Assert.InRange(bottom, 104, 112);
+                Assert.InRange((double)sumX / opaque, 58.0, 70.0);
             }
         }
     }

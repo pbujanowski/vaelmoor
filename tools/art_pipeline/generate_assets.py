@@ -7,6 +7,8 @@ standard library plus ffmpeg for Ogg Vorbis encoding:
   * 128x128 RGBA sprites in ``Content/Raw/Sprites`` following the HD style lock
     in ``docs/art_bible_prompts.md`` (3/4 top-down, 84-96 px body, feet at
     y=108, centered at x=64, hard binary alpha, crisp #121016 outline).
+  * 1024x128 horizontal 8-frame ``player_*`` sprite strips: frame 0 Idle,
+    frames 1-4 Walk, frame 5 Windup, frame 6 Strike, frame 7 Stagger (T15.2).
   * 256x256 boss sprites (``boss_*``) with feet at y=216, centered at x=128.
   * 64x64 detached weapon/shield overlays (``wpn_*``, ``shd_*``) centered on
     grip pivot (32, 32), oriented upright.
@@ -103,6 +105,8 @@ class Canvas:
 
     def __init__(self, size: int = STANDARD_SIZE) -> None:
         self.size = size
+        self.width = size
+        self.height = size
         self.px: list[list[tuple[int, int, int, int] | None]] = [
             [None] * size for _ in range(size)
         ]
@@ -3473,6 +3477,57 @@ def validate_floor_seams(name: str, canvas: Canvas) -> None:
 # ---------------------------------------------------------------------------
 
 
+class SpriteSheet:
+    """Horizontal strip of equally sized square frames (T15.2)."""
+
+    def __init__(self, cells: list[Canvas]) -> None:
+        if not cells:
+            raise ValueError("SpriteSheet needs at least one cell")
+        self.cells = cells
+        self.height = cells[0].size
+        self.width = sum(cell.size for cell in cells)
+        self.size = self.height
+
+    def rows(self) -> list[list[tuple[int, int, int, int]]]:
+        cell_rows = [cell.rows() for cell in self.cells]
+
+        for cell in self.cells:
+            if cell.size != self.height:
+                raise ValueError("SpriteSheet cells must share one height")
+
+        result: list[list[tuple[int, int, int, int]]] = []
+
+        for y in range(self.height):
+            row: list[tuple[int, int, int, int]] = []
+
+            for cell in cell_rows:
+                row.extend(cell[y])
+
+            result.append(row)
+
+        return result
+
+    def bbox(self) -> tuple[int, int, int, int] | None:
+        xs: list[int] = []
+        ys: list[int] = []
+
+        for cell_index, cell in enumerate(self.cells):
+            box = cell.bbox()
+
+            if box is None:
+                continue
+
+            left, top, right, bottom = box
+            offset = cell_index * cell.size
+            xs.extend((left + offset, right + offset))
+            ys.extend((top, bottom))
+
+        if not xs:
+            return None
+
+        return min(xs), min(ys), max(xs), max(ys)
+
+
 def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canvas:
     """Normalizes a directional character variant to the HD proportions (T10.5).
 
@@ -3520,10 +3575,102 @@ def normalize_character_canvas(canvas: Canvas, target_height: int = 90) -> Canva
     return result
 
 
-def build_sprites() -> dict[str, Canvas]:
-    sprites: dict[str, Canvas] = {}
+def _apply_player_pose(canvas: Canvas, frame: int, direction: str) -> Canvas:
+    """Poses a player frame for the 8-cell strip: 0 Idle, 1-4 Walk, 5 Windup, 6 Strike, 7 Stagger (T15.2)."""
+    if frame == 0:
+        return canvas
+
+    result = Canvas(canvas.size)
+
+    for y in range(canvas.size):
+        for x in range(canvas.size):
+            pixel = canvas.px[y][x]
+
+            if pixel is None or pixel[3] == 0:
+                continue
+
+            lower = y >= 80
+            dx = 0
+            dy = 0
+
+            if frame in (1, 3):
+                upper_dy = -1
+
+                if not lower:
+                    dy = upper_dy
+                else:
+                    side = 1 if x >= 64 else -1
+                    dx = side * (2 if frame == 1 else -2)
+            elif frame in (2, 4):
+                upper_dy = -2
+
+                if not lower:
+                    dy = upper_dy
+                elif frame == 2:
+                    if x < 64:
+                        dx, dy = -1, -2
+                    else:
+                        dx = 1
+                else:
+                    if x < 64:
+                        dx = -1
+                    else:
+                        dx, dy = 1, -2
+            elif frame == 5:
+                if lower:
+                    dx = 1
+                else:
+                    dx = -3 if direction == "side" else -2
+                    dy = 1
+            elif frame == 6:
+                if lower:
+                    dx = -1
+                else:
+                    dx = 5 if direction == "side" else 2
+                    dy = 1 if direction == "side" else 2
+            elif frame == 7:
+                if lower:
+                    dx = 2
+                else:
+                    dx = -4
+                    dy = 2
+
+            nx = x + dx
+            ny = y + dy
+
+            if 0 <= nx < canvas.size and 0 <= ny < canvas.size:
+                result.px[ny][nx] = pixel
+
+    result.outline(thickness=1)
+    return result
+
+
+def build_player_sheet(draw_direction, direction: str) -> SpriteSheet:
+    """Builds the 8-frame horizontal player strip with normalized 128x128 cells (T15.2)."""
+    cells: list[Canvas] = []
+    base = draw_direction()
+
+    for frame in range(8):
+        posed = base if frame == 0 else _apply_player_pose(base, frame, direction)
+        cells.append(normalize_character_canvas(posed, target_height=90))
+
+    return SpriteSheet(cells)
+
+
+def build_sprites() -> dict[str, Canvas | SpriteSheet]:
+    sprites: dict[str, Canvas | SpriteSheet] = {}
 
     def add_character(key: str, draw) -> None:
+        if key.startswith("player_"):
+            sprites[key] = build_player_sheet(lambda: draw("down"), "down")
+
+            for direction in ("down", "up", "side"):
+                sprites[f"{key}_{direction}"] = build_player_sheet(
+                    lambda direction=direction: draw(direction),
+                    direction,
+                )
+            return
+
         sprites[key] = draw("down")
 
         for direction in ("down", "up", "side"):
@@ -4732,7 +4879,7 @@ def main() -> int:
 
         if box is not None:
             left, top, right, bottom = box
-            print(f"{name:24s} {canvas.size}x{canvas.size} bbox x{left}-{right} y{top}-{bottom}")
+            print(f"{name:24s} {canvas.width}x{canvas.height} bbox x{left}-{right} y{top}-{bottom}")
 
     # Optional human-readable contact sheet for quick art review.
     if "--contact-sheet" in sys.argv:

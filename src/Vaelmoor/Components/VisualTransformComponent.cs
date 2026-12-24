@@ -101,7 +101,7 @@ public struct VisualTransformComponent
     /// <summary>Seconds until the next surface-aware footstep cue; zero while standing still.</summary>
     public float FootstepTimer;
 
-    /// <summary>Seconds of accumulated walk cycle that drives the sinusoidal bobbing and tilt.</summary>
+    /// <summary>Seconds of accumulated walk cycle time; rotation stays zero during movement (T15.2).</summary>
     public float WalkCycleTime;
 
     /// <summary>Creates the layer of an entity with the given gear; the pose starts at <see cref="WeaponPose.Idle"/>.</summary>
