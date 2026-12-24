@@ -51,6 +51,25 @@ public enum WeaponType
 
     /// <summary>Off-hand light source; usable by every class.</summary>
     Lantern,
+
+    /// <summary>Off-hand ritual catalyst that trades a survival resource for a dark magic effect (T17.2).</summary>
+    Catalyst,
+}
+
+/// <summary>Survival resource that an off-hand ritual catalyst spends on cast (T17.2).</summary>
+public enum CatalystResource
+{
+    /// <summary>Not a catalyst.</summary>
+    None,
+
+    /// <summary>Spends lantern oil from <see cref="Components.StatsComponent.LanternFuel"/>.</summary>
+    LanternFuel,
+
+    /// <summary>Adds Dread to <see cref="Components.StatsComponent.CurrentDread"/>.</summary>
+    Dread,
+
+    /// <summary>Spends health from <see cref="Components.StatsComponent.CurrentHealth"/>.</summary>
+    Health,
 }
 
 /// <summary>
@@ -130,6 +149,39 @@ public sealed class ItemDefinition
 
     /// <summary>Largest stack of this item; <c>0</c> means unlimited (T6.4).</summary>
     public int MaxStack { get; init; }
+
+    /// <summary>Resource that an off-hand ritual catalyst spends on cast (T17.2).</summary>
+    public CatalystResource CatalystResource { get; init; }
+
+    /// <summary>Amount of <see cref="CatalystResource"/> spent by one catalyst cast (T17.2).</summary>
+    public float CatalystCost { get; init; }
+
+    /// <summary>Reach or radius in pixels of a catalyst effect (T17.2).</summary>
+    public float CatalystRange { get; init; }
+
+    /// <summary>Direct damage dealt by a catalyst cast (T17.2).</summary>
+    public float CatalystDamage { get; init; }
+
+    /// <summary>Frontal cone dot threshold of a catalyst cast; zero or less makes the cast radial (T17.2).</summary>
+    public float CatalystConeDot { get; init; }
+
+    /// <summary>Seconds a catalyst burn lasts, or zero when the cast does not ignite (T17.2).</summary>
+    public float CatalystIgniteDuration { get; init; }
+
+    /// <summary>Burn damage per second a catalyst applies (T17.2).</summary>
+    public float CatalystIgniteDamagePerSecond { get; init; }
+
+    /// <summary>Movement multiplier of the slow a catalyst applies (T17.2).</summary>
+    public float CatalystSlowMultiplier { get; init; }
+
+    /// <summary>Seconds a catalyst slow lasts (T17.2).</summary>
+    public float CatalystSlowDuration { get; init; }
+
+    /// <summary>Seconds a catalyst staggers affected targets (T17.2).</summary>
+    public float CatalystStaggerDuration { get; init; }
+
+    /// <summary>Guard meter damage a catalyst deals to guarded targets (T17.2).</summary>
+    public float CatalystGuardDamage { get; init; }
 
     /// <summary>Bow and crossbow need both hands, so equipping one frees the off-hand slot.</summary>
     public bool IsTwoHanded => WeaponType is WeaponType.Bow or WeaponType.Crossbow;
@@ -297,9 +349,33 @@ public static class ItemLoader
             || dto.RestoreLanternFuel < 0f || dto.MeleeDamageBonus < 0f || dto.BuffDuration < 0f
             || dto.MonsterDamageBonus < 0f || dto.IgniteDuration < 0f || dto.IgniteDamagePerSecond < 0f
             || dto.IgniteBurnDuration < 0f
+            || dto.CatalystCost < 0f || dto.CatalystRange < 0f || dto.CatalystDamage < 0f
+            || dto.CatalystIgniteDuration < 0f || dto.CatalystIgniteDamagePerSecond < 0f
+            || dto.CatalystSlowMultiplier < 0f || dto.CatalystSlowDuration < 0f
+            || dto.CatalystStaggerDuration < 0f || dto.CatalystGuardDamage < 0f
             || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0)
         {
             warn($"Skipping item '{id}' in {path}: stats and consumable effects cannot be negative.");
+            return false;
+        }
+
+        if (!TryParseCatalystResource(dto.CatalystResource, out CatalystResource catalystResource))
+        {
+            warn($"Skipping item '{id}' in {path}: unknown catalyst resource '{dto.CatalystResource}'.");
+            return false;
+        }
+
+        bool isCatalyst = weaponType == WeaponType.Catalyst;
+
+        if (isCatalyst && (catalystResource == CatalystResource.None || dto.CatalystCost <= 0f || dto.CatalystRange <= 0f))
+        {
+            warn($"Skipping item '{id}' in {path}: a catalyst needs a resource, a positive 'catalystCost' and a positive 'catalystRange'.");
+            return false;
+        }
+
+        if (!isCatalyst && catalystResource != CatalystResource.None)
+        {
+            warn($"Skipping item '{id}' in {path}: only off-hand catalysts may set 'catalystResource'.");
             return false;
         }
 
@@ -365,6 +441,17 @@ public static class ItemLoader
             IgniteDuration = dto.IgniteDuration,
             IgniteDamagePerSecond = dto.IgniteDamagePerSecond,
             IgniteBurnDuration = dto.IgniteBurnDuration,
+            CatalystResource = catalystResource,
+            CatalystCost = dto.CatalystCost,
+            CatalystRange = dto.CatalystRange,
+            CatalystDamage = dto.CatalystDamage,
+            CatalystConeDot = dto.CatalystConeDot,
+            CatalystIgniteDuration = dto.CatalystIgniteDuration,
+            CatalystIgniteDamagePerSecond = dto.CatalystIgniteDamagePerSecond,
+            CatalystSlowMultiplier = dto.CatalystSlowMultiplier,
+            CatalystSlowDuration = dto.CatalystSlowDuration,
+            CatalystStaggerDuration = dto.CatalystStaggerDuration,
+            CatalystGuardDamage = dto.CatalystGuardDamage,
             Reach = dto.Reach,
             BackstabBonus = dto.BackstabBonus,
             RecoveryMultiplier = dto.RecoveryMultiplier > 0f ? dto.RecoveryMultiplier : 1f,
@@ -372,6 +459,17 @@ public static class ItemLoader
         };
 
         return true;
+    }
+
+    private static bool TryParseCatalystResource(string? value, out CatalystResource resource)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            resource = CatalystResource.None;
+            return true;
+        }
+
+        return Enum.TryParse(value, ignoreCase: true, out resource) && Enum.IsDefined(resource);
     }
 
     private static bool TryParseWeaponType(string? value, out WeaponType weaponType)
@@ -390,7 +488,7 @@ public static class ItemLoader
         return type switch
         {
             ItemType.Weapon => weaponType is WeaponType.Sword or WeaponType.Dagger or WeaponType.Bow or WeaponType.Crossbow,
-            ItemType.OffHand => weaponType is WeaponType.Shield or WeaponType.Lantern,
+            ItemType.OffHand => weaponType is WeaponType.Shield or WeaponType.Lantern or WeaponType.Catalyst,
             _ => weaponType == WeaponType.None,
         };
     }
@@ -446,6 +544,28 @@ public static class ItemLoader
         public float IgniteDamagePerSecond { get; set; }
 
         public float IgniteBurnDuration { get; set; }
+
+        public string? CatalystResource { get; set; }
+
+        public float CatalystCost { get; set; }
+
+        public float CatalystRange { get; set; }
+
+        public float CatalystDamage { get; set; }
+
+        public float CatalystConeDot { get; set; }
+
+        public float CatalystIgniteDuration { get; set; }
+
+        public float CatalystIgniteDamagePerSecond { get; set; }
+
+        public float CatalystSlowMultiplier { get; set; }
+
+        public float CatalystSlowDuration { get; set; }
+
+        public float CatalystStaggerDuration { get; set; }
+
+        public float CatalystGuardDamage { get; set; }
 
         public float Reach { get; set; }
 

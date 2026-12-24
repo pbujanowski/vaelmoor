@@ -118,6 +118,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(new NpcRoutineSystem(entities, dialogue));
         world.AddSystem(new BossSystem(entities, events));
         world.AddSystem(new StealthSystem(entities, input, items, events));
+        world.AddSystem(new PlayerAbilitySystem(entities, input, items, events, worldProps));
         world.AddSystem(new DreadHallucinationSystem(entities, events));
         world.AddSystem(actionStates);
         world.AddSystem(new MovementSystem(entities, input));

@@ -275,6 +275,18 @@
       "path": "Sprites/icon_lantern_oil.png"
     },
     {
+      "key": "icon_cinder_censer",
+      "path": "Sprites/icon_cinder_censer.png"
+    },
+    {
+      "key": "icon_void_idol",
+      "path": "Sprites/icon_void_idol.png"
+    },
+    {
+      "key": "icon_blood_chalice",
+      "path": "Sprites/icon_blood_chalice.png"
+    },
+    {
       "key": "icon_mireheart_relic",
       "path": "Sprites/icon_mireheart_relic.png"
     },
