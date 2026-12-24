@@ -13,6 +13,7 @@ public enum JournalTab
 {
     Quests = 0,
     Map = 1,
+    Lore = 2,
 }
 
 /// <summary>Kind of one marker on the journal zone map (T11.5).</summary>
@@ -56,7 +57,7 @@ public sealed class JournalOverlay : IDisposable
     public const int PanelWidth = 900;
     public const int PanelPadding = 16;
     public const int BorderThickness = 2;
-    public const int TabCount = 2;
+    public const int TabCount = 3;
     public const int QuestListWidth = 300;
     public const int DetailGap = 18;
     private const int MarkerCount = 8;
@@ -117,6 +118,7 @@ public sealed class JournalOverlay : IDisposable
     private string _rewardItemsLabel = string.Empty;
     private string _mapEmptyLabel = string.Empty;
     private string _mapLegendLabel = string.Empty;
+    private string _loreEmptyLabel = string.Empty;
 
     private string[] _questIds = Array.Empty<string>();
     private string[] _questTitles = Array.Empty<string>();
@@ -124,6 +126,11 @@ public sealed class JournalOverlay : IDisposable
     private string[][] _questDetailLines = Array.Empty<string[]>();
     private MapSnapshot? _currentMap;
     private string _builtZoneId = string.Empty;
+
+    private string[] _loreKeys = Array.Empty<string>();
+    private string[] _loreTitles = Array.Empty<string>();
+    private string[] _loreBodies = Array.Empty<string>();
+    private int _loreSelectedIndex;
     private int _selectedIndex;
     private int _scrollOffset;
     private MenuNavigationHelper _navigation;
@@ -186,6 +193,18 @@ public sealed class JournalOverlay : IDisposable
 
     /// <summary>Number of quest rows in the quest tab.</summary>
     public int QuestCount => _questIds.Length;
+
+    /// <summary>Number of discovered lore notes in the lore tab.</summary>
+    public int LoreCount => _loreKeys.Length;
+
+    /// <summary>Selected lore note key, or an empty string when there are none.</summary>
+    public string SelectedLoreKey => _loreKeys.Length == 0 ? string.Empty : _loreKeys[Math.Clamp(_loreSelectedIndex, 0, _loreKeys.Length - 1)];
+
+    /// <summary>Cached localized title of the selected lore note.</summary>
+    public string SelectedLoreTitle => _loreTitles.Length == 0 ? string.Empty : _loreTitles[Math.Clamp(_loreSelectedIndex, 0, _loreTitles.Length - 1)];
+
+    /// <summary>Cached localized body of the selected lore note.</summary>
+    public string SelectedLoreBody => _loreBodies.Length == 0 ? string.Empty : _loreBodies[Math.Clamp(_loreSelectedIndex, 0, _loreBodies.Length - 1)];
 
     /// <summary>Selected quest row index.</summary>
     public int SelectedIndex => _questIds.Length == 0 ? 0 : Math.Clamp(_selectedIndex, 0, _questIds.Length - 1);
@@ -265,6 +284,7 @@ public sealed class JournalOverlay : IDisposable
         _builtZoneId = string.Empty;
         _currentMap = null;
         RebuildQuestCache();
+        RebuildLoreCache();
 
         if (ActiveTab == JournalTab.Map)
         {
@@ -324,6 +344,11 @@ public sealed class JournalOverlay : IDisposable
         {
             EnsureMapSnapshot();
         }
+
+        if (tab == JournalTab.Lore)
+        {
+            RebuildLoreCache();
+        }
     }
 
     /// <summary>Drives the journal toggle, back-close, tab switching and quest selection.</summary>
@@ -372,6 +397,26 @@ public sealed class JournalOverlay : IDisposable
             if (_questIds.Length > 0 && vertical != 0)
             {
                 _selectedIndex = (_selectedIndex + vertical + _questIds.Length) % _questIds.Length;
+                _scrollOffset = 0;
+            }
+        }
+        else if (ActiveTab == JournalTab.Lore)
+        {
+            if (input.IsScrollUpPressed)
+            {
+                ScrollLines(-1);
+            }
+
+            if (input.IsScrollDownPressed)
+            {
+                ScrollLines(1);
+            }
+
+            int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
+
+            if (_loreKeys.Length > 0 && vertical != 0)
+            {
+                _loreSelectedIndex = (_loreSelectedIndex + vertical + _loreKeys.Length) % _loreKeys.Length;
                 _scrollOffset = 0;
             }
         }
@@ -459,6 +504,10 @@ public sealed class JournalOverlay : IDisposable
         if (ActiveTab == JournalTab.Quests)
         {
             DrawQuests(panel, x, y, lineHeight, scale, viewportPixels);
+        }
+        else if (ActiveTab == JournalTab.Lore)
+        {
+            DrawLore(panel, x, y, lineHeight, scale, viewportPixels);
         }
         else
         {
@@ -695,6 +744,108 @@ public sealed class JournalOverlay : IDisposable
         }
     }
 
+    private void DrawLore(Rectangle panel, int x, int y, int lineHeight, float scale, Point viewportPixels)
+    {
+        int bottom = panel.Bottom - PanelPadding - lineHeight - HudRenderer.ScaleUi(6);
+
+        if (_loreKeys.Length == 0)
+        {
+            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _loreEmptyLabel, x, y, _hintColor);
+            return;
+        }
+
+        int detailX = x + QuestListWidth + HudRenderer.ScaleUi(12);
+        int visibleRows = Math.Max(1, (bottom - y) / lineHeight);
+        int firstRow = Math.Max(0, Math.Min(_loreSelectedIndex, _loreKeys.Length - visibleRows));
+        Rectangle listClip = new(
+            x - HudRenderer.ScaleUi(2),
+            y - HudRenderer.ScaleUi(1),
+            Math.Max(1, detailX - HudRenderer.ScaleUi(6) - (x - HudRenderer.ScaleUi(2))),
+            Math.Max(1, bottom - (y - HudRenderer.ScaleUi(1))));
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = UiTextLayout.GetScissorRectangle(listClip, scale, viewportPixels);
+        }
+
+        for (int i = 0; i < visibleRows && firstRow + i < _loreKeys.Length; i++)
+        {
+            int index = firstRow + i;
+            int rowY = y + (i * lineHeight);
+
+            if (index == _loreSelectedIndex)
+            {
+                _spriteBatch!.Draw(_pixel!, new Rectangle(x - HudRenderer.ScaleUi(2), rowY - HudRenderer.ScaleUi(1), QuestListWidth, lineHeight), _selectionColor);
+            }
+
+            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _loreTitles[index], x, rowY, index == _loreSelectedIndex ? _titleColor : _labelColor);
+        }
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
+        }
+
+        int detailY = y;
+        int detailWidth = Math.Max(1, panel.Right - PanelPadding - detailX);
+        Rectangle detail = new(detailX, detailY, detailWidth, Math.Max(1, bottom - detailY));
+
+        string title = _loreTitles.Length == 0 ? string.Empty : _loreTitles[Math.Clamp(_loreSelectedIndex, 0, _loreTitles.Length - 1)];
+        string body = _loreBodies.Length == 0 ? string.Empty : _loreBodies[Math.Clamp(_loreSelectedIndex, 0, _loreBodies.Length - 1)];
+
+        if (string.IsNullOrEmpty(body))
+        {
+            HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _loreEmptyLabel, detailX, detailY, _hintColor);
+            return;
+        }
+
+        int contentHeight = CountWrapped(title, detailWidth) * lineHeight + CountWrapped(body, detailWidth) * lineHeight;
+        MaxScrollOffset = UiTextLayout.MaxScrollOffset(contentHeight, detail.Height);
+        _scrollOffset = UiTextLayout.ClampScroll(_scrollOffset, contentHeight, detail.Height);
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = UiTextLayout.GetScissorRectangle(detail, scale, viewportPixels);
+        }
+
+        int drawY = detailY - _scrollOffset;
+        Span<TextLineSlice> slices = stackalloc TextLineSlice[64];
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            string text = pass == 0 ? title : body;
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
+            int count = UiTextLayout.WrapText(text, detailWidth, 1f, slices);
+            int stored = Math.Min(count, slices.Length);
+            Color color = pass == 0 ? _titleColor : _labelColor;
+
+            for (int j = 0; j < stored; j++)
+            {
+                if (drawY + lineHeight > detailY && drawY < bottom)
+                {
+                    TextLineSlice slice = slices[j];
+                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, text, slice.Start, slice.Length, detailX, drawY, color);
+                }
+
+                drawY += lineHeight;
+            }
+
+            if (count > stored)
+            {
+                drawY += (count - stored) * lineHeight;
+            }
+        }
+
+        if (_graphicsDevice is not null)
+        {
+            _graphicsDevice.ScissorRectangle = new Rectangle(0, 0, viewportPixels.X, viewportPixels.Y);
+        }
+    }
+
     private void EnsureMapSnapshotIfZoneChanged()
     {
         string zoneId = _transitions?.ActiveZoneId ?? string.Empty;
@@ -703,6 +854,62 @@ public sealed class JournalOverlay : IDisposable
         {
             EnsureMapSnapshot();
         }
+    }
+
+    private void RebuildLoreCache()
+    {
+        List<string> keys = new();
+
+        for (int i = 0; i < _zoneArray.Length; i++)
+        {
+            ZoneDefinition zone = _zoneArray[i];
+
+            for (int j = 0; j < zone.Props.Count; j++)
+            {
+                ZonePropDefinition prop = zone.Props[j];
+
+                if (prop.Kind != WorldPropKind.LoreTablet || string.IsNullOrWhiteSpace(prop.LoreKey))
+                {
+                    continue;
+                }
+
+                if (!IsLoreDiscovered(prop))
+                {
+                    continue;
+                }
+
+                if (!keys.Contains(prop.LoreKey, StringComparer.OrdinalIgnoreCase))
+                {
+                    keys.Add(prop.LoreKey);
+                }
+            }
+        }
+
+        int count = keys.Count;
+        string[] keyArray = count == 0 ? Array.Empty<string>() : keys.ToArray();
+        string[] titles = count == 0 ? Array.Empty<string>() : new string[count];
+        string[] bodies = count == 0 ? Array.Empty<string>() : new string[count];
+
+        for (int i = 0; i < count; i++)
+        {
+            titles[i] = Resolve(keyArray[i] + ".title");
+            bodies[i] = Resolve(keyArray[i] + ".body");
+        }
+
+        _loreKeys = keyArray;
+        _loreTitles = titles;
+        _loreBodies = bodies;
+        _loreSelectedIndex = count == 0 ? 0 : Math.Clamp(_loreSelectedIndex, 0, count - 1);
+    }
+
+    private bool IsLoreDiscovered(ZonePropDefinition prop)
+    {
+        if (_bestiary is not null && !string.IsNullOrWhiteSpace(prop.LoreKey))
+        {
+            return _bestiary.GetKnowledgePoints(prop.LoreKey) > 0;
+        }
+
+        return false;
     }
 
     private void RebuildQuestCache()
@@ -1074,6 +1281,7 @@ public sealed class JournalOverlay : IDisposable
     {
         _tabLabels[(int)JournalTab.Quests] = Resolve("journal.tab.quests");
         _tabLabels[(int)JournalTab.Map] = Resolve("journal.tab.map");
+        _tabLabels[(int)JournalTab.Lore] = Resolve("journal.tab.lore");
         _titleLabel = Resolve("journal.title");
         _hintLabel = Resolve("journal.hint");
         _questsEmptyLabel = Resolve("journal.quests.empty");
@@ -1090,6 +1298,7 @@ public sealed class JournalOverlay : IDisposable
         _rewardItemsLabel = Resolve("journal.reward.items");
         _mapEmptyLabel = Resolve("journal.map.empty");
         _mapLegendLabel = Resolve("journal.map.legend");
+        _loreEmptyLabel = Resolve("journal.lore.empty");
         _legendLabels[(int)JournalMapMarkerKind.Player] = Resolve("journal.map.player");
         _legendLabels[(int)JournalMapMarkerKind.Campfire] = Resolve("journal.map.campfire");
         _legendLabels[(int)JournalMapMarkerKind.Npc] = Resolve("journal.map.npc");
@@ -1103,6 +1312,8 @@ public sealed class JournalOverlay : IDisposable
         {
             RebuildQuestCache();
         }
+
+        RebuildLoreCache();
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)
@@ -1118,6 +1329,11 @@ public sealed class JournalOverlay : IDisposable
             if (ActiveTab == JournalTab.Map)
             {
                 EnsureMapSnapshot();
+            }
+
+            if (ActiveTab == JournalTab.Lore)
+            {
+                RebuildLoreCache();
             }
         }
     }
