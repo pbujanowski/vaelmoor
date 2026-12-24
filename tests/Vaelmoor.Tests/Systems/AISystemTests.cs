@@ -403,6 +403,128 @@ public sealed class AISystemTests
         Assert.Equal(AIState.Chase, AIOf(agent).State);
     }
 
+    [Fact]
+    public void NpcRoutineCyclesBetweenWorkAndWalkWaypoints()
+    {
+        EntityManager entities = new();
+        NpcRoutineSystem routines = new(entities);
+        int npc = CreateRoutineNpc(entities, Vector2.Zero, new Vector2(120f, 0f), pauseDuration: 0.5f, walkSpeed: 60f);
+
+        Assert.True(RoutineOf(entities, npc).IsWorking);
+
+        StepRoutineWithCollision(entities, routines, 20);
+        Assert.True(RoutineOf(entities, npc).IsWorking);
+
+        StepRoutineWithCollision(entities, routines, 20);
+        Assert.False(RoutineOf(entities, npc).IsWorking);
+        Assert.True(RoutineOf(entities, npc).IsWalkingToSecondary);
+
+        StepRoutineWithCollision(entities, routines, 150);
+        Assert.False(RoutineOf(entities, npc).IsWalkingToSecondary);
+        Assert.True(TransformOf(entities, npc).Position.X > 60f);
+
+        StepRoutineWithCollision(entities, routines, 100);
+        Assert.True(RoutineOf(entities, npc).IsWorking);
+        Assert.True(Vector2.Distance(TransformOf(entities, npc).Position, Vector2.Zero) <= NpcRoutineSystem.ArrivalTolerance + 6f);
+    }
+
+    [Fact]
+    public void NpcRoutinePausesAndFacesPlayerWithinRange()
+    {
+        EntityManager entities = new();
+        NpcRoutineSystem routines = new(entities);
+        int npc = CreateRoutineNpc(entities, Vector2.Zero, new Vector2(120f, 0f), pauseDuration: 5f, walkSpeed: 60f);
+        CreateRoutinePlayer(entities, new Vector2(60f, 0f));
+
+        for (int i = 0; i < 10; i++)
+        {
+            routines.Update(FrameTime);
+        }
+
+        TransformComponent transform = TransformOf(entities, npc);
+        Assert.Equal(1f, transform.FacingDirection.X, 3);
+        Assert.Equal(0f, transform.FacingDirection.Y, 3);
+        Assert.Equal(0f, entities.GetPool<VelocityComponent>().Get(npc).Velocity.LengthSquared());
+        Assert.True(RoutineOf(entities, npc).IsWorking);
+    }
+
+    [Fact]
+    public void NpcRoutineUpdateAllocatesNoHeapBytes()
+    {
+        EntityManager entities = new();
+        NpcRoutineSystem routines = new(entities);
+        CreateRoutineNpc(entities, Vector2.Zero, new Vector2(120f, 0f), pauseDuration: 0.25f, walkSpeed: 60f);
+        CreateRoutinePlayer(entities, new Vector2(400f, 0f));
+
+        for (int i = 0; i < 10; i++)
+        {
+            routines.Update(FrameTime);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 100; i++)
+        {
+            routines.Update(FrameTime);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+    }
+
+    private static void StepRoutineWithCollision(EntityManager entities, NpcRoutineSystem routines, int frames)
+    {
+        CollisionSystem collision = new(entities);
+
+        for (int i = 0; i < frames; i++)
+        {
+            routines.Update(FrameTime);
+            collision.Update(FrameTime);
+        }
+    }
+
+    private static int CreateRoutineNpc(
+        EntityManager entities,
+        Vector2 home,
+        Vector2 secondary,
+        float pauseDuration,
+        float walkSpeed)
+    {
+        int npc = entities.CreateEntity();
+        entities.AddComponent(npc, new TransformComponent(home, Vector2.UnitY));
+        entities.AddComponent(npc, new VelocityComponent(walkSpeed));
+        entities.AddComponent(npc, new FactionComponent(Faction.NeutralNPC));
+        entities.AddComponent(npc, new ColliderComponent(28, 24, isSolid: true));
+        entities.AddComponent(npc, new NPCComponent("Tester", "npc.tester.name", string.Empty));
+        entities.AddComponent(npc, new NpcRoutineComponent(home, secondary, Vector2.UnitY, pauseDuration, walkSpeed));
+        return npc;
+    }
+
+    private static void CreateRoutinePlayer(EntityManager entities, Vector2 position)
+    {
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(position));
+        entities.AddComponent(player, new VelocityComponent(100f));
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new StatsComponent("Tester", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+    }
+
+    private static TransformComponent TransformOf(EntityManager entities, int entity)
+    {
+        Assert.True(entities.TryGetComponent(entity, out TransformComponent transform));
+        return transform;
+    }
+
+    private static NpcRoutineComponent RoutineOf(EntityManager entities, int entity)
+    {
+        Assert.True(entities.TryGetComponent(entity, out NpcRoutineComponent routine));
+        return routine;
+    }
+
     private void Step(float dt)
     {
         _source.Keyboard = new KeyboardState();

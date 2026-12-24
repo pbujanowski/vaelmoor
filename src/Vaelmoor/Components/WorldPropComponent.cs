@@ -22,6 +22,15 @@ public enum WorldPropKind
 
     /// <summary>Lore altar that awards bestiary knowledge when inspected.</summary>
     LoreAltar,
+
+    /// <summary>Solid merchant stall workstation of the Quartermaster (T15.4).</summary>
+    MerchantStall,
+
+    /// <summary>Solid alchemy table workstation of the Moss Witch (T15.4).</summary>
+    AlchemyTable,
+
+    /// <summary>Solid guard post workstation of the Warden (T15.4).</summary>
+    GuardPost,
 }
 
 /// <summary>

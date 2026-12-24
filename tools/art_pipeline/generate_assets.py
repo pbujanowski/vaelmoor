@@ -2960,6 +2960,110 @@ def draw_armor_bogwalker_boots() -> Canvas:
 # ---------------------------------------------------------------------------
 
 
+def draw_merchant_stall() -> Canvas:
+    """Wooden canopy counter with crates and a lantern for the Quartermaster (T15.4)."""
+    c = Canvas(STANDARD_SIZE)
+    # Back posts and striped canopy.
+    c.rect(22, 44, 30, 108, WOOD_DARK)
+    c.rect(98, 44, 106, 108, WOOD_DARK)
+    c.poly([(12, 44), (64, 16), (116, 44)], CRIMSON_DARK)
+    c.poly([(20, 42), (64, 21), (108, 42)], CRIMSON)
+    for x in (34, 58, 82):
+        c.poly([(x, 42), (x + 10, 23), (x + 18, 23), (x + 8, 42)], CRIMSON_DARK)
+    c.rect(14, 42, 114, 48, WOOD_DARK)
+    c.rect(16, 43, 112, 46, WOOD_LIGHT)
+    # Counter front and top.
+    c.rect(26, 78, 102, 110, WOOD_DARK)
+    c.rect(30, 80, 98, 106, WOOD)
+    c.rect(24, 74, 104, 80, WOOD_LIGHT)
+    for x in (36, 60, 84):
+        c.rect(x, 82, x + 2, 104, WOOD_DARK)
+    # Crates on the counter corners.
+    c.rect(30, 62, 54, 76, WOOD_DARK)
+    c.rect(32, 64, 52, 74, WOOD_LIGHT)
+    c.rect(33, 66, 51, 68, WOOD_DARK)
+    c.rect(76, 66, 96, 76, WOOD_DARK)
+    c.rect(78, 68, 94, 74, LEATHER_LIGHT)
+    # Hanging lantern with amber glow.
+    c.rect(60, 48, 64, 56, STEEL_DARK)
+    c.rect(54, 56, 70, 72, STEEL_DARK)
+    c.rect(57, 58, 67, 70, AMBER)
+    c.rect(60, 60, 64, 68, EMBER_CORE)
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(60, 60, 64, 67, AMBER_LIGHT)
+    return c
+
+
+def draw_alchemy_table() -> Canvas:
+    """Bubbling mire cauldron, mortar and dried herbs for the Moss Witch (T15.4)."""
+    c = Canvas(STANDARD_SIZE)
+    # Trestle table.
+    c.rect(14, 74, 114, 84, WOOD_DARK)
+    c.rect(18, 76, 110, 82, WOOD_LIGHT)
+    c.rect(22, 82, 30, 112, WOOD_DARK)
+    c.rect(98, 82, 106, 112, WOOD_DARK)
+    c.rect(34, 82, 94, 88, WOOD_DARK)
+    # Cauldron over embers.
+    c.ellipse(64, 66, 30, 22, STEEL_DARK)
+    c.ellipse(64, 62, 27, 17, STEEL)
+    c.ellipse(64, 48, 24, 8, STEEL_DARK)
+    c.ellipse(64, 48, 20, 5, MOSS_DARK)
+    c.ellipse(54, 46, 7, 3, MOSS)
+    c.ellipse(74, 48, 8, 3, TEAL)
+    for x, y in ((48, 38), (60, 32), (72, 36), (82, 42), (54, 44)):
+        c.ellipse(x, y, 4, 4, MOSS_LIGHT)
+        c.ellipse(x - 1, y - 1, 2, 2, TEAL_LIGHT)
+    c.rect(40, 82, 88, 90, FLAME_ORANGE)
+    c.rect(44, 84, 84, 88, AMBER)
+    # Mortar and pestle on the right.
+    c.ellipse(106, 70, 10, 7, STONE_DARK)
+    c.ellipse(106, 68, 8, 5, STONE_LIGHT)
+    c.line(102, 66, 96, 52, WOOD_LIGHT, 3)
+    # Dried herb bundles hanging on the left.
+    for x in (12, 22):
+        c.line(x, 44, x, 64, MOSS_DARK, 2)
+        c.ellipse(x, 66, 5, 7, MOSS)
+        c.ellipse(x - 1, 64, 3, 4, MOSS_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    c.ellipse(72, 30, 3, 3, TEAL_LIGHT)
+    c.rect(60, 42, 68, 44, TEAL_LIGHT)
+    return c
+
+
+def draw_guard_post() -> Canvas:
+    """Weapon rack, iron brazier and tactical map board for the Warden (T15.4)."""
+    c = Canvas(STANDARD_SIZE)
+    # Map board on the left.
+    c.rect(10, 20, 60, 74, WOOD_DARK)
+    c.rect(14, 24, 56, 70, WOOD)
+    c.rect(16, 26, 54, 68, BONE_DARK)
+    c.poly([(20, 56), (34, 40), (48, 50), (40, 64), (24, 64)], ASH)
+    c.rect(28, 36, 34, 42, RUST)
+    c.rect(38, 50, 46, 56, TEAL_DARK)
+    c.rect(14, 20, 56, 24, STEEL_DARK)
+    # Weapon rack on the right.
+    c.rect(72, 26, 118, 32, WOOD_DARK)
+    c.rect(72, 102, 118, 110, WOOD_DARK)
+    c.rect(74, 30, 80, 108, WOOD_DARK)
+    c.rect(110, 30, 116, 108, WOOD_DARK)
+    for x in (86, 98):
+        c.rect(x, 18, x + 4, 108, WOOD)
+        c.poly([(x - 2, 18), (x + 2, 4), (x + 6, 18)], STEEL_LIGHT)
+        c.rect(x - 2, 18, x + 6, 24, STEEL_DARK)
+    # Iron brazier in front.
+    c.rect(58, 94, 82, 110, STEEL_DARK)
+    c.rect(62, 92, 78, 102, STEEL)
+    c.ellipse(70, 88, 12, 5, STONE_DARK)
+    c.poly([(64, 86), (70, 72), (76, 86)], FLAME_ORANGE)
+    c.poly([(67, 85), (70, 77), (73, 85)], AMBER_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    c.rect(68, 78, 72, 84, EMBER_CORE)
+    return c
+
+
 def draw_campfire() -> Canvas:
     c = Canvas(STANDARD_SIZE)
     # Faceted stone ring.
@@ -4275,6 +4379,9 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["prop_lore_tablet"] = draw_lore_tablet()
     sprites["prop_corpse_clue"] = draw_corpse_clue()
     sprites["prop_lore_altar"] = draw_lore_altar()
+    sprites["prop_merchant_stall"] = draw_merchant_stall()
+    sprites["prop_alchemy_table"] = draw_alchemy_table()
+    sprites["prop_guard_post"] = draw_guard_post()
 
     # Walls (128x128).
     sprites["world_wall"] = draw_wall("world")

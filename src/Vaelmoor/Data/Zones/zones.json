@@ -19,12 +19,17 @@
       "campfires": [
         { "id": "CampOfVaelmoor", "x": 10, "y": 6 }
       ],
+      "props": [
+        { "kind": "GuardPost", "x": 10, "y": 2 },
+        { "kind": "MerchantStall", "x": 13, "y": 8 },
+        { "kind": "AlchemyTable", "x": 15, "y": 12 }
+      ],
       "npcs": [
-        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "x": 9, "y": 2 },
-        { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "idleChatterKey": "npc.quartermaster.greeting", "shopId": "quartermaster_shop", "x": 13, "y": 9 },
-        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "idleChatterKey": "npc.mossWitch.greeting", "x": 15, "y": 13 },
-        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "idleChatterKey": "npc.campScout.greeting", "x": 7, "y": 7 },
-        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "x": 12, "y": 5 }
+        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "x": 9, "y": 2, "secondaryX": 7, "secondaryY": 3, "workFacingX": 1, "workFacingY": 0, "pauseDuration": 6 },
+        { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "idleChatterKey": "npc.quartermaster.greeting", "shopId": "quartermaster_shop", "x": 13, "y": 9, "secondaryX": 15, "secondaryY": 8, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 5 },
+        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "idleChatterKey": "npc.mossWitch.greeting", "x": 15, "y": 13, "secondaryX": 14, "secondaryY": 14, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 7 },
+        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "idleChatterKey": "npc.campScout.greeting", "x": 7, "y": 7, "secondaryX": 5, "secondaryY": 8, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 4 },
+        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "x": 12, "y": 5, "secondaryX": 11, "secondaryY": 6, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 5 }
       ],
       "portals": [
         { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false }
