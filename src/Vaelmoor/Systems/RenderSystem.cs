@@ -328,7 +328,7 @@ public sealed class RenderSystem : IDisposable
 
     /// <summary>
     /// Builds a radial 128x128 texture once at startup: dark texture with alpha rising from clear center to full
-    /// edge, or warm glow with alpha fading from center to zero edge. Built outside Draw, so drawing allocates nothing.
+    /// edge, or warm glow with alpha fading smoothly from center to zero edge. Built outside Draw, so drawing allocates nothing.
     /// </summary>
     private static Texture2D CreateRadialTexture(GraphicsDevice graphicsDevice, Color color)
     {
@@ -346,7 +346,7 @@ public sealed class RenderSystem : IDisposable
                 float distance = MathF.Sqrt((dx * dx) + (dy * dy));
                 float t = Math.Clamp(distance, 0f, 1f);
                 float alpha = isGlow
-                    ? MathF.Pow(1f - t, 1.5f) * LanternGlowStrength
+                    ? MathF.Pow(1f - t, 2.2f)
                     : (t * t) * (3f - (2f * t));
                 pixels[(y * LightTextureSize) + x] = new Color(color.R, color.G, color.B, (byte)MathF.Round(alpha * 255f));
             }
@@ -854,11 +854,6 @@ public sealed class RenderSystem : IDisposable
                 DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
             }
 
-            if (hasVisual)
-            {
-                DrawLanternGlowIfLit(entity, ref visual, cardinal, transform.Position);
-            }
-
             if (hasAction && hasVisual && action.CurrentState == ActionState.Attacking && action.CurrentPhase == ActionPhase.Active)
             {
                 DrawSlashArc(visualPosition, transform.FacingDirection, KinematicsRules.GetGlintColor(visual.WeaponTextureKey));
@@ -874,13 +869,14 @@ public sealed class RenderSystem : IDisposable
         DrawInteractionOverlaysScreenSpace();
 
         DrawDarknessOverlay();
+        DrawLitLanternOverlay();
     }
 
     /// <summary>
     /// Screen-space darkness overlay (T6.5). Drawn after the world entities and before the floating text and HUD,
     /// so those stay fully readable. Four dark rectangles cover the viewport outside the light circle's bounding
-    /// square and one radial texture covers the square itself, so no pixel is darkened twice. The lit lantern adds a
-    /// warm additive glow. Uses only pre-built textures, so a frame allocates nothing.
+    /// square and one radial texture covers the square itself, so no pixel is darkened twice. Uses only pre-built
+    /// textures, so a frame allocates nothing.
     /// </summary>
     private void DrawDarknessOverlay()
     {
@@ -971,19 +967,9 @@ public sealed class RenderSystem : IDisposable
         {
             Rectangle circleBounds = new(left, top, r * 2, r * 2);
             _spriteBatch.Draw(_lightTexture, circleBounds, darkTint);
-            _spriteBatch.End();
+        }
 
-            if (isLanternLit)
-            {
-                _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.Additive);
-                _spriteBatch.Draw(_glowTexture, circleBounds, Color.White);
-                _spriteBatch.End();
-            }
-        }
-        else
-        {
-            _spriteBatch.End();
-        }
+        _spriteBatch.End();
     }
 
     /// <summary>Position of the first living player, if one has a transform.</summary>
@@ -1268,19 +1254,30 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
-    /// Draws a warm <c>#FFD27A</c> core and pulsing radial glow at the lantern hand socket when a lit lantern is
-    /// equipped in the off hand (T15.1). Unlit lanterns and all other gear draw nothing here.
+    /// Draws a localized warm lantern halo and bright core at the player's off-hand socket after the darkness
+    /// overlay, so the lit lantern stays luminous instead of being dimmed or washing the whole light radius orange.
+    /// Uses pre-built textures and no allocations.
     /// </summary>
-    private void DrawLanternGlowIfLit(int entity, ref VisualTransformComponent visual, FacingCardinal cardinal, Vector2 basePosition)
+    private void DrawLitLanternOverlay()
     {
-        if (!_stealths.TryGet(entity, out StealthComponent stealth) || !stealth.IsLanternLit)
+        if (!TryGetLivingPlayer(out int player, out Vector2 playerPosition))
+        {
+            return;
+        }
+
+        if (!_stealths.TryGet(player, out StealthComponent stealth) || !stealth.IsLanternLit)
+        {
+            return;
+        }
+
+        if (!_visuals.TryGet(player, out VisualTransformComponent visual))
         {
             return;
         }
 
         string offHandKey = visual.ShieldTextureKey;
 
-        if (_equipment.TryGet(entity, out EquipmentComponent equipment))
+        if (_equipment.TryGet(player, out EquipmentComponent equipment))
         {
             offHandKey = EquipmentVisualRules.ResolveOffHandTextureKey(equipment.OffHandItemId);
         }
@@ -1290,34 +1287,39 @@ public sealed class RenderSystem : IDisposable
             return;
         }
 
-        Vector2 anchor = GetSnappedDrawPosition(basePosition, visual.VisualOffset, _camera.Zoom);
-        Vector2 socket = Camera2D.SnapToPixelGrid(anchor + GetOffHandAnchor(cardinal), _camera.Zoom);
+        Vector2 anchor = GetSnappedDrawPosition(playerPosition, visual.VisualOffset, _camera.Zoom);
+        Vector2 socketWorld = anchor + GetOffHandAnchor(visual.FacingCardinal);
+        Vector2 socketScreen = WorldToScreen(socketWorld, _camera);
+        float zoom = MathF.Max(_camera.Zoom, 0.01f);
         float pulse = GetLanternGlowPulse(_flashTime);
         float glowScale = LanternGlowMinScale + ((LanternGlowMaxScale - LanternGlowMinScale) * pulse);
-        float glowWorldSize = LanternGlowWorldSize * glowScale;
-        Color glowColor = _lanternLitTint * (0.75f + (0.25f * pulse));
+        float haloDiameter = LanternGlowWorldSize * glowScale * zoom;
+        Color haloColor = _lanternLitTint * (LanternGlowStrength * (0.7f + (0.3f * pulse)));
+        float coreDiameter = LanternCoreWorldSize * (0.8f + (0.4f * pulse)) * zoom;
+        Color coreColor = new Color(255, 242, 210, 255) * (0.85f + (0.15f * pulse));
+
+        _spriteBatch.Begin(samplerState: SamplerState.LinearClamp, blendState: BlendState.Additive);
         _spriteBatch.Draw(
             _glowTexture,
-            socket,
+            socketScreen,
             null,
-            glowColor,
+            haloColor,
             0f,
             new Vector2(0.5f),
-            glowWorldSize / LightTextureSize,
+            haloDiameter / LightTextureSize,
             SpriteEffects.None,
             0f);
-
-        float coreSize = LanternCoreWorldSize * (0.8f + (0.4f * pulse));
         _spriteBatch.Draw(
-            _pixel,
-            socket,
+            _glowTexture,
+            socketScreen,
             null,
-            _lanternLitTint,
+            coreColor,
             0f,
             new Vector2(0.5f),
-            new Vector2(coreSize, coreSize),
+            coreDiameter / LightTextureSize,
             SpriteEffects.None,
             0f);
+        _spriteBatch.End();
     }
 
     /// <summary>

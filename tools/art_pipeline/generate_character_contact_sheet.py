@@ -181,6 +181,13 @@ def read_palette() -> list[tuple[int, int, int]]:
     return colors
 
 
+def first_frame_rows(sprite) -> list[list[tuple[int, int, int, int]]]:
+    rows = sprite.rows()
+    if isinstance(sprite, ga.SpriteSheet):
+        return [row[:ga.STANDARD_SIZE] for row in rows]
+    return rows
+
+
 def build_sheet(sprites: dict[str, ga.Canvas]) -> list[list[tuple[int, int, int, int]]]:
     cols = PRESET_COUNT * len(DIRECTIONS)
     width = (MARGIN * 2) + (cols * CELL) + ((cols - 1) * GAP)
@@ -236,7 +243,7 @@ def build_sheet(sprites: dict[str, ga.Canvas]) -> list[list[tuple[int, int, int,
                     fill_rect(sheet, cell_x, row_y, cell_x + CELL, row_y + CELL, swatch)
 
                     key = f"player_{character_class}_{gender}_{preset}_{direction}"
-                    blit(sheet, cell_x, row_y, sprites[key].rows())
+                    blit(sheet, cell_x, row_y, first_frame_rows(sprites[key]))
 
                     line1 = f"{character_class} {gender_short}"
                     line2 = f"P{preset} {direction}"
@@ -264,7 +271,7 @@ def build_sheet(sprites: dict[str, ga.Canvas]) -> list[list[tuple[int, int, int,
                     cell_bg = ASH_SWATCH if ((col + direction_index) % 2 == 0) else MOSS_SWATCH
                     fill_rect(sheet, cell_x, row_y, cell_x + CELL64, row_y + CELL64, cell_bg)
                     key = f"player_{character_class}_{gender}_{preset}_{direction}"
-                    blit(sheet, cell_x, row_y, downscale64(sprites[key].rows()))
+                    blit(sheet, cell_x, row_y, downscale64(first_frame_rows(sprites[key])))
 
             label_x = strip_x + strip_w + 16
             draw_text(sheet, label_x, row_y + 18, f"{character_class} {gender}", TEXT, 2)

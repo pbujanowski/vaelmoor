@@ -112,7 +112,7 @@
 
 ## Phase 15: Equipment Visuals, Sprite-Sheet Animations & Living World
 - [x] **T15.1:** Unique 64x64 Item Sprites, In-Hand Gear & Modular Armor Layer
-- [ ] **T15.2:** Multi-Frame Player Sprite-Sheet Animations (End of Procedural Sway)
+- [x] **T15.2:** Multi-Frame Player Sprite-Sheet Animations (End of Procedural Sway)
 - [ ] **T15.3:** Multi-Frame Enemy & Boss Sprite-Sheet Animations
 - [ ] **T15.4:** NPC Routines & Camp Workstations
 - [ ] **T15.5:** Environment Richness: Ground Scatter & Tactical Cover Props

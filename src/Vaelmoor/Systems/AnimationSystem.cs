@@ -195,6 +195,104 @@ public static class SpriteAnimationRules
 }
 
 /// <summary>
+/// Deterministic 8-frame layout of the horizontal player sprite sheet (T15.2):
+/// frame 0 Idle, frames 1-4 Walk, frame 5 Windup, frame 6 Strike, frame 7 Stagger.
+/// </summary>
+public static class PlayerSpriteSheetRules
+{
+    public const int FrameSize = 128;
+    public const int IdleFrame = 0;
+    public const int WalkFirstFrame = 1;
+    public const int WalkFrameCount = 4;
+    public const int WindupFrame = 5;
+    public const int StrikeFrame = 6;
+    public const int StaggerFrame = 7;
+    public const int FrameCount = 8;
+    public const int SheetWidth = FrameSize * FrameCount;
+    public const float WalkFramesPerSecond = 10f;
+
+    /// <summary>Base sheet frame of a clip: clip-local frame zero maps to its authored sheet cell.</summary>
+    public static int GetClipBaseFrame(AnimationClip clip)
+    {
+        return clip switch
+        {
+            AnimationClip.Walk => WalkFirstFrame,
+            AnimationClip.Windup => WindupFrame,
+            AnimationClip.Attack => StrikeFrame,
+            AnimationClip.Stagger => StaggerFrame,
+            _ => IdleFrame,
+        };
+    }
+
+    /// <summary>Exact 128x128 source cell of a frame in the 1024x128 player strip.</summary>
+    public static Rectangle GetSourceRectangle(int frameIndex)
+    {
+        int frame = Math.Clamp(frameIndex, 0, FrameCount - 1);
+        return new Rectangle(frame * FrameSize, 0, FrameSize, FrameSize);
+    }
+
+    /// <summary>
+    /// Advances a player's sprite animation using absolute sheet frame indices: Idle stays on frame 0,
+    /// Walk cycles frames 1-4, Windup is frame 5, active/recovery Strike is frame 6 and Stagger is frame 7.
+    /// Returns true when the visible frame changed.
+    /// </summary>
+    public static bool Advance(ref SpriteAnimationComponent animation, AnimationClip clip, float dt)
+    {
+        int baseFrame = GetClipBaseFrame(clip);
+
+        if (animation.Clip != clip)
+        {
+            animation.Clip = clip;
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        if (clip != AnimationClip.Walk)
+        {
+            if (animation.FrameIndex == baseFrame)
+            {
+                return false;
+            }
+
+            animation.FrameIndex = baseFrame;
+            animation.FrameTimer = 0f;
+            return true;
+        }
+
+        float step = MathF.Max(dt, 0f);
+
+        if (step <= 0f)
+        {
+            return false;
+        }
+
+        float frameDuration = 1f / WalkFramesPerSecond;
+        animation.FrameTimer += step;
+        bool changed = false;
+
+        while (animation.FrameTimer >= frameDuration)
+        {
+            animation.FrameTimer -= frameDuration;
+            int current = animation.FrameIndex;
+            int next = current >= WalkFirstFrame && current < WalkFirstFrame + WalkFrameCount
+                ? current + 1
+                : WalkFirstFrame;
+
+            if (next >= WalkFirstFrame + WalkFrameCount)
+            {
+                next = WalkFirstFrame;
+            }
+
+            animation.FrameIndex = next;
+            changed = true;
+        }
+
+        return changed;
+    }
+}
+
+/// <summary>
 /// Pure rules of the detached weapon and shield layer (T7.1b): which <see cref="WeaponPose"/> an action state and a
 /// guard state produce, and where the hand and shoulder sockets sit for that pose. The values are presentation values,
 /// not game balance, and they are shared by the system and its tests.
@@ -328,14 +426,14 @@ public static class KinematicsRules
     /// <summary>Warm flash tint applied to a struck entity (T11.2).</summary>
     public static readonly Color HitFlashColor = new(255, 228, 196);
 
-    /// <summary>Vertical bob amplitude of the walk cycle, in world units.</summary>
-    public const float WalkBobAmplitude = 1.5f;
+    /// <summary>Vertical step bob amplitude of the walk cycle, in world units (T15.2: crisp 1u).</summary>
+    public const float WalkBobAmplitude = 1f;
 
-    /// <summary>Angular speed of the walk bob and tilt, in radians per second.</summary>
+    /// <summary>Angular speed of the walk bob, in radians per second (legacy; walk bobbing is frame-synced in T15.2).</summary>
     public const float WalkCycleSpeed = 9f;
 
-    /// <summary>Tilt amplitude of the walk cycle, in radians.</summary>
-    public const float WalkTiltAmplitude = 0.06f;
+    /// <summary>Legacy tilt amplitude kept at zero: the player sprite never rotates (T15.2).</summary>
+    public const float WalkTiltAmplitude = 0f;
 
     /// <summary>Seconds between two surface-aware footstep cues while walking.</summary>
     public const float FootstepInterval = 0.32f;
@@ -391,16 +489,22 @@ public static class KinematicsRules
         return WeaponPoseRules.NormalizeOrDown(facing) * ActiveLunge;
     }
 
-    /// <summary>Foot offset of the walk cycle at cycle time <paramref name="time"/>: a small vertical bob.</summary>
+    /// <summary>Foot offset of the walk cycle at cycle time <paramref name="time"/>; kept for legacy callers.</summary>
     public static float WalkBob(float time)
     {
         return MathF.Sin(time * WalkCycleSpeed) * WalkBobAmplitude;
     }
 
-    /// <summary>Tilt of the walk cycle at cycle time <paramref name="time"/>, in radians.</summary>
+    /// <summary>Crisp 1u vertical step bob that flips strictly on odd/even walk frame transitions (T15.2).</summary>
+    public static float WalkBobForFrame(int frameIndex)
+    {
+        return (frameIndex & 1) == 0 ? 0f : -WalkBobAmplitude;
+    }
+
+    /// <summary>Legacy tilt query; procedural rotation is disabled so pixel art never stair-steps (T15.2).</summary>
     public static float WalkTilt(float time)
     {
-        return MathF.Sin(time * WalkCycleSpeed * 0.5f) * WalkTiltAmplitude;
+        return 0f;
     }
 
     /// <summary>
@@ -762,6 +866,8 @@ public sealed class AnimationSystem : ISystem, IDisposable
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<ZoneComponent> _zones;
     private readonly ComponentPool<EquipmentComponent> _equipment;
+    private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<SpriteComponent> _sprites;
     private readonly EventBus? _events;
     private readonly Action<DamageDealtEvent>? _damageHandler;
     private bool _disposed;
@@ -778,6 +884,8 @@ public sealed class AnimationSystem : ISystem, IDisposable
         _defenses = entities.GetPool<DefenseComponent>();
         _zones = entities.GetPool<ZoneComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
+        _sprites = entities.GetPool<SpriteComponent>();
         _events = events;
 
         if (_events is not null)
@@ -837,7 +945,18 @@ public sealed class AnimationSystem : ISystem, IDisposable
                 : 0f;
 
             AnimationClip clip = SpriteAnimationRules.ResolveClip(in state, speedSquared);
-            SpriteAnimationRules.Advance(ref animation, clip, step);
+            bool isPlayer = _players.Contains(entity)
+                || (_sprites.TryGet(entity, out SpriteComponent sprite)
+                    && sprite.TextureKey.StartsWith("player_", StringComparison.OrdinalIgnoreCase));
+
+            if (isPlayer)
+            {
+                PlayerSpriteSheetRules.Advance(ref animation, clip, step);
+            }
+            else
+            {
+                SpriteAnimationRules.Advance(ref animation, clip, step);
+            }
         }
 
         UpdateVisualLayer(step);
@@ -961,12 +1080,13 @@ public sealed class AnimationSystem : ISystem, IDisposable
         }
     }
 
-    /// <summary>Subtle sinusoidal bobbing and tilt of the walk cycle, plus the surface-aware footstep timer.</summary>
+    /// <summary>Crisp frame-synced 1u step bobbing with zero procedural rotation, plus the surface-aware footstep timer.</summary>
     private void ApplyWalkCycle(int entity, ref VisualTransformComponent visual, float dt, Vector2 position)
     {
         visual.WalkCycleTime += dt;
-        visual.VisualOffset = new Vector2(0f, KinematicsRules.WalkBob(visual.WalkCycleTime));
-        visual.RotationRadians = KinematicsRules.WalkTilt(visual.WalkCycleTime);
+        int frameIndex = _animations.TryGet(entity, out SpriteAnimationComponent animation) ? animation.FrameIndex : 0;
+        visual.VisualOffset = new Vector2(0f, KinematicsRules.WalkBobForFrame(frameIndex));
+        visual.RotationRadians = 0f;
         visual.Scale = Vector2.One;
 
         visual.FootstepTimer -= dt;
