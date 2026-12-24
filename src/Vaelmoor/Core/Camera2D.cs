@@ -31,6 +31,11 @@ public sealed class Camera2D
     private float _shakeRemaining;
     private float _shakeDuration;
     private float _shakeIntensity;
+
+    private Vector2 _impulseOffset;
+    private Vector2 _impulseInitial;
+    private float _impulseRemaining;
+    private float _impulseDuration = 0.12f;
     private uint _randomState = 0x9E3779B9u;
 
     public Camera2D()
@@ -61,6 +66,9 @@ public sealed class Camera2D
             {
                 _shakeOffset = Vector2.Zero;
                 _shakeRemaining = 0f;
+                _impulseOffset = Vector2.Zero;
+                _impulseInitial = Vector2.Zero;
+                _impulseRemaining = 0f;
             }
         }
     }
@@ -79,9 +87,14 @@ public sealed class Camera2D
     public int ViewportHeight { get; private set; }
 
     /// <summary>Current shake displacement in world pixels.</summary>
-    public Vector2 ShakeOffset => _shakeOffset;
+    public Vector2 ShakeOffset => _shakeOffset + _impulseOffset;
 
-    public bool IsShaking => _shakeRemaining > 0f;
+    public bool IsShaking => _shakeRemaining > 0f || _impulseRemaining > 0f;
+
+    /// <summary>Current directional hit-impulse displacement in world pixels.</summary>
+    public Vector2 ImpulseOffset => _impulseOffset;
+
+    public bool IsImpulsing => _impulseRemaining > 0f;
 
     /// <summary>Center of the screen in input (unscaled) space.</summary>
     public Vector2 ViewportCenter => new(ViewportWidth * 0.5f, ViewportHeight * 0.5f);
@@ -150,6 +163,51 @@ public sealed class Camera2D
         }
     }
 
+    /// <summary>Starts a directional camera punch. No-op while <see cref="IsLocked"/> is true.</summary>
+    public void AddDirectionalImpulse(Vector2 direction, float magnitude)
+    {
+        if (IsLocked)
+        {
+            return;
+        }
+
+        _impulseInitial = direction * magnitude;
+        _impulseOffset = _impulseInitial;
+        _impulseDuration = 0.12f;
+        _impulseRemaining = _impulseDuration;
+    }
+
+    /// <summary>Advances and damps the directional impulse. Safe to call every frame.</summary>
+    public void UpdateImpulse(float dt)
+    {
+        if (IsLocked)
+        {
+            _impulseOffset = Vector2.Zero;
+            _impulseInitial = Vector2.Zero;
+            _impulseRemaining = 0f;
+            return;
+        }
+
+        if (_impulseRemaining <= 0f)
+        {
+            _impulseOffset = Vector2.Zero;
+            _impulseInitial = Vector2.Zero;
+            return;
+        }
+
+        _impulseRemaining = MathF.Max(_impulseRemaining - MathF.Max(dt, 0f), 0f);
+
+        if (_impulseRemaining <= 0f)
+        {
+            _impulseOffset = Vector2.Zero;
+            _impulseInitial = Vector2.Zero;
+            return;
+        }
+
+        float fade = _impulseDuration > 0f ? _impulseRemaining / _impulseDuration : 0f;
+        _impulseOffset = _impulseInitial * fade;
+    }
+
     /// <summary>Advances the shake and fades it out. Does nothing when no shake runs.</summary>
     public void UpdateShake(float dt)
     {
@@ -163,6 +221,7 @@ public sealed class Camera2D
         if (_shakeRemaining <= 0f)
         {
             _shakeOffset = Vector2.Zero;
+            UpdateImpulse(dt);
             return;
         }
 
@@ -171,11 +230,14 @@ public sealed class Camera2D
         if (_shakeRemaining <= 0f)
         {
             _shakeOffset = Vector2.Zero;
+            UpdateImpulse(dt);
             return;
         }
 
         float fade = _shakeRemaining / _shakeDuration;
         _shakeOffset = new Vector2(NextSignedRandom(), NextSignedRandom()) * _shakeIntensity * fade;
+
+        UpdateImpulse(dt);
     }
 
     /// <summary>
@@ -199,7 +261,7 @@ public sealed class Camera2D
     public Vector2 GetSnappedPosition()
     {
         float zoom = Zoom > 0.01f ? Zoom : 0.01f;
-        return SnapToPixelGrid(Position + _shakeOffset, zoom);
+        return SnapToPixelGrid(Position + _shakeOffset + _impulseOffset, zoom);
     }
 
     /// <summary>World-to-screen matrix that centers the snapped <see cref="Position"/> on the viewport.</summary>

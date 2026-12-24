@@ -774,6 +774,8 @@ public sealed class RenderSystem : IDisposable
         float step = MathF.Max(dt, 0f);
         _flashTime += step;
         AdvanceSparks(step);
+        GameplaySystemPipeline.HitstopTimer.Update(step);
+        _camera.UpdateImpulse(step);
 
         if (TryGetPlayerPosition(out Vector2 playerPosition))
         {
@@ -811,6 +813,12 @@ public sealed class RenderSystem : IDisposable
             if (hasVisual)
             {
                 tint = ApplyFlashTint(tint, visual.FlashTint, visual.FlashAlpha);
+
+                if (visual.HitFlashTimer > 0f)
+                {
+                    float hitFlashAlpha = Math.Clamp(visual.HitFlashTimer / 0.08f, 0f, 1f);
+                    tint = ApplyFlashTint(tint, new Color(0xF2, 0xEC, 0xE1), hitFlashAlpha);
+                }
             }
 
             Vector2 visualPosition = hasVisual
