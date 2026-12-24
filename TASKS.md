@@ -124,7 +124,7 @@
 - [x] **T16.3:** Contextual Campfire & Blacksmith Upgrade Feedback
 
 ## Phase 17: Dark Magic & Ritual Catalysts
-- [ ] **T17.1:** Cultist Hex Totems & Interruptible Incantations
+- [x] **T17.1:** Cultist Hex Totems & Interruptible Incantations
 - [ ] **T17.2:** Off-Hand Ritual Catalysts (Cinder, Void & Blood Magic)
 - [ ] **T17.3:** Catalyst Sprites, VFX & Localized Descriptions
 

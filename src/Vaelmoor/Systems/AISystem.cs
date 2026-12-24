@@ -88,6 +88,30 @@ public sealed class AISystem : ISystem
     /// <summary>Frames between deterministic guard-probability rolls (T11.3).</summary>
     public const int GuardRollFrames = 30;
 
+    /// <summary>Duration in seconds of the CultistAcolyte Dread Totem incantation (T17.1).</summary>
+    public const float IncantationDuration = 1.3f;
+
+    /// <summary>Stagger duration in seconds applied when an incantation is interrupted (T17.1).</summary>
+    public const float IncantationStaggerDuration = 1.0f;
+
+    /// <summary>Closest distance in pixels at which a caster starts its incantation (T17.1).</summary>
+    public const float IncantationMinRange = 80f;
+
+    /// <summary>Farthest distance in pixels at which a caster starts its incantation (T17.1).</summary>
+    public const float IncantationMaxRange = 150f;
+
+    /// <summary>Radius in pixels of a Dread Totem aura (T17.1).</summary>
+    public const float TotemAuraRadius = 120f;
+
+    /// <summary>Dread per second the totem aura adds to the player (T17.1).</summary>
+    public const float TotemDreadPerSecond = 4.5f;
+
+    /// <summary>Health of a destructible Dread Totem (T17.1).</summary>
+    public const float TotemMaxHealth = 25f;
+
+    /// <summary>Radius in pixels in which an active totem blocks a new incantation (T17.1).</summary>
+    public const float TotemNearbyRadius = 300f;
+
     private const float InvSqrt2 = 0.70710678f;
     private const float PackApproachDistanceScale = 0.6f;
     private const float PackFlankCos = 0.5f;
@@ -117,6 +141,7 @@ public sealed class AISystem : ISystem
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<DetectionComponent> _detections;
     private readonly ComponentPool<DefenseComponent> _defenses;
+    private readonly ComponentPool<DreadTotemComponent> _totems;
 
     // Advances once per update; it feeds the deterministic wander headings without per-entity state.
     private int _tick;
@@ -134,6 +159,7 @@ public sealed class AISystem : ISystem
         _actions = entities.GetPool<ActionStateComponent>();
         _detections = entities.GetPool<DetectionComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
+        _totems = entities.GetPool<DreadTotemComponent>();
     }
 
     /// <summary>
@@ -238,6 +264,10 @@ public sealed class AISystem : ISystem
 
             case AIState.Attack:
                 AttackTarget(entity, ref ai, position, step);
+                break;
+
+            case AIState.Incantation:
+                UpdateIncantation(entity, ref ai, position, step);
                 break;
 
             case AIState.Reposition:
@@ -506,6 +536,16 @@ public sealed class AISystem : ISystem
             return;
         }
 
+        if (ai.Role == EnemyRole.Caster
+            && distance >= IncantationMinRange
+            && distance <= IncantationMaxRange
+            && !IsBusy(entity)
+            && !HasActiveTotemNearby(position))
+        {
+            StartIncantation(entity, ref ai);
+            return;
+        }
+
         if (distanceSquared <= attackRange * attackRange && distance >= preferred * RangedAttackBandMin)
         {
             ai.State = AIState.Attack;
@@ -751,9 +791,132 @@ public sealed class AISystem : ISystem
         ai.ComboStep = ai.ComboHits > 1 ? (ai.ComboStep + 1) % ai.ComboHits : 0;
     }
 
+    /// <summary>
+    /// Starts the readable Dread Totem incantation (T17.1): the caster stands still, faces its target and holds
+    /// an attacking windup phase for <see cref="IncantationDuration"/>. The cast only completes from
+    /// <see cref="UpdateIncantation"/>, so an interrupted cast never spawns a totem.
+    /// </summary>
+    private void StartIncantation(int entity, ref AIComponent ai)
+    {
+        ai.State = AIState.Incantation;
+        ai.IncantationRemaining = IncantationDuration;
+        ai.IncantationStartHealth = _stats.TryGet(entity, out StatsComponent stats) ? stats.CurrentHealth : 0f;
+        StopMoving(entity);
+
+        if (!_actions.Contains(entity))
+        {
+            return;
+        }
+
+        ref ActionStateComponent action = ref _actions.Get(entity);
+        action.CurrentState = ActionState.Attacking;
+        action.CurrentPhase = ActionPhase.Windup;
+        action.PhaseTimer = IncantationDuration;
+        action.WindupDuration = IncantationDuration;
+        action.ActiveDuration = 0f;
+        action.RecoveryDuration = 0f;
+        action.HasHitThisSwing = false;
+        action.AttackRequested = false;
+    }
+
+    private void UpdateIncantation(int entity, ref AIComponent ai, Vector2 position, float step)
+    {
+        if (!TryGetTargetPosition(entity, in ai, out Vector2 targetPosition))
+        {
+            ai.IncantationRemaining = 0f;
+            LoseTarget(entity, ref ai);
+            return;
+        }
+
+        if (_stats.TryGet(entity, out StatsComponent stats)
+            && stats.CurrentHealth < ai.IncantationStartHealth - 0.0001f)
+        {
+            InterruptIncantation(entity, ref ai);
+            return;
+        }
+
+        StopMoving(entity);
+        Face(entity, NormalizeOrZero(targetPosition - position));
+        ai.IncantationRemaining = MathF.Max(ai.IncantationRemaining - step, 0f);
+
+        if (ai.IncantationRemaining <= 0f)
+        {
+            SpawnDreadTotem(entity, position);
+            ai.State = AIState.Chase;
+        }
+    }
+
+    /// <summary>Cancels a cast that took damage and applies the instant 1.0s stagger (T17.1).</summary>
+    private void InterruptIncantation(int entity, ref AIComponent ai)
+    {
+        ai.IncantationRemaining = 0f;
+        ai.State = AIState.Chase;
+        StopMoving(entity);
+
+        if (!_actions.Contains(entity))
+        {
+            return;
+        }
+
+        ref ActionStateComponent action = ref _actions.Get(entity);
+        action.CurrentState = ActionState.Staggered;
+        action.CurrentPhase = ActionPhase.None;
+        action.PhaseTimer = IncantationStaggerDuration;
+        action.HasHitThisSwing = false;
+        action.AttackRequested = false;
+    }
+
+    /// <summary>True while a living Dread Totem stands within <see cref="TotemNearbyRadius"/> (T17.1).</summary>
+    private bool HasActiveTotemNearby(Vector2 position)
+    {
+        ReadOnlySpan<int> totems = _totems.Entities;
+
+        for (int i = 0; i < totems.Length; i++)
+        {
+            int totem = totems[i];
+
+            if (!_transforms.Contains(totem) || !_stats.Contains(totem))
+            {
+                continue;
+            }
+
+            if (_stats.Get(totem).CurrentHealth <= 0f)
+            {
+                continue;
+            }
+
+            if (Vector2.DistanceSquared(position, _transforms.Get(totem).Position) <= TotemNearbyRadius * TotemNearbyRadius)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Creates the destructible Dread Totem at the caster position (T17.1).</summary>
+    private void SpawnDreadTotem(int caster, Vector2 position)
+    {
+        int totem = _entities.CreateEntity();
+        Faction totemFaction = _factions.TryGet(caster, out FactionComponent ownerFaction)
+            ? ownerFaction.Faction
+            : Faction.HostileMonster;
+
+        _entities.AddComponent(totem, new TransformComponent(position));
+        _entities.AddComponent(totem, new FactionComponent(totemFaction));
+        _entities.AddComponent(totem, new StatsComponent("DreadTotem", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = TotemMaxHealth,
+            MaxHealth = TotemMaxHealth,
+        });
+        _entities.AddComponent(totem, new ColliderComponent(32, 32, isSolid: false));
+        _entities.AddComponent(totem, new DreadTotemComponent(TotemAuraRadius, TotemDreadPerSecond));
+    }
+
     private void LoseTarget(int entity, ref AIComponent ai)
     {
         ai.TargetEntityId = null;
+        ai.IncantationRemaining = 0f;
         ai.State = AIState.Return;
         ai.ComboStep = 0;
         ai.IsCharging = false;

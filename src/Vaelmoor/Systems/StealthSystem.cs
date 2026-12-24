@@ -103,6 +103,7 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<ThrownLanternComponent> _thrownLanterns;
+    private readonly ComponentPool<DreadTotemComponent> _totems;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
@@ -136,6 +137,7 @@ public sealed class StealthSystem : ISystem
         _equipments = entities.GetPool<EquipmentComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _thrownLanterns = entities.GetPool<ThrownLanternComponent>();
+        _totems = entities.GetPool<DreadTotemComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
@@ -552,6 +554,8 @@ public sealed class StealthSystem : ISystem
             dread += rise;
         }
 
+        dread += DreadTotemAuraGain(player, dt);
+
         float minDread = _stats.Contains(player) ? _stats.Get(player).MinDreadFloor : 0f;
         stats.CurrentDread = Math.Clamp(dread, minDread, StatsComponent.MaxDread);
 
@@ -574,6 +578,42 @@ public sealed class StealthSystem : ISystem
 
             AttractMonsters(player);
         }
+    }
+
+    /// <summary>
+    /// Dread added by every living Dread Totem whose aura contains the player (T17.1). A totem at 0 health or a
+    /// destroyed totem entity stops radiating at once.
+    /// </summary>
+    private float DreadTotemAuraGain(int player, float dt)
+    {
+        if (!_transforms.Contains(player))
+        {
+            return 0f;
+        }
+
+        Vector2 playerPosition = _transforms.Get(player).Position;
+        float gain = 0f;
+        ReadOnlySpan<int> totems = _totems.Entities;
+
+        for (int i = 0; i < totems.Length; i++)
+        {
+            int totem = totems[i];
+
+            if (!_transforms.Contains(totem) || !_stats.Contains(totem) || _stats.Get(totem).CurrentHealth <= 0f)
+            {
+                continue;
+            }
+
+            DreadTotemComponent aura = _totems.Get(totem);
+            float radius = MathF.Max(aura.AuraRadius, 0f);
+
+            if (Vector2.DistanceSquared(playerPosition, _transforms.Get(totem).Position) <= radius * radius)
+            {
+                gain += MathF.Max(aura.DreadPerSecond, 0f) * dt;
+            }
+        }
+
+        return gain;
     }
 
     private Vector2 GetPositionOrZero(int entity)
