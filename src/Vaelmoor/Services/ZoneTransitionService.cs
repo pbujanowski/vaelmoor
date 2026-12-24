@@ -7,23 +7,44 @@ using Vaelmoor.Components;
 
 namespace Vaelmoor.Services;
 
+/// <summary>One non-solid decor sprite drawn in the floor pass above the ground tiles (T15.5).</summary>
+public readonly struct FloorDecorSprite
+{
+    public FloorDecorSprite(string textureKey, Vector2 position)
+    {
+        TextureKey = textureKey ?? string.Empty;
+        Position = position;
+    }
+
+    /// <summary>Texture key of the scatter sprite, for example <c>decor_woods_roots</c>.</summary>
+    public string TextureKey { get; }
+
+    /// <summary>Center-origin world position of the tile the scatter belongs to.</summary>
+    public Vector2 Position { get; }
+}
+
 /// <summary>
-/// Ground drawing data of the active zone: the decoded tile grid and the texture key of the walkable floor.
-/// <see cref="Systems.RenderSystem"/> draws the visible floor tiles from here before the Y-sorted entities,
-/// so a zone never needs one entity per ground tile.
+/// Ground drawing data of the active zone: the decoded tile grid, the texture key of the walkable floor
+/// and the deterministic non-solid ground scatter. <see cref="Systems.RenderSystem"/> draws the visible
+/// floor tiles and scatter from here before the Y-sorted entities, so a zone never needs one entity per
+/// ground tile.
 /// </summary>
 public sealed class ZoneFloorLayer
 {
-    public ZoneFloorLayer(ZoneMapLayout layout, string groundTextureKey)
+    public ZoneFloorLayer(ZoneMapLayout layout, string groundTextureKey, FloorDecorSprite[]? decor = null)
     {
         Layout = layout ?? throw new ArgumentNullException(nameof(layout));
         GroundTextureKey = groundTextureKey ?? string.Empty;
+        Decor = decor ?? Array.Empty<FloorDecorSprite>();
     }
 
     public ZoneMapLayout Layout { get; }
 
     /// <summary>Texture key of the walkable ground tile, for example <c>zone_woods_ground</c>.</summary>
     public string GroundTextureKey { get; }
+
+    /// <summary>Non-solid ground scatter drawn above the floor tiles and beneath all sorted entities (T15.5).</summary>
+    public FloorDecorSprite[] Decor { get; }
 }
 
 /// <summary>
@@ -170,7 +191,10 @@ public sealed class ZoneTransitionService
 
         ActiveZone = zone;
         ActiveLayout = layout;
-        ActiveFloorLayer = new ZoneFloorLayer(layout, zone.GroundTextureKey);
+        ActiveFloorLayer = new ZoneFloorLayer(
+            layout,
+            zone.GroundTextureKey,
+            ZoneLoaderService.BuildFloorDecor(zone, layout, _warn));
         LastSpawnResult = result;
         SpawnPoint = spawn;
         LoadCount++;

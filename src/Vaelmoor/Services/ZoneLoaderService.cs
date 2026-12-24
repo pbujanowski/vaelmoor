@@ -75,6 +75,12 @@ public sealed class ZoneDefinition
     /// <summary>Interactive world props defined per tile (T8.1).</summary>
     public IReadOnlyList<ZonePropDefinition> Props { get; init; } = Array.Empty<ZonePropDefinition>();
 
+    /// <summary>Explicit non-solid ground scatter entries drawn in the floor pass (T15.5).</summary>
+    public IReadOnlyList<ZoneDecorDefinition> Decor { get; init; } = Array.Empty<ZoneDecorDefinition>();
+
+    /// <summary>Solid tactical cover props placed on open floor tiles (T15.5).</summary>
+    public IReadOnlyList<ZoneCoverPropDefinition> CoverProps { get; init; } = Array.Empty<ZoneCoverPropDefinition>();
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
 }
@@ -234,6 +240,53 @@ public sealed class ZonePropDefinition
 
     /// <summary>Bestiary archetype taught by a <see cref="WorldPropKind.CorpseClue"/> or <see cref="WorldPropKind.LoreAltar"/> (T8.4).</summary>
     public string ArchetypeId { get; }
+}
+
+/// <summary>One explicit non-solid ground scatter sprite of a zone (T15.5).</summary>
+public sealed class ZoneDecorDefinition
+{
+    public ZoneDecorDefinition(string textureKey, int tileX, int tileY)
+    {
+        TextureKey = textureKey ?? string.Empty;
+        TileX = tileX;
+        TileY = tileY;
+    }
+
+    public string TextureKey { get; }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
+}
+
+/// <summary>Kind of solid tactical cover prop placed in a zone (T15.5).</summary>
+public enum CoverPropKind
+{
+    /// <summary>Banded timber crates and barrels.</summary>
+    SupplyCrates,
+
+    /// <summary>Ancient deadwood trunk blocking ranged lines of sight.</summary>
+    GnarledTree,
+
+    /// <summary>Crumbling bog stone monolith.</summary>
+    RuinedPillar,
+}
+
+/// <summary>One solid tactical cover prop of a zone, placed at its map tile (T15.5).</summary>
+public sealed class ZoneCoverPropDefinition
+{
+    public ZoneCoverPropDefinition(CoverPropKind kind, int tileX, int tileY)
+    {
+        Kind = kind;
+        TileX = tileX;
+        TileY = tileY;
+    }
+
+    public CoverPropKind Kind { get; }
+
+    public int TileX { get; }
+
+    public int TileY { get; }
 }
 
 /// <summary>Meaning of one map pixel after the color key was resolved.</summary>
@@ -409,7 +462,8 @@ public sealed class ZoneSpawnResult
         Vector2? playerSpawn,
         int portalCount = 0,
         int campfireCount = 0,
-        int propCount = 0)
+        int propCount = 0,
+        int coverPropCount = 0)
     {
         WallCount = wallCount;
         EnemyCount = enemyCount;
@@ -419,6 +473,7 @@ public sealed class ZoneSpawnResult
         PortalCount = portalCount;
         CampfireCount = campfireCount;
         PropCount = propCount;
+        CoverPropCount = coverPropCount;
     }
 
     public static ZoneSpawnResult Empty { get; } = new(0, 0, 0, 0, null);
@@ -446,6 +501,9 @@ public sealed class ZoneSpawnResult
 
     /// <summary>Interactive world prop entities created from markers and zone definitions (T8.1).</summary>
     public int PropCount { get; }
+
+    /// <summary>Solid tactical cover prop entities created from the zone cover prop definitions (T15.5).</summary>
+    public int CoverPropCount { get; }
 }
 
 /// <summary>
@@ -529,6 +587,36 @@ public static class ZoneLoaderService
 
     /// <summary>Sprite key of a lore altar prop (T8.4); the renderer falls back to a greybox.</summary>
     public const string LoreAltarTextureKey = "prop_lore_altar";
+
+    /// <summary>Sprite key of the camp cobble and straw ground scatter (T15.5).</summary>
+    public const string DecorCampCobblesTextureKey = "decor_camp_cobbles";
+
+    /// <summary>Sprite key of the mossy tree root ground scatter (T15.5).</summary>
+    public const string DecorWoodsRootsTextureKey = "decor_woods_roots";
+
+    /// <summary>Sprite key of the half-sunken bone ground scatter (T15.5).</summary>
+    public const string DecorSwampBonesTextureKey = "decor_swamp_bones";
+
+    /// <summary>Sprite key of the supply crate cover prop (T15.5).</summary>
+    public const string SupplyCratesTextureKey = "prop_supply_crates";
+
+    /// <summary>Sprite key of the gnarled dead tree cover prop (T15.5).</summary>
+    public const string GnarledTreeTextureKey = "prop_gnarled_tree";
+
+    /// <summary>Sprite key of the ruined pillar cover prop (T15.5).</summary>
+    public const string RuinedPillarTextureKey = "prop_ruined_pillar";
+
+    /// <summary>World width of the solid cover prop collider (T15.5).</summary>
+    public const int CoverPropColliderWidth = 36;
+
+    /// <summary>World height of the solid cover prop collider (T15.5).</summary>
+    public const int CoverPropColliderHeight = 32;
+
+    /// <summary>Sprite frame of a cover prop in world units; one world tile at the canonical 2 px/u tier (T15.5).</summary>
+    public const int CoverPropSpriteFrameSize = AssetResolution.CharacterWorldFrame;
+
+    /// <summary>Percent of eligible open floor tiles that receive deterministic scatter (T15.5).</summary>
+    public const int FloorScatterPercent = 12;
 
     /// <summary>Default interaction range of a corpse clue or lore altar in pixels (T8.4).</summary>
     public const float DefaultInspectionRadius = 72f;
@@ -788,6 +876,7 @@ public static class ZoneLoaderService
         int portalCount = SpawnPortals(entities, zone, layout, warn);
         int campfireCount = SpawnCampfires(entities, zone, layout, warn);
         int propCount = SpawnWorldProps(entities, zone, layout, warn);
+        int coverPropCount = SpawnCoverProps(entities, zone, layout, warn);
         npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
 
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
@@ -871,7 +960,8 @@ public static class ZoneLoaderService
             playerSpawn,
             portalCount,
             campfireCount,
-            propCount);
+            propCount,
+            coverPropCount);
     }
 
     /// <summary>
@@ -1155,6 +1245,258 @@ public static class ZoneLoaderService
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Builds the non-solid ground scatter of a zone: explicit <c>decor</c> entries plus deterministic seeded
+    /// scatter on open floor tiles away from portals, campfires, entry points, chokepoints and cover props (T15.5).
+    /// </summary>
+    public static FloorDecorSprite[] BuildFloorDecor(
+        ZoneDefinition zone,
+        ZoneMapLayout layout,
+        Action<string>? warningSink = null)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(layout);
+
+        if (layout.IsEmpty)
+        {
+            return Array.Empty<FloorDecorSprite>();
+        }
+
+        Action<string> warn = warningSink ?? DefaultWarningSink;
+        List<FloorDecorSprite> decor = new();
+
+        for (int i = 0; i < zone.Decor.Count; i++)
+        {
+            ZoneDecorDefinition entry = zone.Decor[i];
+
+            if (string.IsNullOrWhiteSpace(entry.TextureKey) || layout.GetTile(entry.TileX, entry.TileY) != ZoneTile.Floor)
+            {
+                warn($"Zone '{zone.Id}' decor entry at ({entry.TileX}, {entry.TileY}) is not a floor tile or has no texture; it is skipped.");
+                continue;
+            }
+
+            decor.Add(new FloorDecorSprite(entry.TextureKey.Trim(), layout.GetTileCenter(entry.TileX, entry.TileY)));
+        }
+
+        string? scatterKey = GetZoneScatterTextureKey(zone);
+
+        if (scatterKey is null)
+        {
+            return decor.ToArray();
+        }
+
+        uint seed = (uint)GetZoneSeed(zone.Id);
+        int width = layout.Width;
+        int height = layout.Height;
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (layout.GetTile(x, y) != ZoneTile.Floor
+                    || IsReservedFloorTile(zone, layout, x, y)
+                    || IsNarrowChokepoint(layout, x, y)
+                    || HasExplicitDecor(zone, x, y)
+                    || HasCoverPropAt(zone, x, y))
+                {
+                    continue;
+                }
+
+                if (HashTile(seed, x, y) % 100u >= (uint)FloorScatterPercent)
+                {
+                    continue;
+                }
+
+                decor.Add(new FloorDecorSprite(scatterKey, layout.GetTileCenter(x, y)));
+            }
+        }
+
+        return decor.ToArray();
+    }
+
+    /// <summary>Creates the solid tactical cover prop entities of the zone on validated open floor tiles (T15.5).</summary>
+    private static int SpawnCoverProps(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+
+        for (int i = 0; i < zone.CoverProps.Count; i++)
+        {
+            ZoneCoverPropDefinition cover = zone.CoverProps[i];
+            int x = cover.TileX;
+            int y = cover.TileY;
+
+            if (layout.GetTile(x, y) != ZoneTile.Floor)
+            {
+                warn($"Zone '{zone.Id}' cover prop '{cover.Kind}' at ({x}, {y}) is not on a floor tile; it is skipped.");
+                continue;
+            }
+
+            if (IsReservedFloorTile(zone, layout, x, y))
+            {
+                warn($"Zone '{zone.Id}' cover prop '{cover.Kind}' at ({x}, {y}) blocks an entry point, portal, campfire or prop; it is skipped.");
+                continue;
+            }
+
+            if (IsNarrowChokepoint(layout, x, y))
+            {
+                warn($"Zone '{zone.Id}' cover prop '{cover.Kind}' at ({x}, {y}) sits in a narrow chokepoint; it is skipped.");
+                continue;
+            }
+
+            int entity = entities.CreateEntity();
+
+            entities.AddComponent(entity, new TransformComponent(layout.GetTileCenter(x, y)));
+            entities.AddComponent(entity, new ColliderComponent(CoverPropColliderWidth, CoverPropColliderHeight, isSolid: true));
+            entities.AddComponent(entity, new SpriteComponent(
+                GetCoverPropTextureKey(cover.Kind),
+                new Point(CoverPropSpriteFrameSize, CoverPropSpriteFrameSize),
+                Color.White));
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Sprite key of a cover prop kind (T15.5).</summary>
+    public static string GetCoverPropTextureKey(CoverPropKind kind)
+    {
+        return kind switch
+        {
+            CoverPropKind.SupplyCrates => SupplyCratesTextureKey,
+            CoverPropKind.GnarledTree => GnarledTreeTextureKey,
+            CoverPropKind.RuinedPillar => RuinedPillarTextureKey,
+            _ => SupplyCratesTextureKey,
+        };
+    }
+
+    /// <summary>Explains whether a tile is within one tile of a portal, campfire, entry point or world prop.</summary>
+    private static bool IsReservedFloorTile(ZoneDefinition zone, ZoneMapLayout layout, int tileX, int tileY)
+    {
+        for (int i = 0; i < zone.Portals.Count; i++)
+        {
+            if (IsNearTile(zone.Portals[i].TileX, zone.Portals[i].TileY, tileX, tileY))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < zone.Campfires.Count; i++)
+        {
+            if (IsNearTile(zone.Campfires[i].TileX, zone.Campfires[i].TileY, tileX, tileY))
+            {
+                return true;
+            }
+        }
+
+        foreach (KeyValuePair<string, Point> pair in zone.EntryPoints)
+        {
+            if (IsNearTile(pair.Value.X, pair.Value.Y, tileX, tileY))
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < zone.Props.Count; i++)
+        {
+            if (IsNearTile(zone.Props[i].TileX, zone.Props[i].TileY, tileX, tileY))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNearTile(int reservedX, int reservedY, int tileX, int tileY)
+    {
+        return Math.Abs(reservedX - tileX) <= 1 && Math.Abs(reservedY - tileY) <= 1;
+    }
+
+    /// <summary>True when an open floor tile has two or fewer walkable cardinal neighbors (a narrow chokepoint).</summary>
+    public static bool IsNarrowChokepoint(ZoneMapLayout layout, int tileX, int tileY)
+    {
+        int walkableNeighbors = 0;
+
+        if (layout.GetTile(tileX + 1, tileY) == ZoneTile.Floor)
+        {
+            walkableNeighbors++;
+        }
+
+        if (layout.GetTile(tileX - 1, tileY) == ZoneTile.Floor)
+        {
+            walkableNeighbors++;
+        }
+
+        if (layout.GetTile(tileX, tileY + 1) == ZoneTile.Floor)
+        {
+            walkableNeighbors++;
+        }
+
+        if (layout.GetTile(tileX, tileY - 1) == ZoneTile.Floor)
+        {
+            walkableNeighbors++;
+        }
+
+        return walkableNeighbors <= 2;
+    }
+
+    private static bool HasExplicitDecor(ZoneDefinition zone, int tileX, int tileY)
+    {
+        for (int i = 0; i < zone.Decor.Count; i++)
+        {
+            if (zone.Decor[i].TileX == tileX && zone.Decor[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasCoverPropAt(ZoneDefinition zone, int tileX, int tileY)
+    {
+        for (int i = 0; i < zone.CoverProps.Count; i++)
+        {
+            if (zone.CoverProps[i].TileX == tileX && zone.CoverProps[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? GetZoneScatterTextureKey(ZoneDefinition zone)
+    {
+        if (zone.Id.Contains("Camp", StringComparison.OrdinalIgnoreCase))
+        {
+            return DecorCampCobblesTextureKey;
+        }
+
+        if (zone.Id.Contains("Woods", StringComparison.OrdinalIgnoreCase)
+            || zone.Id.Contains("Forest", StringComparison.OrdinalIgnoreCase))
+        {
+            return DecorWoodsRootsTextureKey;
+        }
+
+        if (zone.Id.Contains("Swamp", StringComparison.OrdinalIgnoreCase)
+            || zone.Id.Contains("Mire", StringComparison.OrdinalIgnoreCase))
+        {
+            return DecorSwampBonesTextureKey;
+        }
+
+        return null;
+    }
+
+    private static uint HashTile(uint seed, int x, int y)
+    {
+        uint hash = seed ^ ((uint)x * 73856093u) ^ ((uint)y * 19349663u);
+        hash ^= hash >> 13;
+        hash *= 1274126177u;
+        hash ^= hash >> 16;
+        return hash;
     }
 
     private static bool HasDefinedProp(ZoneDefinition zone, int tileX, int tileY)
@@ -1504,6 +1846,8 @@ public static class ZoneLoaderService
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
             Campfires = CopyCampfires(dto.Campfires, id, path, warn),
             Props = CopyProps(dto.Props, id, path, warn),
+            Decor = CopyDecor(dto.Decor, id, path, warn),
+            CoverProps = CopyCoverProps(dto.CoverProps, id, path, warn),
         };
 
         return true;
@@ -1689,6 +2033,67 @@ public static class ZoneLoaderService
         return props.ToArray();
     }
 
+    private static ZoneDecorDefinition[] CopyDecor(
+        DecorDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZoneDecorDefinition>();
+        }
+
+        List<ZoneDecorDefinition> decor = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            DecorDto? dto = source[i];
+
+            if (dto is null || string.IsNullOrWhiteSpace(dto.TextureKey))
+            {
+                warn($"Zone '{zoneId}' in {path}: decor {i} has no texture key; it is skipped.");
+                continue;
+            }
+
+            decor.Add(new ZoneDecorDefinition(dto.TextureKey.Trim(), dto.X, dto.Y));
+        }
+
+        return decor.ToArray();
+    }
+
+    private static ZoneCoverPropDefinition[] CopyCoverProps(
+        CoverPropDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZoneCoverPropDefinition>();
+        }
+
+        List<ZoneCoverPropDefinition> props = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            CoverPropDto? dto = source[i];
+
+            if (dto is null
+                || string.IsNullOrWhiteSpace(dto.Kind)
+                || !Enum.TryParse(dto.Kind, ignoreCase: true, out CoverPropKind kind)
+                || !Enum.IsDefined(kind))
+            {
+                warn($"Zone '{zoneId}' in {path}: cover prop {i} has an unknown kind; it is skipped.");
+                continue;
+            }
+
+            props.Add(new ZoneCoverPropDefinition(kind, dto.X, dto.Y));
+        }
+
+        return props.ToArray();
+    }
+
     private static Vector2 ParseSide(string? side)
     {
         if (string.IsNullOrWhiteSpace(side))
@@ -1837,6 +2242,10 @@ public static class ZoneLoaderService
         public CampfireDto?[]? Campfires { get; set; }
 
         public PropDto?[]? Props { get; set; }
+
+        public DecorDto?[]? Decor { get; set; }
+
+        public CoverPropDto?[]? CoverProps { get; set; }
     }
 
     private sealed class TileDto
@@ -1914,5 +2323,23 @@ public static class ZoneLoaderService
         public float EffectRadius { get; set; }
 
         public string? ArchetypeId { get; set; }
+    }
+
+    private sealed class DecorDto
+    {
+        public string? TextureKey { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+    }
+
+    private sealed class CoverPropDto
+    {
+        public string? Kind { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
     }
 }

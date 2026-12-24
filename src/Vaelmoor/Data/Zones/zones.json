@@ -24,6 +24,16 @@
         { "kind": "MerchantStall", "x": 13, "y": 8 },
         { "kind": "AlchemyTable", "x": 15, "y": 12 }
       ],
+      "decor": [
+        { "TextureKey": "decor_camp_cobbles", "x": 12, "y": 7 },
+        { "TextureKey": "decor_camp_cobbles", "x": 6, "y": 3 },
+        { "TextureKey": "decor_camp_cobbles", "x": 15, "y": 10 }
+      ],
+      "coverProps": [
+        { "kind": "SupplyCrates", "x": 8, "y": 11 },
+        { "kind": "SupplyCrates", "x": 17, "y": 3 },
+        { "kind": "RuinedPillar", "x": 4, "y": 6 }
+      ],
       "npcs": [
         { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "x": 9, "y": 2, "secondaryX": 7, "secondaryY": 3, "workFacingX": 1, "workFacingY": 0, "pauseDuration": 6 },
         { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "idleChatterKey": "npc.quartermaster.greeting", "shopId": "quartermaster_shop", "x": 13, "y": 9, "secondaryX": 15, "secondaryY": 8, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 5 },
@@ -63,6 +73,17 @@
         { "kind": "CorpseClue", "x": 12, "y": 8, "archetypeId": "DireWolf" },
         { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "Cultist" }
       ],
+      "decor": [
+        { "TextureKey": "decor_woods_roots", "x": 10, "y": 7 },
+        { "TextureKey": "decor_woods_roots", "x": 24, "y": 7 },
+        { "TextureKey": "decor_woods_roots", "x": 33, "y": 6 }
+      ],
+      "coverProps": [
+        { "kind": "GnarledTree", "x": 18, "y": 4 },
+        { "kind": "GnarledTree", "x": 24, "y": 17 },
+        { "kind": "SupplyCrates", "x": 15, "y": 9 },
+        { "kind": "RuinedPillar", "x": 30, "y": 14 }
+      ],
       "npcs": [],
       "portals": [
         { "x": 0, "y": 12, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_woods", "requiresInteract": false },
@@ -96,6 +117,17 @@
         { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" },
         { "kind": "CorpseClue", "x": 14, "y": 9, "archetypeId": "MireGhoul" },
         { "kind": "LoreAltar", "x": 30, "y": 11, "archetypeId": "SwampLurker" }
+      ],
+      "decor": [
+        { "TextureKey": "decor_swamp_bones", "x": 18, "y": 12 },
+        { "TextureKey": "decor_swamp_bones", "x": 27, "y": 17 },
+        { "TextureKey": "decor_swamp_bones", "x": 15, "y": 10 }
+      ],
+      "coverProps": [
+        { "kind": "RuinedPillar", "x": 20, "y": 13 },
+        { "kind": "RuinedPillar", "x": 28, "y": 17 },
+        { "kind": "GnarledTree", "x": 18, "y": 10 },
+        { "kind": "SupplyCrates", "x": 28, "y": 12 }
       ],
       "npcs": [],
       "portals": [
