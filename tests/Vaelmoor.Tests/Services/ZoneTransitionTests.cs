@@ -290,6 +290,165 @@ public sealed class ZoneTransitionTests
         Assert.Throws<ArgumentNullException>(() => service.ClearZoneEntities(null!, 0));
     }
 
+    [Fact]
+    public void CoverPropsSpawnAsSolidCenterOriginEntitiesOnValidFloorTiles()
+    {
+        Color[] pixels = new Color[8 * 8];
+        Array.Fill(pixels, _floorColor);
+        pixels[0] = Color.Black;
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(pixels, 8, 8);
+        ZoneDefinition zone = new()
+        {
+            Id = "TestWoods",
+            Kind = ZoneKind.Dark,
+            MapPath = "unused.png",
+            GroundTextureKey = "zone_woods_ground",
+            WallTextureKey = "wall_woods",
+            AmbientAudioKey = "ambient_woods",
+            EnemyWeights = new Dictionary<EnemyArchetype, int>(),
+            EntryPoints = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase) { ["default"] = new Point(1, 2) },
+            Portals = new[] { new ZonePortalDefinition(6, 1, "Other", "default", false) },
+            Campfires = new[] { new ZoneCampfireDefinition("Fire", 1, 6) },
+            CoverProps = new[]
+            {
+                new ZoneCoverPropDefinition(CoverPropKind.SupplyCrates, 3, 4),
+                new ZoneCoverPropDefinition(CoverPropKind.GnarledTree, 4, 5),
+                new ZoneCoverPropDefinition(CoverPropKind.RuinedPillar, 5, 3),
+                new ZoneCoverPropDefinition(CoverPropKind.SupplyCrates, 1, 2),
+                new ZoneCoverPropDefinition(CoverPropKind.GnarledTree, 6, 1),
+                new ZoneCoverPropDefinition(CoverPropKind.RuinedPillar, 0, 0),
+            },
+        };
+        EntityManager entities = new();
+        List<string> warnings = new();
+
+        ZoneSpawnResult result = ZoneLoaderService.SpawnZone(
+            entities,
+            zone,
+            layout,
+            new Dictionary<string, EnemyDefinition>(),
+            new Random(1),
+            warnings.Add);
+
+        Assert.Equal(3, result.CoverPropCount);
+        Assert.True(warnings.Count >= 3);
+        ComponentPool<SpriteComponent> sprites = entities.GetPool<SpriteComponent>();
+        ComponentPool<ColliderComponent> colliders = entities.GetPool<ColliderComponent>();
+        ComponentPool<TransformComponent> transforms = entities.GetPool<TransformComponent>();
+        int coverEntities = 0;
+        ReadOnlySpan<int> ids = sprites.Entities;
+
+        for (int i = 0; i < ids.Length; i++)
+        {
+            SpriteComponent sprite = sprites.Get(ids[i]);
+
+            if (!sprite.TextureKey.StartsWith("prop_", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            coverEntities++;
+            ColliderComponent collider = colliders.Get(ids[i]);
+            Vector2 position = transforms.Get(ids[i]).Position;
+
+            Assert.True(collider.IsSolid);
+            Assert.Equal(ZoneLoaderService.CoverPropColliderWidth, collider.Bounds.Width);
+            Assert.Equal(ZoneLoaderService.CoverPropColliderHeight, collider.Bounds.Height);
+            Assert.Equal(Vector2.Zero, collider.Offset);
+            Assert.Equal(layout.GetTileCenter((int)(position.X / layout.TileSize), (int)(position.Y / layout.TileSize)), position);
+        }
+
+        Assert.Equal(3, coverEntities);
+    }
+
+    [Fact]
+    public void DeterministicFloorScatterAvoidsPortalsCampfiresAndChokepoints()
+    {
+        const int width = 12;
+        const int height = 12;
+        Color[] pixels = new Color[width * height];
+        Array.Fill(pixels, Color.Black);
+
+        for (int y = 1; y <= 5; y++)
+        {
+            for (int x = 1; x <= 10; x++)
+            {
+                pixels[(y * width) + x] = _floorColor;
+            }
+        }
+
+        for (int x = 0; x <= 11; x++)
+        {
+            pixels[(7 * width) + x] = _floorColor;
+        }
+
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(pixels, width, height);
+        ZoneDefinition zone = new()
+        {
+            Id = "CursedWoods",
+            Kind = ZoneKind.Dark,
+            MapPath = "unused.png",
+            GroundTextureKey = "zone_woods_ground",
+            WallTextureKey = "wall_woods",
+            AmbientAudioKey = "ambient_woods",
+            EntryPoints = new Dictionary<string, Point>(StringComparer.OrdinalIgnoreCase) { ["default"] = new Point(4, 2) },
+            Portals = new[] { new ZonePortalDefinition(6, 3, "Other", "default", false) },
+            Campfires = new[] { new ZoneCampfireDefinition("Fire", 2, 3) },
+            Decor = new[] { new ZoneDecorDefinition(ZoneLoaderService.DecorWoodsRootsTextureKey, 8, 4) },
+        };
+
+        FloorDecorSprite[] first = ZoneLoaderService.BuildFloorDecor(zone, layout);
+        FloorDecorSprite[] second = ZoneLoaderService.BuildFloorDecor(zone, layout);
+
+        Assert.NotEmpty(first);
+        Assert.Equal(first.Length, second.Length);
+
+        for (int i = 0; i < first.Length; i++)
+        {
+            Assert.Equal(first[i].TextureKey, second[i].TextureKey);
+            Assert.Equal(first[i].Position, second[i].Position);
+            int tileX = (int)(first[i].Position.X / layout.TileSize);
+            int tileY = (int)(first[i].Position.Y / layout.TileSize);
+
+            Assert.Equal(ZoneTile.Floor, layout.GetTile(tileX, tileY));
+            Assert.False(ZoneLoaderService.IsNarrowChokepoint(layout, tileX, tileY));
+            Assert.True(Math.Abs(tileX - 6) > 1 || Math.Abs(tileY - 3) > 1, "Scatter must stay away from the portal.");
+            Assert.True(Math.Abs(tileX - 2) > 1 || Math.Abs(tileY - 3) > 1, "Scatter must stay away from the campfire.");
+            Assert.True(Math.Abs(tileX - 4) > 1 || Math.Abs(tileY - 2) > 1, "Scatter must stay away from the entry point.");
+            Assert.NotEqual(7, tileY);
+        }
+
+        Assert.Equal(ZoneLoaderService.DecorWoodsRootsTextureKey, first[0].TextureKey);
+    }
+
+    [Fact]
+    public void RenderSystemCollectsVisibleGroundDecorWithZeroHeapAllocations()
+    {
+        FloorDecorSprite[] decor = new FloorDecorSprite[64];
+
+        for (int i = 0; i < decor.Length; i++)
+        {
+            decor[i] = new FloorDecorSprite("decor_woods_roots", new Vector2((i % 8) * 64f + 32f, (i / 8) * 64f + 32f));
+        }
+
+        FloorDecorSprite[] buffer = new FloorDecorSprite[decor.Length];
+        int warmup = RenderSystem.CollectVisibleDecor(decor, new Vector2(256f, 256f), 160f, 160f, 64, buffer);
+        Assert.True(warmup > 0);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int count = 0;
+
+        for (int i = 0; i < 64; i++)
+        {
+            count = RenderSystem.CollectVisibleDecor(decor, new Vector2(256f, 256f), 160f, 160f, 64, buffer);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(count > 0);
+        Assert.True(count < decor.Length);
+        Assert.Equal(0, allocated);
+    }
+
     private ZoneTransitionService CreateService(Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null)
     {
         return new ZoneTransitionService(

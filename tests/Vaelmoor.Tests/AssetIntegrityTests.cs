@@ -102,6 +102,22 @@ public sealed class AssetIntegrityTests
         "world_portal",
     };
 
+    /// <summary>Environment ground scatter sprites added in T15.5.</summary>
+    private static readonly string[] _decorKeys =
+    {
+        "decor_camp_cobbles",
+        "decor_woods_roots",
+        "decor_swamp_bones",
+    };
+
+    /// <summary>Solid tactical cover prop sprites added in T15.5.</summary>
+    private static readonly string[] _coverPropKeys =
+    {
+        "prop_supply_crates",
+        "prop_gnarled_tree",
+        "prop_ruined_pillar",
+    };
+
     /// <summary>Every audio key in the manifest.</summary>
     private static readonly string[] _requiredAudioKeys =
     {
@@ -447,6 +463,69 @@ public sealed class AssetIntegrityTests
 
             Assert.True(softPixels == 0, $"Sprite '{entry.Key}' has {softPixels} semi-transparent fringe pixels (expected strict binary alpha 0 or 255).");
             Assert.True(haloPixels == 0, $"Sprite '{entry.Key}' has {haloPixels} white/magenta background pixels.");
+        }
+    }
+
+    [Fact]
+    public void EnvironmentDecorAndCoverSpritesAre128pxWithHardAlphaAndPaletteColors()
+    {
+        string[] keys = _decorKeys.Concat(_coverPropKeys).ToArray();
+
+        foreach (string key in keys)
+        {
+            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"Environment sprite '{key}' is missing from the manifest.");
+            Assert.Equal(AssetKind.Texture, entry.Kind);
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+            Assert.Equal(128, header.Width);
+            Assert.Equal(128, header.Height);
+            Color[] pixels = PngMapReader.Read(ResolvePath(entry), out int width, out int height);
+            Assert.Equal(128, width);
+            Assert.Equal(128, height);
+            Assert.Equal((byte)0, pixels[0].A);
+            Assert.Equal((byte)0, pixels[width - 1].A);
+            Assert.Equal((byte)0, pixels[(height - 1) * width].A);
+            Assert.Equal((byte)0, pixels[(height * width) - 1].A);
+            int opaquePixels = 0;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                Color pixel = pixels[i];
+                Assert.True(pixel.A == 0 || pixel.A == 255, $"Environment sprite '{key}' has a semi-transparent pixel at {i}.");
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                opaquePixels++;
+                Assert.True(
+                    NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                    $"Environment sprite '{key}' has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at {i}.");
+            }
+
+            Assert.True(opaquePixels > 0, $"Environment sprite '{key}' is fully transparent.");
+            Assert.True(opaquePixels < (pixels.Length / 2), $"Environment sprite '{key}' covers too much of its canvas; it must stay a scatter or cutout sprite.");
+        }
+
+        foreach (string key in _decorKeys)
+        {
+            Assert.True(Manifest.TryGet(key, out AssetEntry decorEntry));
+            Color[] pixels = PngMapReader.Read(ResolvePath(decorEntry), out _, out _);
+            double total = 0.0;
+            int opaque = 0;
+
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].A == 0)
+                {
+                    continue;
+                }
+
+                total += (0.299 * pixels[i].R) + (0.587 * pixels[i].G) + (0.114 * pixels[i].B);
+                opaque++;
+            }
+
+            Assert.True(total / opaque <= 110.0, $"Ground scatter '{key}' is too bright to stay low-contrast beneath actors.");
         }
     }
 

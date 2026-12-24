@@ -75,6 +75,18 @@
       "path": "Sprites/boss_mire_sovereign.png"
     },
     {
+      "key": "decor_camp_cobbles",
+      "path": "Sprites/decor_camp_cobbles.png"
+    },
+    {
+      "key": "decor_swamp_bones",
+      "path": "Sprites/decor_swamp_bones.png"
+    },
+    {
+      "key": "decor_woods_roots",
+      "path": "Sprites/decor_woods_roots.png"
+    },
+    {
       "key": "enemy_banditarcher",
       "path": "Sprites/enemy_banditarcher.png"
     },
@@ -1215,6 +1227,10 @@
       "path": "Sprites/prop_corpse_clue.png"
     },
     {
+      "key": "prop_gnarled_tree",
+      "path": "Sprites/prop_gnarled_tree.png"
+    },
+    {
       "key": "prop_lore_altar",
       "path": "Sprites/prop_lore_altar.png"
     },
@@ -1237,6 +1253,14 @@
     {
       "key": "prop_one_way_gate",
       "path": "Sprites/prop_one_way_gate.png"
+    },
+    {
+      "key": "prop_ruined_pillar",
+      "path": "Sprites/prop_ruined_pillar.png"
+    },
+    {
+      "key": "prop_supply_crates",
+      "path": "Sprites/prop_supply_crates.png"
     },
     {
       "key": "sfx_backstab_critical",

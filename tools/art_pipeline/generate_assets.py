@@ -3064,6 +3064,164 @@ def draw_guard_post() -> Canvas:
     return c
 
 
+def draw_decor_camp_cobbles() -> Canvas:
+    """Worn flagstones and scattered straw painted over the camp floor (T15.5, non-solid scatter)."""
+    c = Canvas(STANDARD_SIZE)
+    stones = (
+        (34, 38, 13, 9), (64, 32, 11, 8), (92, 42, 14, 9),
+        (26, 66, 12, 9), (56, 62, 15, 10), (88, 70, 13, 9),
+        (38, 92, 13, 8), (70, 94, 14, 9), (98, 96, 10, 7),
+    )
+
+    for cx, cy, rx, ry in stones:
+        c.ellipse(cx, cy + 1, rx + 1, ry + 1, ASH_DARK)
+        c.ellipse(cx, cy, rx, ry, ASH)
+        c.line(cx - rx + 3, cy - 1, cx + rx - 3, cy + 1, ASH_DARK, 1)
+
+    for x, y, length in ((20, 50, 8), (46, 48, 7), (78, 54, 9), (30, 78, 8), (60, 82, 7), (100, 62, 8), (16, 94, 7), (84, 106, 9), (108, 82, 6)):
+        c.line(x, y, x + length, y - 3, LEATHER_LIGHT, 1)
+
+    c.shade()
+    return c
+
+
+def draw_decor_woods_roots() -> Canvas:
+    """Mossy tree roots and fallen leaves painted over the woods floor (T15.5, non-solid scatter)."""
+    c = Canvas(STANDARD_SIZE)
+    roots = (
+        ((12, 30), (44, 42)), ((44, 42), (70, 36)), ((70, 36), (104, 48)),
+        ((22, 86), (52, 78)), ((52, 78), (84, 86)), ((84, 86), (112, 78)),
+        ((14, 60), (34, 66)), ((94, 58), (114, 64)),
+    )
+
+    for (x0, y0), (x1, y1) in roots:
+        c.line(x0, y0 + 2, x1, y1 + 2, WOOD_DARK, 5)
+        c.line(x0, y0, x1, y1, WOOD, 2)
+
+    for cx, cy, rx, ry in ((40, 42, 8, 4), (76, 38, 9, 4), (48, 78, 8, 4), (94, 84, 9, 4), (24, 66, 6, 3)):
+        c.ellipse(cx, cy, rx, ry, MOSS_DARK)
+        c.ellipse(cx - 1, cy - 1, max(2, rx - 3), max(1, ry - 1), MOSS)
+
+    for x, y in ((30, 24), (58, 52), (86, 62), (44, 100), (100, 28), (72, 104), (18, 46)):
+        c.ellipse(x, y, 4, 2, LEATHER_LIGHT)
+        c.put(x, y, MOSS_LIGHT)
+
+    c.shade()
+    return c
+
+
+def draw_decor_swamp_bones() -> Canvas:
+    """Half-sunken ribcage, reeds and a bog puddle over the swamp floor (T15.5, non-solid scatter)."""
+    c = Canvas(STANDARD_SIZE)
+    # Shallow bog puddle.
+    c.ellipse(64, 76, 36, 18, (0x2C, 0x33, 0x2D))
+    c.ellipse(62, 74, 31, 14, TEAL_DARK)
+    c.ellipse(56, 72, 18, 8, MOSS_DARK)
+    # Spine and half-sunken ribs.
+    c.line(40, 88, 88, 84, BONE_DARK, 4)
+
+    for x, top in ((46, 62), (56, 58), (66, 58), (76, 62)):
+        c.line(x, 80, x + 2, top, BONE_DARK, 3)
+        c.line(x + 1, 78, x + 2, top + 4, BONE, 1)
+
+    # Reeds around the puddle.
+    for x, height in ((20, 28), (26, 22), (98, 30), (104, 24), (80, 18)):
+        c.line(x, 92, x + 2, 92 - height, MOSS_DARK, 2)
+        c.ellipse(x + 3, 92 - height, 2, 4, MOSS)
+
+    c.shade()
+    return c
+
+
+def draw_prop_supply_crates() -> Canvas:
+    """Banded timber crates and a hooped barrel used as solid tactical cover (T15.5)."""
+    c = Canvas(STANDARD_SIZE)
+    # Lower crate.
+    c.rect(16, 66, 70, 108, WOOD_DARK)
+    c.rect(20, 70, 66, 104, WOOD)
+    c.rect(20, 70, 66, 74, WOOD_LIGHT)
+    c.rect(38, 70, 44, 104, WOOD_DARK)
+    c.rect(20, 84, 66, 88, STEEL_DARK)
+    c.rect(22, 85, 64, 86, STEEL)
+    # Upper crate, offset so the silhouette steps.
+    c.rect(34, 34, 84, 68, WOOD_DARK)
+    c.rect(38, 38, 80, 64, WOOD)
+    c.rect(38, 38, 80, 42, WOOD_LIGHT)
+    c.rect(56, 38, 62, 64, WOOD_DARK)
+    c.rect(38, 50, 80, 54, STEEL_DARK)
+    c.rect(40, 51, 78, 52, STEEL)
+    c.line(40, 58, 54, 44, WOOD_DARK, 2)
+    # Barrel on the right.
+    c.ellipse(98, 86, 18, 24, WOOD_DARK)
+    c.rect(82, 70, 114, 102, WOOD_DARK)
+    c.ellipse(98, 86, 15, 21, WOOD)
+    c.rect(85, 70, 111, 102, WOOD)
+    c.rect(84, 74, 112, 79, WOOD_DARK)
+    c.rect(85, 75, 111, 78, STEEL_DARK)
+    c.rect(84, 94, 112, 99, WOOD_DARK)
+    c.rect(85, 95, 111, 98, STEEL_DARK)
+    c.ellipse(98, 66, 14, 5, WOOD_DARK)
+    c.ellipse(98, 66, 11, 3, WOOD_LIGHT)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_prop_gnarled_tree() -> Canvas:
+    """Ancient deadwood trunk with clutching branches that block ranged sight lines (T15.5)."""
+    c = Canvas(STANDARD_SIZE)
+    # Root flare.
+    c.poly([(24, 108), (40, 92), (88, 92), (106, 108), (92, 110), (78, 102), (50, 102), (36, 110)], WOOD_DARK)
+    # Twisted trunk.
+    c.poly([(46, 106), (50, 66), (56, 40), (66, 22), (74, 40), (78, 72), (82, 106)], WOOD_DARK)
+    c.poly([(52, 104), (56, 68), (60, 44), (66, 30), (70, 46), (73, 74), (76, 104)], WOOD)
+    # Left clawing branch.
+    c.poly([(55, 54), (36, 38), (18, 30), (12, 22), (22, 20), (40, 30), (58, 42)], WOOD_DARK)
+    c.line(54, 50, 34, 36, WOOD, 3)
+    c.line(32, 35, 16, 26, WOOD, 2)
+    # Right gnarled branch.
+    c.poly([(72, 44), (92, 32), (110, 16), (116, 20), (104, 36), (78, 54)], WOOD_DARK)
+    c.line(75, 44, 94, 32, WOOD, 3)
+    c.line(96, 30, 110, 20, WOOD, 2)
+    # Bark grooves and hollow knot.
+    c.line(60, 96, 63, 52, WOOD_DARK, 2)
+    c.line(70, 94, 69, 56, WOOD_LIGHT, 2)
+    c.ellipse(66, 76, 5, 7, WOOD_DARK)
+    c.ellipse(66, 77, 3, 4, DARK)
+    # Moss at the roots.
+    c.ellipse(36, 104, 8, 3, MOSS_DARK)
+    c.ellipse(90, 103, 9, 3, MOSS_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
+def draw_prop_ruined_pillar() -> Canvas:
+    """Crumbling bog stone monolith with a snapped crown and mossy cracks (T15.5)."""
+    c = Canvas(STANDARD_SIZE)
+    # Stepped plinth.
+    c.rect(28, 96, 100, 110, STONE_DARK)
+    c.rect(32, 98, 96, 107, STONE)
+    c.rect(32, 98, 96, 100, STONE_LIGHT)
+    # Snapped column.
+    c.poly([(40, 98), (42, 46), (52, 30), (68, 36), (72, 44), (78, 60), (80, 98)], STONE_DARK)
+    c.poly([(46, 96), (48, 50), (55, 38), (65, 42), (68, 50), (73, 64), (74, 96)], STONE)
+    c.poly([(48, 52), (55, 38), (65, 42), (62, 46), (52, 58)], STONE_LIGHT)
+    # Fracture lines.
+    c.line(58, 62, 66, 74, STONE_DARK, 2)
+    c.line(66, 74, 60, 88, STONE_DARK, 2)
+    c.line(52, 80, 62, 84, STONE_DARK, 2)
+    # Carved groove and moss.
+    c.rect(58, 54, 61, 82, STONE_DARK)
+    c.ellipse(46, 100, 9, 4, MOSS_DARK)
+    c.ellipse(82, 98, 8, 4, MOSS_DARK)
+    c.ellipse(48, 44, 5, 3, MOSS_DARK)
+    c.ellipse(70, 66, 4, 5, MOSS_DARK)
+    c.shade()
+    c.outline(thickness=1)
+    return c
+
+
 def draw_campfire() -> Canvas:
     c = Canvas(STANDARD_SIZE)
     # Faceted stone ring.
@@ -4382,6 +4540,14 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["prop_merchant_stall"] = draw_merchant_stall()
     sprites["prop_alchemy_table"] = draw_alchemy_table()
     sprites["prop_guard_post"] = draw_guard_post()
+
+    # Ground scatter and tactical cover props (T15.5).
+    sprites["decor_camp_cobbles"] = draw_decor_camp_cobbles()
+    sprites["decor_woods_roots"] = draw_decor_woods_roots()
+    sprites["decor_swamp_bones"] = draw_decor_swamp_bones()
+    sprites["prop_supply_crates"] = draw_prop_supply_crates()
+    sprites["prop_gnarled_tree"] = draw_prop_gnarled_tree()
+    sprites["prop_ruined_pillar"] = draw_prop_ruined_pillar()
 
     # Walls (128x128).
     sprites["world_wall"] = draw_wall("world")

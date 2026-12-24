@@ -188,7 +188,23 @@ public sealed class RenderSystem : IDisposable
     /// zone needs no floor entity and the draw cost follows the visible tiles (T6.1). <see langword="null"/> draws
     /// no floor.
     /// </summary>
-    public ZoneFloorLayer? FloorLayer { get; set; }
+    public ZoneFloorLayer? FloorLayer
+    {
+        get => _floorLayer;
+        set
+        {
+            _floorLayer = value;
+            int required = value?.Decor.Length ?? 0;
+
+            if (_decorBuffer.Length < required)
+            {
+                _decorBuffer = new FloorDecorSprite[required];
+            }
+        }
+    }
+
+    private ZoneFloorLayer? _floorLayer;
+    private FloorDecorSprite[] _decorBuffer = Array.Empty<FloorDecorSprite>();
 
     /// <summary>
     /// Creates the renderer. Pass <paramref name="events"/> to draw the guard-clank spark burst; without it the
@@ -1060,6 +1076,74 @@ public sealed class RenderSystem : IDisposable
                 }
             }
         }
+
+        FloorDecorSprite[] decor = floor.Decor;
+
+        if (decor.Length == 0)
+        {
+            return;
+        }
+
+        int visibleDecor = CollectVisibleDecor(decor, cameraPosition, halfWidth, halfHeight, tileSize, _decorBuffer);
+        float halfTile = tileSize * 0.5f;
+
+        for (int i = 0; i < visibleDecor; i++)
+        {
+            FloorDecorSprite scatter = _decorBuffer[i];
+            Texture2D? scatterTexture = ResolveTexture(scatter.TextureKey);
+            Color scatterGreybox = GetGreyboxColor(scatter.TextureKey);
+            Vector2 topLeft = SnapToTexelGrid(scatter.Position - new Vector2(halfTile, halfTile));
+            Rectangle destination = new((int)MathF.Round(topLeft.X), (int)MathF.Round(topLeft.Y), tileSize, tileSize);
+
+            if (scatterTexture is not null)
+            {
+                _spriteBatch.Draw(scatterTexture, destination, Color.White);
+            }
+            else
+            {
+                _spriteBatch.Draw(_pixel, destination, scatterGreybox);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Copies the ground scatter sprites inside the camera view into <paramref name="destination"/> and returns
+    /// the count. Used by the floor pass so drawing scatter allocates nothing per frame (T15.5).
+    /// </summary>
+    public static int CollectVisibleDecor(
+        IReadOnlyList<FloorDecorSprite> decor,
+        Vector2 cameraPosition,
+        float halfWidth,
+        float halfHeight,
+        int tileSize,
+        Span<FloorDecorSprite> destination)
+    {
+        ArgumentNullException.ThrowIfNull(decor);
+
+        float halfTile = tileSize * 0.5f;
+        float minX = cameraPosition.X - halfWidth - halfTile;
+        float maxX = cameraPosition.X + halfWidth + halfTile;
+        float minY = cameraPosition.Y - halfHeight - halfTile;
+        float maxY = cameraPosition.Y + halfHeight + halfTile;
+        int count = 0;
+
+        for (int i = 0; i < decor.Count && count < destination.Length; i++)
+        {
+            FloorDecorSprite sprite = decor[i];
+
+            if (sprite.Position.X < minX
+                || sprite.Position.X > maxX
+                || sprite.Position.Y < minY
+                || sprite.Position.Y > maxY)
+            {
+                continue;
+            }
+
+            destination[count] = sprite;
+            count++;
+        }
+
+        return count;
     }
 
     private static Color FromHsv(float hue, float saturation, float value)
