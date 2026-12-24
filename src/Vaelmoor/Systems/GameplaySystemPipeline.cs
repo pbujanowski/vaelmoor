@@ -1,5 +1,7 @@
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
+using Vaelmoor.Components;
 using Vaelmoor.Services;
 using Vaelmoor.UI;
 
@@ -12,12 +14,14 @@ public sealed class GameplayPipelineResult
         ActionStateSystem actionStates,
         FloatingTextSystem floatingText,
         EntityCleanupSystem cleanup,
-        InteractionSystem interaction)
+        InteractionSystem interaction,
+        HitstopTimer? hitstopTimer = null)
     {
         ActionStates = actionStates;
         FloatingText = floatingText;
         Cleanup = cleanup;
         Interaction = interaction;
+        HitstopTimer = hitstopTimer ?? new HitstopTimer();
     }
 
     /// <summary>The shared action state machine that AI and player input feed.</summary>
@@ -25,6 +29,9 @@ public sealed class GameplayPipelineResult
 
     /// <summary>NPC dialogue and quest interaction system (T14.3).</summary>
     public InteractionSystem Interaction { get; }
+
+    /// <summary>Lightweight freeze-frame timer updated by the pipeline (T16.1).</summary>
+    public HitstopTimer HitstopTimer { get; }
 
     /// <summary>Floating combat text system; headless when no graphics device is supplied.</summary>
     public FloatingTextSystem FloatingText { get; }
@@ -42,6 +49,8 @@ public sealed class GameplayPipelineResult
 /// </summary>
 public static class GameplaySystemPipeline
 {
+    /// <summary>Shared freeze-frame timer updated by the pipeline (T16.1).</summary>
+    public static HitstopTimer HitstopTimer { get; private set; } = new();
     public static GameplayPipelineResult Register(
         World world,
         InputService input,
@@ -81,6 +90,28 @@ public static class GameplaySystemPipeline
         EntityManager entities = world.Entities;
         EventBus events = world.Events;
 
+        HitstopTimer hitstopTimer = new();
+        HitstopTimer = hitstopTimer;
+
+        events.Subscribe<ParrySuccessEvent>(evt =>
+        {
+            hitstopTimer.Trigger(0.055f);
+            camera.AddDirectionalImpulse(Vector2.UnitX, 4f);
+        });
+        events.Subscribe<GuardBreakEvent>(evt =>
+        {
+            hitstopTimer.Trigger(0.035f);
+            camera.AddDirectionalImpulse(evt.Position == Vector2.Zero ? Vector2.UnitX : Vector2.Normalize(evt.Position), 4f);
+        });
+        events.Subscribe<DamageDealtEvent>(evt =>
+        {
+            if (evt.IsCrit && entities.GetPool<PlayerTagComponent>().Contains(evt.SourceId))
+            {
+                hitstopTimer.Trigger(0.035f);
+                camera.AddDirectionalImpulse(evt.HitDirection == Vector2.Zero ? Vector2.UnitX : evt.HitDirection, 4f);
+            }
+        });
+
         ActionStateSystem actionStates = new(entities, input, events);
         DialogueOverlay dialogue = new();
         world.AddSystem(new AISystem(entities));
@@ -111,6 +142,6 @@ public static class GameplaySystemPipeline
         EntityCleanupSystem cleanup = new(entities, events);
         world.AddSystem(cleanup);
 
-        return new GameplayPipelineResult(actionStates, floatingText, cleanup, interaction);
+        return new GameplayPipelineResult(actionStates, floatingText, cleanup, interaction, hitstopTimer);
     }
 }

@@ -117,3 +117,19 @@
 - [x] **T15.4:** NPC Routines & Camp Workstations
 - [x] **T15.5:** Environment Richness: Ground Scatter & Tactical Cover Props
 - [x] **V4:** Phase 14–15 UX, Multi-Slot Saves, Dialogue, Sprite-Sheet & Environment Audit (`Phase14_15AuditTests`)
+
+## Phase 16: Game Feel, Hitstop & World Lore
+- [x] **T16.1:** Combat Hitstop, Directional Hit-Impulse & Critical Flash
+- [ ] **T16.2:** World Lore Pickups Placement & Journal Lore Tab
+- [ ] **T16.3:** Contextual Campfire & Blacksmith Upgrade Feedback
+
+## Phase 17: Dark Magic & Ritual Catalysts
+- [ ] **T17.1:** Cultist Hex Totems & Interruptible Incantations
+- [ ] **T17.2:** Off-Hand Ritual Catalysts (Cinder, Void & Blood Magic)
+- [ ] **T17.3:** Catalyst Sprites, VFX & Localized Descriptions
+
+## Phase 18: World Expansion — Sunken Catacombs
+- [ ] **T18.1:** Sunken Catacombs Map, Zone Definition & One-Way Camp Shortcut
+- [ ] **T18.2:** Deep-Darkness Visibility Penalty & Bone Shieldbearer Enemy
+- [ ] **T18.3:** Crypt Warden Mini-Boss & Dawn-Oil Lantern Upgrade
+- [ ] **V5:** Phase 16–18 Game Feel, Dark Magic & Sunken Catacombs Audit

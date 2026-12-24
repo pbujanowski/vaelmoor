@@ -1113,6 +1113,11 @@ public sealed class AnimationSystem : ISystem, IDisposable
         {
             visual.HitFlashRemaining = KinematicsRules.HitFlashDuration;
         }
+
+        if (visual.HitFlashTimer <= 0f)
+        {
+            visual.HitFlashTimer = 0.08f;
+        }
     }
 
     public void Update(float dt)
@@ -1212,6 +1217,11 @@ public sealed class AnimationSystem : ISystem, IDisposable
                 visual.FlashTint = KinematicsRules.HitFlashColor;
                 visual.FlashAlpha = Math.Clamp(visual.HitFlashRemaining / KinematicsRules.HitFlashDuration, 0f, 1f);
                 visual.HitFlashRemaining = MathF.Max(visual.HitFlashRemaining - dt, 0f);
+            }
+
+            if (visual.HitFlashTimer > 0f)
+            {
+                visual.HitFlashTimer = MathF.Max(visual.HitFlashTimer - dt, 0f);
             }
 
             if (state.CurrentState is ActionState.Attacking or ActionState.Dodging or ActionState.Backstep)

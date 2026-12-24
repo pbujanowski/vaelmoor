@@ -98,6 +98,9 @@ public struct VisualTransformComponent
     /// <summary>Seconds left of the hit flash started by <see cref="DamageDealtEvent"/>; zero at rest (T11.2).</summary>
     public float HitFlashRemaining;
 
+    /// <summary>Seconds left of the critical hit flash (<c>#F2ECE1</c>); zero at rest (T16.1).</summary>
+    public float HitFlashTimer;
+
     /// <summary>Seconds until the next surface-aware footstep cue; zero while standing still.</summary>
     public float FootstepTimer;
 
@@ -119,6 +122,7 @@ public struct VisualTransformComponent
         FlashTint = Color.White;
         FlashAlpha = 0f;
         HitFlashRemaining = 0f;
+        HitFlashTimer = 0f;
         FootstepTimer = 0f;
         WalkCycleTime = 0f;
     }
