@@ -646,6 +646,62 @@ public sealed class WorldPropSystem : ISystem
         return false;
     }
 
+    /// <summary>
+    /// Detonates every untriggered oil barrel inside a cone (or a radial area when <paramref name="coneDot"/> is zero or
+    /// less) around <paramref name="origin"/> (T17.2, Cinder Censer). Returns the number of detonated barrels.
+    /// </summary>
+    public int DetonateOilBarrelsInCone(Vector2 origin, Vector2 facing, float range, float coneDot)
+    {
+        _pendingBarrels.Clear();
+        float rangeSquared = MathF.Max(range, 0f) * MathF.Max(range, 0f);
+        Vector2 normalizedFacing = NormalizeOrZero(facing);
+        ReadOnlySpan<int> props = _props.Entities;
+
+        for (int i = 0; i < props.Length; i++)
+        {
+            int entity = props[i];
+
+            if (!_transforms.Contains(entity) || _props.Get(entity).Kind != WorldPropKind.OilBarrel)
+            {
+                continue;
+            }
+
+            ref WorldPropComponent prop = ref _props.Get(entity);
+
+            if (prop.IsTriggered)
+            {
+                continue;
+            }
+
+            Vector2 toBarrel = _transforms.Get(entity).Position - origin;
+            float distanceSquared = toBarrel.LengthSquared();
+
+            if (distanceSquared > rangeSquared)
+            {
+                continue;
+            }
+
+            if (coneDot > 0f && distanceSquared > 0f && normalizedFacing.LengthSquared() > 0f
+                && Vector2.Dot(Vector2.Normalize(toBarrel), normalizedFacing) < coneDot)
+            {
+                continue;
+            }
+
+            prop.IsTriggered = true;
+            _pendingBarrels.Add(entity);
+        }
+
+        int count = _pendingBarrels.Count;
+
+        for (int i = 0; i < count; i++)
+        {
+            DetonateOilBarrel(_pendingBarrels[i]);
+        }
+
+        _pendingBarrels.Clear();
+        return count;
+    }
+
     /// <summary>Detonates barrels struck by a lantern-lit player swing or touched by a fire projectile.</summary>
     private void UpdateOilBarrels()
     {
