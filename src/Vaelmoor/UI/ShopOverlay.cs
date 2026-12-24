@@ -32,6 +32,7 @@ public sealed class ShopOverlay : IDisposable
     private static readonly Color _selectionColor = new(64, 56, 84, 230);
     private static readonly Color _labelColor = new(226, 222, 232);
     private static readonly Color _hintColor = new(160, 156, 170);
+    private static readonly Color _shortfallColor = new(220, 20, 60);
 
     private readonly EntityManager? _entities;
     private readonly GraphicsDevice? _graphicsDevice;
@@ -386,9 +387,39 @@ public sealed class ShopOverlay : IDisposable
 
     private void DrawForgeInfo(int x, int right, ref int y, int lineHeight)
     {
-        if (_shopService is null || !_shopService.TryGetNextUpgrade(FindPlayer(), out UpgradeRecipe recipe, out int currentLevel, out string weaponItemId))
+        int player = FindPlayer();
+
+        if (_shopService is null || !_shopService.TryGetNextUpgrade(player, out UpgradeRecipe recipe, out int currentLevel, out string weaponItemId))
         {
             return;
+        }
+
+        // Pre-cache the weapon's current vs. next-tier attack power so the forge panel shows the upgrade delta.
+        float currentDamage = 0f;
+        float nextDamage = 0f;
+
+        if (_items is not null && _items.TryGetValue(weaponItemId, out ItemDefinition? weaponDefinition))
+        {
+            currentDamage = MathF.Max(weaponDefinition.Damage, 0f)
+                + _shopService.Upgrades.GetDamageBonus(weaponItemId, currentLevel);
+            nextDamage = currentDamage + MathF.Max(recipe.DamageBonus, 0f);
+        }
+
+        bool goldShortfall = false;
+
+        if (player >= 0 && _entities is not null)
+        {
+            try
+            {
+                if (_entities.GetPool<InventoryComponent>().TryGet(player, out InventoryComponent inventory))
+                {
+                    goldShortfall = inventory.Gold < recipe.GoldCost;
+                }
+            }
+            catch
+            {
+                goldShortfall = false;
+            }
         }
 
         int rowX = DrawLabel(_forgeForgeLabel, x, y, _hintColor);
@@ -397,16 +428,31 @@ public sealed class ShopOverlay : IDisposable
         rowX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, currentLevel + 1, rowX + HudRenderer.ScaleUi(2), y, _labelColor);
         rowX = DrawLabel("/", rowX + HudRenderer.ScaleUi(6), y, _hintColor);
         rowX = DrawLabel(_goldLabel, rowX + HudRenderer.ScaleUi(3), y, _hintColor);
-        HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, recipe.GoldCost, rowX + HudRenderer.ScaleUi(3), y, _labelColor);
+        Color goldColor = goldShortfall ? _shortfallColor : _labelColor;
+        HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, recipe.GoldCost, rowX + HudRenderer.ScaleUi(3), y, goldColor);
         y += lineHeight;
+
+        // Current vs. next-tier attack power preview.
+        if (currentDamage > 0f || nextDamage > 0f)
+        {
+            int dmgX = DrawLabel("DMG", x + HudRenderer.ScaleUi(8), y, _hintColor);
+            dmgX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, (int)MathF.Round(currentDamage), dmgX + HudRenderer.ScaleUi(4), y, _labelColor);
+            dmgX = DrawLabel("->", dmgX + HudRenderer.ScaleUi(4), y, _hintColor);
+            HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, (int)MathF.Round(nextDamage), dmgX + HudRenderer.ScaleUi(4), y, _labelColor);
+            y += lineHeight;
+        }
 
         for (int i = 0; i < recipe.Materials.Count; i++)
         {
             MaterialRequirement material = recipe.Materials[i];
-            int materialX = DrawLabel(GetItemLabel(material.ItemId), x + HudRenderer.ScaleUi(8), y, _hintColor);
-            materialX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, _shopService.CountItem(FindPlayer(), material.ItemId), materialX + HudRenderer.ScaleUi(4), y, _labelColor);
+            int owned = _shopService.CountItem(player, material.ItemId);
+            bool materialShortfall = owned < material.Quantity;
+            Color materialColor = materialShortfall ? _shortfallColor : _hintColor;
+            int materialX = DrawLabel(GetItemLabel(material.ItemId), x + HudRenderer.ScaleUi(8), y, materialColor);
+            Color countColor = materialShortfall ? _shortfallColor : _labelColor;
+            materialX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, owned, materialX + HudRenderer.ScaleUi(4), y, countColor);
             materialX = DrawLabel("/", materialX + HudRenderer.ScaleUi(3), y, _hintColor);
-            HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, material.Quantity, materialX + HudRenderer.ScaleUi(3), y, _labelColor);
+            HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, material.Quantity, materialX + HudRenderer.ScaleUi(3), y, countColor);
             y += lineHeight;
         }
 
