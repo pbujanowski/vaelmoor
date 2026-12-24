@@ -392,6 +392,9 @@ public sealed class ShopService
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly ComponentPool<RangedWeaponComponent> _weapons;
 
+    /// <summary>Forge catalogue backing the upgrade previews and recipes.</summary>
+    public UpgradeCatalog Upgrades => _upgrades;
+
     public ShopService(
         EntityManager entities,
         EventBus events,
@@ -737,6 +740,60 @@ public sealed class ShopService
 
         return currentLevel < UpgradeCatalog.MaxLevel
             && _upgrades.TryGetRecipe(weapon.Id, currentLevel + 1, out recipe);
+    }
+
+    /// <summary>
+    /// Previews the equipped weapon's attack power before and after the next forge step. Returns <see langword="false"/>
+    /// when no upgrade is available. <paramref name="currentDamage"/> is the damage at the current level and
+    /// <paramref name="nextDamage"/> is the damage after forging one level.
+    /// </summary>
+    public bool TryGetForgePreview(
+        int playerEntityId,
+        out float currentDamage,
+        out float nextDamage)
+    {
+        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage, out _);
+    }
+
+    /// <summary>
+    /// Previews the equipped weapon's attack power before and after the next forge step, also returning the weapon id.
+    /// </summary>
+    public bool TryGetForgePreview(
+        int playerEntityId,
+        out float currentDamage,
+        out float nextDamage,
+        out string weaponItemId)
+    {
+        currentDamage = 0f;
+        nextDamage = 0f;
+        weaponItemId = string.Empty;
+
+        if (!TryGetNextUpgrade(playerEntityId, out UpgradeRecipe recipe, out int currentLevel, out string weaponId))
+        {
+            return false;
+        }
+
+        weaponItemId = weaponId;
+
+        if (_items.TryGetValue(weaponId, out ItemDefinition? weapon))
+        {
+            currentDamage = MathF.Max(weapon.Damage, 0f) + _upgrades.GetDamageBonus(weaponId, currentLevel);
+            nextDamage = currentDamage + MathF.Max(recipe.DamageBonus, 0f);
+        }
+
+        return true;
+    }
+
+    /// <summary>Alias of <see cref="TryGetForgePreview(int, out float, out float)"/> for stat-preview callers.</summary>
+    public bool TryGetForgeStatPreview(int playerEntityId, out float currentDamage, out float nextDamage)
+    {
+        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage);
+    }
+
+    /// <summary>Alias of <see cref="TryGetForgePreview(int, out float, out float)"/> for damage-preview callers.</summary>
+    public bool TryGetForgeDamagePreview(int playerEntityId, out float currentDamage, out float nextDamage)
+    {
+        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage);
     }
 
     /// <summary>Whether the player owns every material stack of the recipe.</summary>

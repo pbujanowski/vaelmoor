@@ -252,6 +252,8 @@ public sealed class HudRenderer : IDisposable
     private float _victoryRepeatTimer;
     private float _selectionRepeatTimer;
     private float _elapsedSeconds;
+    private string _campfireRestedBannerLabel = string.Empty;
+    private float _campfireRestedBannerTimer;
 
     public HudRenderer(
         EntityManager entities,
@@ -346,6 +348,15 @@ public sealed class HudRenderer : IDisposable
     /// <summary>First-run contextual hint director (T11.4).</summary>
     public OnboardingDirector Onboarding => _onboarding;
 
+    /// <summary>Pre-cached campfire rest summary banner text (T16.3).</summary>
+    public string CampfireRestedBannerLabel => _campfireRestedBannerLabel;
+
+    /// <summary>Remaining seconds the campfire rest summary banner stays visible (T16.3).</summary>
+    public float CampfireRestedBannerTimer => _campfireRestedBannerTimer;
+
+    /// <summary>Whether the campfire rest summary banner is currently visible (T16.3).</summary>
+    public bool IsCampfireRestedBannerVisible => _campfireRestedBannerTimer > 0f;
+
     /// <summary>Persisted first-run hint step index (T11.4).</summary>
     public int OnboardingStep => _onboarding.StepIndex;
 
@@ -390,6 +401,9 @@ public sealed class HudRenderer : IDisposable
 
     /// <summary>Top Y of the onboarding tutorial prompt in 1080p screen pixels (T14.5), below the quest tracker.</summary>
     public const int TutorialPromptY = 84;
+
+    /// <summary>Seconds the campfire rest summary banner stays visible (T16.3).</summary>
+    public const float CampfireRestedBannerDuration = 2.5f;
 
     /// <summary>Gap between a bottom-right banner and the control legend in 1080p screen pixels (T14.5).</summary>
     public const int ControlLegendBannerGap = 12;
@@ -753,6 +767,10 @@ public sealed class HudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(input);
 
         _elapsedSeconds += MathF.Max(dt, 0f);
+        if (_campfireRestedBannerTimer > 0f)
+        {
+            _campfireRestedBannerTimer = MathF.Max(_campfireRestedBannerTimer - MathF.Max(dt, 0f), 0f);
+        }
         RefreshRelicLinesIfNeeded();
         RefreshGearLabelsIfNeeded();
         UpdateWayfinding();
@@ -1058,6 +1076,13 @@ public sealed class HudRenderer : IDisposable
         DrawBossBar(viewport);
         DrawControlLegend(viewport);
         DrawOnboardingPrompt(viewport);
+
+        if (_campfireRestedBannerTimer > 0f && !string.IsNullOrEmpty(_campfireRestedBannerLabel))
+        {
+            int bannerWidth = MeasureTextWidth(_campfireRestedBannerLabel);
+            int bannerX = (viewport.X - bannerWidth) / 2;
+            DrawText(_campfireRestedBannerLabel, bannerX, 60, _labelColor);
+        }
 
         if (IsInventoryOpen)
         {
@@ -1406,6 +1431,7 @@ public sealed class HudRenderer : IDisposable
         _victoryFlagsLabel = _localization.Get("ui.victory.worldFlags");
         _victoryActionNewGamePlusLabel = _localization.Get("ui.victory.action.newGamePlus");
         _victoryActionMenuLabel = _localization.Get("ui.victory.action.returnToMenu");
+        _campfireRestedBannerLabel = _localization.Get("world.campfire.rested");
 
         if (_hasVictoryData)
         {
@@ -1729,6 +1755,7 @@ public sealed class HudRenderer : IDisposable
         if (player < 0 || evt.PlayerId == player)
         {
             _onboarding.NotifyCampfireRested();
+            _campfireRestedBannerTimer = CampfireRestedBannerDuration;
         }
     }
 

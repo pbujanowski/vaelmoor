@@ -112,6 +112,7 @@
   "world.prop.gateLocked": "Locked from the other side",
   "world.prop.gateUnlocked": "Shortcut unlocked",
   "world.prop.loreDiscovered": "Lore discovered",
+  "world.campfire.rested": "Wounds bound, lantern refilled, Dread calmed",
   "quest.target.beast": "Beasts",
   "quest.target.human": "Bandits",
   "quest.target.monster": "Monsters",
