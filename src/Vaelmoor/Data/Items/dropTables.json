@@ -64,6 +64,15 @@
       ]
     },
     {
+      "id": "BoneShieldbearerDrops",
+      "drops": [
+        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
+        { "itemId": "Gold", "minQuantity": 18, "maxQuantity": 34, "chance": 1.0 },
+        { "itemId": "WardenChainmail", "minQuantity": 1, "maxQuantity": 1, "chance": 0.08 },
+        { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 2, "chance": 0.3 }
+      ]
+    },
+    {
       "id": "TheMireSovereignDrops",
       "drops": [
         { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },

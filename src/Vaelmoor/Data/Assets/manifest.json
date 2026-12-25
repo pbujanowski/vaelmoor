@@ -103,6 +103,22 @@
       "path": "Sprites/enemy_banditarcher_up.png"
     },
     {
+      "key": "enemy_boneshieldbearer",
+      "path": "Sprites/enemy_boneshieldbearer.png"
+    },
+    {
+      "key": "enemy_boneshieldbearer_down",
+      "path": "Sprites/enemy_boneshieldbearer_down.png"
+    },
+    {
+      "key": "enemy_boneshieldbearer_side",
+      "path": "Sprites/enemy_boneshieldbearer_side.png"
+    },
+    {
+      "key": "enemy_boneshieldbearer_up",
+      "path": "Sprites/enemy_boneshieldbearer_up.png"
+    },
+    {
       "key": "enemy_cultistacolyte",
       "path": "Sprites/enemy_cultistacolyte.png"
     },

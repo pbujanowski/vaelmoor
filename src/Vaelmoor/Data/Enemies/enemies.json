@@ -206,6 +206,35 @@
       ]
     },
     {
+      "id": "BoneShieldbearer",
+      "archetype": "Human",
+      "role": "Duelist",
+      "groupBehavior": "Solo",
+      "attackPattern": "Slam",
+      "preferredRange": 50,
+      "retreatRange": 0,
+      "guardProbability": 1,
+      "comboHits": 1,
+      "level": 6,
+      "maxHealth": 180,
+      "strength": 19,
+      "dexterity": 5,
+      "vitality": 20,
+      "endurance": 14,
+      "moveSpeed": 48,
+      "aggroRange": 210,
+      "attackRange": 50,
+      "windupDuration": 1.1,
+      "activeDuration": 0.25,
+      "recoveryDuration": 1.25,
+      "xpReward": 100,
+      "dropTableId": "BoneShieldbearerDrops",
+      "biomeTags": [
+        "Ruins",
+        "Mire"
+      ]
+    },
+    {
       "id": "TheMireSovereign",
       "archetype": "Monster",
       "role": "Boss",

@@ -27,7 +27,8 @@ public sealed class EnemyDataLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
 
-        Assert.Equal(8, enemies.Count);
+        Assert.Equal(9, enemies.Count);
+        Assert.Equal(EnemyArchetype.Human, enemies["BoneShieldbearer"].Archetype);
         Assert.Equal(EnemyArchetype.Beast, enemies["DireWolf"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["DeserterBandit"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["BanditArcher"].Archetype);

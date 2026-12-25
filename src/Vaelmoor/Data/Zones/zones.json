@@ -159,6 +159,7 @@
         "Beast": 15
       },
       "ambientDarkness": 0.8,
+      "isSubterranean": true,
       "lanternLightRadius": 240,
       "unlitLightRadius": 80,
       "entryPoints": {

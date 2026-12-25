@@ -40,6 +40,9 @@ public sealed class StealthSystem : ISystem
     /// <summary>Dread gained per second in a dark zone while the lantern is unlit.</summary>
     public const float DreadRisePerSecond = 6f;
 
+    /// <summary>Dread gain multiplier while the lantern is unlit in a subterranean zone (T18.2).</summary>
+    public const float SubterraneanDreadMultiplier = 1.75f;
+
     /// <summary>Lantern oil burnt per second while the lantern is lit (T6.4).</summary>
     public const float LanternFuelDrainPerSecond = 1.2f;
 
@@ -535,6 +538,11 @@ public sealed class StealthSystem : ISystem
         {
             float rise = DreadRisePerSecond * dt;
 
+            if (IsSubterraneanZone(player))
+            {
+                rise *= SubterraneanDreadMultiplier;
+            }
+
             if (_skills.TryGet(player, out SkillComponent playerSkills) && playerSkills.GetRank("NightEyes") > 0)
             {
                 rise *= NightEyesDreadGainMultiplier;
@@ -624,6 +632,11 @@ public sealed class StealthSystem : ISystem
     private bool IsDarkZone(int player)
     {
         return _zones.TryGet(player, out ZoneComponent zone) && zone.Kind == ZoneKind.Dark;
+    }
+
+    private bool IsSubterraneanZone(int player)
+    {
+        return _zones.TryGet(player, out ZoneComponent zone) && zone.IsSubterranean;
     }
 
     /// <summary>

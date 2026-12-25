@@ -4,6 +4,7 @@ using System.Text;
 
 using Microsoft.Xna.Framework;
 
+using Vaelmoor.Components;
 using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
@@ -59,6 +60,7 @@ public sealed class AssetIntegrityTests
         "enemy_cultistacolyte",
         "enemy_swamplurker",
         "enemy_shadowstalker",
+        "enemy_boneshieldbearer",
         "boss_mire_sovereign",
         "npc_warden",
         "npc_quartermaster",
@@ -798,6 +800,63 @@ public sealed class AssetIntegrityTests
                         $"Sprite sheet '{entry.Key}' frames {first} and {second} differ by only {differing} pixels.");
                 }
             }
+        }
+    }
+
+    [Fact]
+    public void BoneShieldbearerSheetsPassSixFramePaletteAndAnchorValidation()
+    {
+        string[] keys = { "enemy_boneshieldbearer", "enemy_boneshieldbearer_down", "enemy_boneshieldbearer_up", "enemy_boneshieldbearer_side" };
+
+        foreach (string key in keys)
+        {
+            Assert.True(Manifest.TryGet(key, out AssetEntry entry), $"Bone Shieldbearer sprite '{key}' is missing from the manifest.");
+            Assert.Equal(AssetKind.Texture, entry.Kind);
+            PngHeader header = ReadPngHeader(ResolvePath(entry));
+            Assert.Equal(768, header.Width);
+            Assert.Equal(128, header.Height);
+            ValidateSheetSpriteHeadersAndAnchor(key, EnemySpriteSheetRules.FrameCount, EnemySpriteSheetRules.FrameSize, isBoss: false);
+
+            Color[] pixels = ReadSpritePixels(key, ResolvePath(entry), out int width, out int height);
+            Assert.Equal(768, width);
+            Assert.Equal(128, height);
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    Color pixel = pixels[(y * width) + x];
+
+                    if (pixel.A == 0)
+                    {
+                        continue;
+                    }
+
+                    Assert.True(pixel.A == 255, $"Bone Shieldbearer sheet '{key}' has semi-transparent alpha {pixel.A} at ({x},{y}).");
+                    Assert.True(
+                        NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                        $"Bone Shieldbearer sheet '{key}' has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at ({x},{y}).");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void SunkenCatacombsAppliesHeightenedDarknessWhenUnlit()
+    {
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        Assert.True(zones.TryGetValue("SunkenCatacombs", out ZoneDefinition? catacombs));
+        Assert.True(catacombs!.IsSubterranean);
+        ZoneComponent component = ZoneLoaderService.CreateZoneComponent(catacombs);
+
+        Assert.True(component.IsSubterranean);
+        Assert.Equal(240f, RenderSystem.GetLightRadius(in component, isLanternLit: true), 3);
+        Assert.Equal(RenderSystem.SubterraneanUnlitLightRadius, RenderSystem.GetLightRadius(in component, isLanternLit: false), 3);
+        Assert.Equal(40f, RenderSystem.SubterraneanUnlitLightRadius, 3);
+
+        foreach (string zoneId in new[] { "VaelmoorCamp", "CursedWoods", "AshSwamp" })
+        {
+            Assert.False(zones[zoneId].IsSubterranean, $"Zone '{zoneId}' must not be subterranean.");
         }
     }
 

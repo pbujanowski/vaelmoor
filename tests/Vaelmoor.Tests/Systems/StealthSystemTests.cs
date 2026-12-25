@@ -163,6 +163,20 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
+    public void UnlitLanternRaisesDreadFasterInASubterraneanZone()
+    {
+        int player = CreatePlayer(Vector2.Zero, ZoneKind.Dark, isSubterranean: true);
+
+        Step(1f);
+
+        Assert.Equal(
+            StealthSystem.DreadRisePerSecond * StealthSystem.SubterraneanDreadMultiplier,
+            StatsOf(player).CurrentDread,
+            3);
+        Assert.Equal(1.75f, StealthSystem.SubterraneanDreadMultiplier, 3);
+    }
+
+    [Fact]
     public void PlayerWithoutAZoneDoesNotGainDread()
     {
         int player = CreatePlayer(Vector2.Zero, zoneKind: null, dread: 40f);
@@ -379,7 +393,8 @@ public sealed class StealthSystemTests
         ZoneKind? zoneKind = ZoneKind.Dark,
         float dread = 0f,
         float health = 100f,
-        bool isLanternLit = false)
+        bool isLanternLit = false,
+        bool isSubterranean = false)
     {
         int player = _entities.CreateEntity();
 
@@ -406,7 +421,8 @@ public sealed class StealthSystemTests
                 kind,
                 "zone/woods/ground",
                 "world/wall",
-                "ambient/woods"));
+                "ambient/woods",
+                isSubterranean: isSubterranean));
         }
 
         return player;

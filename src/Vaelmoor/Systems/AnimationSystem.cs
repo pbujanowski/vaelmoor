@@ -778,6 +778,7 @@ public static class DirectionalSpriteRules
         "enemy_cursedstag",
         "enemy_cultistacolyte",
         "enemy_swamplurker",
+        "enemy_boneshieldbearer",
         "enemy_shadowstalker",
         "npc_warden",
         "npc_quartermaster",
