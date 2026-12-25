@@ -79,6 +79,14 @@
         { "itemId": "CorruptedIron", "minQuantity": 2, "maxQuantity": 4, "chance": 1.0 },
         { "itemId": "Gold", "minQuantity": 50, "maxQuantity": 80, "chance": 1.0 }
       ]
+    },
+    {
+      "id": "CryptWardenDrops",
+      "drops": [
+        { "itemId": "BrazierWick", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
+        { "itemId": "CorruptedIron", "minQuantity": 2, "maxQuantity": 4, "chance": 1.0 },
+        { "itemId": "Gold", "minQuantity": 40, "maxQuantity": 70, "chance": 1.0 }
+      ]
     }
   ]
 }

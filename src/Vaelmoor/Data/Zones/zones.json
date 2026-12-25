@@ -148,6 +148,7 @@
     {
       "id": "SunkenCatacombs",
       "kind": "Dark",
+      "bossEnemyId": "CryptWarden",
       "mapPath": "Maps/sunken_catacombs.png",
       "groundTextureKey": "zone_swamp_ground",
       "wallTextureKey": "wall_swamp",

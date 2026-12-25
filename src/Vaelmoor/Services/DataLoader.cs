@@ -550,6 +550,11 @@ public static partial class DataLoader
             return "boss_mire_sovereign";
         }
 
+        if (string.Equals((enemyId ?? string.Empty).Trim(), "CryptWarden", StringComparison.OrdinalIgnoreCase))
+        {
+            return "boss_crypt_warden";
+        }
+
         return EnemyTextureKeyPrefix + (enemyId ?? string.Empty).Trim().ToLowerInvariant();
     }
 
@@ -591,7 +596,8 @@ public static partial class DataLoader
         int colliderWidth = EnemyColliderWidth;
         int colliderHeight = EnemyColliderHeight;
 
-        if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase))
         {
             colliderWidth = 48;
             colliderHeight = 40;
@@ -630,6 +636,10 @@ public static partial class DataLoader
         if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase))
         {
             entities.AddComponent(enemy, new BossComponent("boss.mire_sovereign.name"));
+        }
+        else if (string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase))
+        {
+            entities.AddComponent(enemy, new BossComponent("boss.crypt_warden.name"));
         }
 
         return enemy;

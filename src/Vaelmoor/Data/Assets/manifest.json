@@ -71,6 +71,10 @@
       "path": "Audio/bgm_ash_swamp.ogg"
     },
     {
+      "key": "boss_crypt_warden",
+      "path": "Sprites/boss_crypt_warden.png"
+    },
+    {
       "key": "boss_mire_sovereign",
       "path": "Sprites/boss_mire_sovereign.png"
     },
@@ -249,6 +253,10 @@
     {
       "key": "icon_blackwood_wolf_fang",
       "path": "Sprites/icon_blackwood_wolf_fang.png"
+    },
+    {
+      "key": "icon_brazier_wick",
+      "path": "Sprites/icon_brazier_wick.png"
     },
     {
       "key": "icon_corrupted_iron",

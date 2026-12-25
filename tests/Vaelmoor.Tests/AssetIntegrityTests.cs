@@ -61,6 +61,7 @@ public sealed class AssetIntegrityTests
         "enemy_swamplurker",
         "enemy_shadowstalker",
         "enemy_boneshieldbearer",
+        "boss_crypt_warden",
         "boss_mire_sovereign",
         "npc_warden",
         "npc_quartermaster",
@@ -840,6 +841,100 @@ public sealed class AssetIntegrityTests
             }
         }
     }
+
+    [Fact]
+    public void CryptWardenSheetPasses1536x256PaletteAndAnchorValidation()
+    {
+        const string key = "boss_crypt_warden";
+        Assert.True(Manifest.TryGet(key, out AssetEntry entry), "Crypt Warden sprite is missing from the manifest.");
+        Assert.Equal(AssetKind.Texture, entry.Kind);
+        PngHeader header = ReadPngHeader(ResolvePath(entry));
+        Assert.Equal(1536, header.Width);
+        Assert.Equal(256, header.Height);
+        ValidateSheetSpriteHeadersAndAnchor(key, BossSpriteSheetRules.FrameCount, BossSpriteSheetRules.FrameSize, isBoss: true);
+
+        Color[] pixels = ReadSpritePixels(key, ResolvePath(entry), out int width, out int height);
+        Assert.Equal(1536, width);
+        Assert.Equal(256, height);
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                Assert.True(pixel.A == 255, $"Crypt Warden sheet has semi-transparent alpha {pixel.A} at ({x},{y}).");
+                Assert.True(
+                    NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                    $"Crypt Warden sheet has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at ({x},{y}).");
+            }
+        }
+    }
+
+    [Fact]
+    public void BrazierWickReducesOilDrainByTwentyPercentWithZeroAllocations()
+    {
+        EntityManager entities = new();
+        IdleInputSource source = new();
+        InputService input = new(source);
+        EventBus events = new();
+        StealthSystem stealth = new(entities, input, events: events);
+
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(player, new VelocityComponent(180f));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            LanternFuel = 100f,
+        });
+        entities.AddComponent(player, new StealthComponent(isLanternLit: true));
+        InventoryComponent inventory = new();
+        inventory.Items.Add(new InventorySlot("BrazierWick", 1));
+        entities.AddComponent(player, inventory);
+
+        for (int warmup = 0; warmup < 5; warmup++)
+        {
+            input.Update();
+            stealth.Update(FrameTime);
+        }
+
+        float fuelBefore = entities.GetPool<StatsComponent>().Get(player).LanternFuel;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            input.Update();
+            stealth.Update(FrameTime);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        float drained = fuelBefore - entities.GetPool<StatsComponent>().Get(player).LanternFuel;
+        float expectedDrain = StealthSystem.LanternFuelDrainPerSecond * StealthSystem.BrazierWickDrainMultiplier;
+
+        Assert.Equal(0L, allocated);
+        Assert.Equal(expectedDrain, drained, 3);
+        Assert.False(string.IsNullOrEmpty(StealthSystem.BrazierWickItemId));
+
+        // Stacks cleanly with the Lantern of Dawn efficiency multiplier.
+        entities.GetPool<StatsComponent>().Get(player).LanternFuelEfficiencyMultiplier = 1.35f;
+        entities.GetPool<StatsComponent>().Get(player).LanternFuel = 100f;
+        input.Update();
+        stealth.Update(10f);
+        float expectedStacked = 100f - (StealthSystem.LanternFuelDrainPerSecond * 10f * StealthSystem.BrazierWickDrainMultiplier / 1.35f);
+        Assert.Equal(expectedStacked, entities.GetPool<StatsComponent>().Get(player).LanternFuel, 3);
+    }
+
+    private const float FrameTime = 1f / 60f;
 
     [Fact]
     public void SunkenCatacombsAppliesHeightenedDarknessWhenUnlit()
@@ -2024,6 +2119,19 @@ public sealed class AssetIntegrityTests
         }
 
         return -1;
+    }
+
+    private sealed class IdleInputSource : IInputSource
+    {
+        public InputSnapshot Poll()
+        {
+            return new InputSnapshot
+            {
+                Keyboard = default,
+                Mouse = default,
+                GamePad = default,
+            };
+        }
     }
 
     private readonly record struct PngHeader(int Width, int Height, int BitDepth, int ColorType, int Interlace);

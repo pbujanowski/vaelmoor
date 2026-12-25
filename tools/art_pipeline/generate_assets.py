@@ -2354,6 +2354,76 @@ def draw_boss_mire_sovereign() -> Canvas:
     return c
 
 
+def draw_boss_crypt_warden() -> Canvas:
+    """Crypt Warden mini-boss (T18.3): hooded ossuary plate, ember brazier core, wick blade."""
+    c = Canvas(BOSS_SIZE)
+
+    # Tattered grave-shroud and broad crypt-plate torso.
+    c.poly(
+        [
+            (70, 86),
+            (186, 86),
+            (198, 162),
+            (172, 200),
+            (146, 176),
+            (128, 204),
+            (110, 176),
+            (84, 200),
+            (58, 162),
+        ],
+        ASH_DARK,
+    )
+    c.ellipse(128, 114, 58, 54, SLATE)
+    c.ellipse(128, 98, 48, 34, STONE_DARK)
+
+    # Heavy stone pauldrons with bone rivets.
+    c.ellipse(74, 94, 25, 19, STONE)
+    c.ellipse(182, 94, 25, 19, STONE)
+    c.ellipse(74, 90, 16, 11, STONE_LIGHT)
+    c.ellipse(182, 90, 16, 11, STONE_LIGHT)
+
+    # Chained arms ending in gauntlets.
+    c.rect(44, 96, 68, 188, SLATE)
+    c.rect(188, 96, 212, 188, SLATE)
+    c.rect(40, 182, 68, 206, STEEL_DARK)
+    c.rect(188, 182, 216, 206, STEEL_DARK)
+    for cx in (44, 54, 64, 192, 202, 212):
+        c.poly([(cx - 3, 204), (cx, 216), (cx + 3, 204)], BONE)
+
+    # Pillar legs grounded at the foot anchor y=216.
+    c.rect(96, 164, 118, 208, STEEL_DARK)
+    c.rect(138, 164, 160, 208, STEEL_DARK)
+    c.rect(90, 204, 120, 216, STONE_DARK)
+    c.rect(136, 204, 166, 216, STONE_DARK)
+
+    # Hooded skull face beneath a broken crypt helm.
+    c.ellipse(128, 66, 28, 30, ASH_DARK)
+    c.ellipse(128, 72, 22, 24, BONE_DARK)
+    c.ellipse(128, 80, 14, 14, BONE)
+    c.rect(120, 66, 126, 71, EMBER_CORE)
+    c.rect(130, 66, 136, 71, EMBER_CORE)
+    c.line(128, 42, 128, 54, BONE, 6)
+    c.line(108, 48, 118, 40, BONE_DARK, 5)
+    c.line(148, 48, 138, 40, BONE_DARK, 5)
+
+    # Ribcage plates around a burning brazier core in the chest.
+    for y in (104, 118, 132, 146):
+        c.rect(96, y, 160, y + 6, BONE_DARK)
+        c.rect(100, y, 156, y + 3, BONE)
+    c.ellipse(128, 124, 18, 22, ASH_DARK)
+
+    c.shade()
+    c.outline(thickness=2)
+
+    # Ember eyes and brazier core survive the outline.
+    c.rect(118, 66, 124, 71, AMBER_LIGHT)
+    c.rect(132, 66, 138, 71, AMBER_LIGHT)
+    c.ellipse(128, 124, 12, 15, CRIMSON)
+    c.ellipse(128, 124, 7, 9, AMBER)
+    c.ellipse(128, 124, 3, 5, EMBER_CORE)
+    return c
+
+
 # ---------------------------------------------------------------------------
 # Detached weapon & shield overlays (64x64, grip pivot centered at 32, 32)
 # ---------------------------------------------------------------------------
@@ -2904,6 +2974,21 @@ def draw_icon_lantern_of_dawn() -> Canvas:
     c.rect(25, 37, 39, 39, BONE_DARK)
     c.rect(22, 50, 42, 54, STEEL_DARK)
     c.ellipse(32, 38, 4, 4, AMBER_LIGHT)
+    return _clean_icon(c)
+
+
+def draw_icon_brazier_wick() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Braided charred wick with a glowing ember tip.
+    c.ellipse(32, 52, 15, 5, ASH_DARK)
+    c.ellipse(32, 50, 12, 4, SLATE)
+    c.line(22, 48, 38, 40, WOOD_DARK, 5)
+    c.line(26, 44, 42, 40, WOOD, 4)
+    c.line(28, 46, 38, 26, ASH_DARK, 6)
+    c.line(36, 42, 26, 24, SLATE, 5)
+    c.rect(28, 18, 36, 30, ASH_DARK)
+    c.ellipse(32, 18, 6, 8, AMBER)
+    c.ellipse(32, 17, 3, 5, EMBER_CORE)
     return _clean_icon(c)
 
 
@@ -4575,6 +4660,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
         accent=AMBER,
     )
     sprites["boss_mire_sovereign"] = build_boss_sheet(draw_boss_mire_sovereign)
+    sprites["boss_crypt_warden"] = build_boss_sheet(draw_boss_crypt_warden)
     add_humanoid(
         "npc_warden",
         cloak=SLATE,
@@ -4686,6 +4772,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["icon_mireheart_relic"] = draw_icon_mireheart_relic()
     sprites["icon_bandit_ledger"] = draw_icon_bandit_ledger()
     sprites["icon_lantern_of_dawn"] = draw_icon_lantern_of_dawn()
+    sprites["icon_brazier_wick"] = draw_icon_brazier_wick()
     sprites["icon_gold"] = draw_icon_gold()
     sprites["icon_shattered_navigators_compass"] = draw_icon_shattered_navigators_compass()
     sprites["icon_blackwood_wolf_fang"] = draw_icon_blackwood_wolf_fang()
