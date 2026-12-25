@@ -132,4 +132,4 @@
 - [x] **T18.1:** Sunken Catacombs Map, Zone Definition & One-Way Camp Shortcut
 - [x] **T18.2:** Deep-Darkness Visibility Penalty & Bone Shieldbearer Enemy
 - [x] **T18.3:** Crypt Warden Mini-Boss & Dawn-Oil Lantern Upgrade
-- [ ] **V5:** Phase 16–18 Game Feel, Dark Magic & Sunken Catacombs Audit
+- [x] **V5:** Phase 16–18 Game Feel, Dark Magic & Sunken Catacombs Audit
