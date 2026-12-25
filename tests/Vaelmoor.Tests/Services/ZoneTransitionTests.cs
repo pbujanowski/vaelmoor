@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 using Vaelmoor;
 using Vaelmoor.Components;
@@ -257,7 +258,7 @@ public sealed class ZoneTransitionTests
 
         Assert.Equal("VaelmoorCamp", service.ActiveZoneId);
         Assert.Equal(campfirePoint, _entities.GetPool<TransformComponent>().Get(player).Position);
-        Assert.Equal(1, _entities.GetPool<ZonePortalComponent>().Entities.Length);
+        Assert.Equal(2, _entities.GetPool<ZonePortalComponent>().Entities.Length);
         Assert.Equal(1, _entities.GetPool<CampfireComponent>().Entities.Length);
         Assert.Equal("zone_camp_ground", service.ActiveFloorLayer!.GroundTextureKey);
     }
@@ -422,6 +423,117 @@ public sealed class ZoneTransitionTests
     }
 
     [Fact]
+    public void SunkenCatacombsLoadsAndItsPortalsResolveSpawnPointsBothWays()
+    {
+        List<string> warnings = new();
+        ZoneTransitionService service = CreateService(LoadShippedLayout, warnings.Add);
+        int player = CreatePlayer(Vector2.Zero);
+
+        Assert.True(service.LoadZone("CursedWoods", "default", player));
+        Assert.True(MovePlayerOntoPortal(player, "SunkenCatacombs"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+
+        Assert.Equal("SunkenCatacombs", service.ActiveZoneId);
+        Assert.Equal(36, service.ActiveLayout.Width);
+        Assert.Equal(28, service.ActiveLayout.Height);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 2, 14),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+
+        Assert.True(MovePlayerOntoPortal(player, "CursedWoods"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+
+        Assert.Equal("CursedWoods", service.ActiveZoneId);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 20, 3),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+
+        Assert.True(MovePlayerOntoPortal(player, "SunkenCatacombs"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+        Assert.True(MovePlayerOntoPortal(player, "VaelmoorCamp"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+
+        Assert.Equal("VaelmoorCamp", service.ActiveZoneId);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 4, 8),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void SunkenCatacombsShortcutGateOpensFromTheCatacombsSide()
+    {
+        List<string> warnings = new();
+        ZoneTransitionService service = CreateService(LoadShippedLayout, warnings.Add);
+        int player = CreatePlayer(Vector2.Zero);
+        _entities.GetPool<StatsComponent>().Get(player).CurrentHealth = 100f;
+        Assert.True(service.LoadZone("SunkenCatacombs", "from_camp", player));
+
+        ComponentPool<WorldPropComponent> propPool = _entities.GetPool<WorldPropComponent>();
+        int gate = EntityManager.InvalidEntity;
+
+        for (int i = 0; i < propPool.Entities.Length; i++)
+        {
+            int candidate = propPool.Entities[i];
+
+            if (propPool.Get(candidate).Kind == WorldPropKind.OneWayGate
+                && propPool.Get(candidate).PropId == "SunkenCatacombsGate")
+            {
+                gate = candidate;
+                break;
+            }
+        }
+
+        Assert.NotEqual(EntityManager.InvalidEntity, gate);
+
+        FakeInputSource source = new();
+        InputService input = new(source);
+        WorldPropSystem worldProps = new(_entities, _events, input);
+        Vector2 gatePosition = _entities.GetPool<TransformComponent>().Get(gate).Position;
+        ComponentPool<TransformComponent> transforms = _entities.GetPool<TransformComponent>();
+
+        // Approaching from the camp portal side stays locked and only reports the locked message.
+        transforms.Get(player).Position = gatePosition + new Vector2(40f, 0f);
+        transforms.Get(player).FacingDirection = -Vector2.UnitX;
+        PressInteract(source, input, worldProps);
+
+        Assert.False(propPool.Get(gate).IsOpen);
+        Assert.True(_entities.GetPool<ColliderComponent>().Get(gate).IsSolid);
+        Assert.False(worldProps.IsShortcutUnlocked("SunkenCatacombsGate"));
+        Assert.Equal(WorldPropMessageKind.GateLocked, worldProps.LastMessageKind);
+
+        // Approaching from inside the Catacombs opens the shortcut permanently.
+        transforms.Get(player).Position = gatePosition - new Vector2(40f, 0f);
+        transforms.Get(player).FacingDirection = Vector2.UnitX;
+        PressInteract(source, input, worldProps);
+
+        Assert.True(propPool.Get(gate).IsOpen);
+        Assert.False(_entities.GetPool<ColliderComponent>().Get(gate).IsSolid);
+        Assert.True(worldProps.IsShortcutUnlocked("SunkenCatacombsGate"));
+        Assert.Equal(WorldPropMessageKind.GateUnlocked, worldProps.LastMessageKind);
+
+        // The camp-side gate with the same shortcut id opens after the shortcut is unlocked.
+        Assert.True(service.LoadZone("VaelmoorCamp", "from_catacombs", player));
+        worldProps.Update(0f);
+        ComponentPool<WorldPropComponent> campProps = _entities.GetPool<WorldPropComponent>();
+        bool foundCampGate = false;
+
+        for (int i = 0; i < campProps.Entities.Length; i++)
+        {
+            WorldPropComponent prop = campProps.Get(campProps.Entities[i]);
+
+            if (prop.Kind == WorldPropKind.OneWayGate && prop.PropId == "SunkenCatacombsGate")
+            {
+                foundCampGate = true;
+                Assert.True(prop.IsOpen);
+            }
+        }
+
+        Assert.True(foundCampGate);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
     public void RenderSystemCollectsVisibleGroundDecorWithZeroHeapAllocations()
     {
         FloorDecorSprite[] decor = new FloorDecorSprite[64];
@@ -449,14 +561,44 @@ public sealed class ZoneTransitionTests
         Assert.Equal(0, allocated);
     }
 
-    private ZoneTransitionService CreateService(Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null)
+    private ZoneTransitionService CreateService(
+        Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null,
+        Action<string>? warningSink = null)
     {
         return new ZoneTransitionService(
             _entities,
             _events,
             _zones,
             _enemies,
-            layoutLoader);
+            layoutLoader,
+            warningSink);
+    }
+
+    private static ZoneMapLayout? LoadShippedLayout(ZoneDefinition zone)
+    {
+        string rawPath = Path.Combine(
+            AppContext.BaseDirectory,
+            AssetManager.ContentFolderName,
+            AssetManifest.RawContentFolderName,
+            zone.MapPath);
+        string path = File.Exists(rawPath) ? rawPath : Path.Combine(AppContext.BaseDirectory, zone.MapPath);
+
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        Color[] pixels = PngMapReader.Read(path, out int width, out int height);
+        return ZoneLoaderService.ParseLayout(pixels, width, height);
+    }
+
+    private static void PressInteract(FakeInputSource source, InputService input, WorldPropSystem system)
+    {
+        source.Keyboard = new KeyboardState(Keys.E);
+        input.Update();
+        system.Update(0f);
+        source.Keyboard = new KeyboardState();
+        input.Update();
     }
 
     /// <summary>Floor layout with two red enemy pixels, so a zone spawns enemies without a PNG.</summary>
@@ -521,5 +663,46 @@ public sealed class ZoneTransitionTests
         int portal = _entities.GetPool<ZonePortalComponent>().Entities[0];
         _entities.GetPool<TransformComponent>().Get(player).Position =
             _entities.GetPool<TransformComponent>().Get(portal).Position;
+    }
+
+    /// <summary>Moves the player onto the first portal that targets the given zone.</summary>
+    private bool MovePlayerOntoPortal(int player, string targetZoneId)
+    {
+        ComponentPool<ZonePortalComponent> portals = _entities.GetPool<ZonePortalComponent>();
+
+        for (int i = 0; i < portals.Entities.Length; i++)
+        {
+            int portal = portals.Entities[i];
+
+            if (portals.Get(portal).TargetZoneId != targetZoneId)
+            {
+                continue;
+            }
+
+            _entities.GetPool<TransformComponent>().Get(player).Position =
+                _entities.GetPool<TransformComponent>().Get(portal).Position;
+            return true;
+        }
+
+        return false;
+    }
+
+    private sealed class FakeInputSource : IInputSource
+    {
+        public KeyboardState Keyboard { get; set; }
+
+        public MouseState Mouse { get; set; }
+
+        public GamePadState GamePad { get; set; }
+
+        public InputSnapshot Poll()
+        {
+            return new InputSnapshot
+            {
+                Keyboard = Keyboard,
+                Mouse = Mouse,
+                GamePad = GamePad,
+            };
+        }
     }
 }
