@@ -14,7 +14,8 @@
       "unlitLightRadius": 90,
       "entryPoints": {
         "default": { "x": 10, "y": 9 },
-        "from_woods": { "x": 17, "y": 8 }
+        "from_woods": { "x": 17, "y": 8 },
+        "from_catacombs": { "x": 4, "y": 8 }
       },
       "campfires": [
         { "id": "CampOfVaelmoor", "x": 10, "y": 6 }
@@ -23,7 +24,8 @@
         { "kind": "GuardPost", "x": 10, "y": 2 },
         { "kind": "MerchantStall", "x": 13, "y": 8 },
         { "kind": "AlchemyTable", "x": 15, "y": 12 },
-        { "kind": "LoreTablet", "x": 6, "y": 10, "loreKey": "lore.camp.ledgerScrap" }
+        { "kind": "LoreTablet", "x": 6, "y": 10, "loreKey": "lore.camp.ledgerScrap" },
+        { "kind": "OneWayGate", "x": 5, "y": 8, "shortcutId": "SunkenCatacombsGate", "side": "right" }
       ],
       "decor": [
         { "TextureKey": "decor_camp_cobbles", "x": 12, "y": 7 },
@@ -43,7 +45,8 @@
         { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "x": 12, "y": 5, "secondaryX": 11, "secondaryY": 6, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 5 }
       ],
       "portals": [
-        { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false }
+        { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false },
+        { "x": 2, "y": 8, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_camp", "requiresInteract": false }
       ]
     },
     {
@@ -64,7 +67,8 @@
       "entryPoints": {
         "default": { "x": 3, "y": 12 },
         "from_camp": { "x": 2, "y": 12 },
-        "from_swamp": { "x": 37, "y": 12 }
+        "from_swamp": { "x": 37, "y": 12 },
+        "from_catacombs": { "x": 20, "y": 3 }
       },
       "campfires": [
         { "id": "WoodsWatchfire", "x": 20, "y": 12 }
@@ -90,7 +94,8 @@
       "npcs": [],
       "portals": [
         { "x": 0, "y": 12, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_woods", "requiresInteract": false },
-        { "x": 39, "y": 12, "targetZoneId": "AshSwamp", "targetEntryTag": "from_woods", "requiresInteract": false, "prerequisiteQuestId": "GatherGraveMoss" }
+        { "x": 39, "y": 12, "targetZoneId": "AshSwamp", "targetEntryTag": "from_woods", "requiresInteract": false, "prerequisiteQuestId": "GatherGraveMoss" },
+        { "x": 20, "y": 1, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_woods", "requiresInteract": false }
       ]
     },
     {
@@ -138,6 +143,54 @@
       "npcs": [],
       "portals": [
         { "x": 0, "y": 15, "targetZoneId": "CursedWoods", "targetEntryTag": "from_swamp", "requiresInteract": false }
+      ]
+    },
+    {
+      "id": "SunkenCatacombs",
+      "kind": "Dark",
+      "mapPath": "Maps/sunken_catacombs.png",
+      "groundTextureKey": "zone_swamp_ground",
+      "wallTextureKey": "wall_swamp",
+      "ambientAudioKey": "ambient_swamp",
+      "biomeTags": [ "Ruins", "Mire" ],
+      "enemyWeights": {
+        "Monster": 50,
+        "Human": 35,
+        "Beast": 15
+      },
+      "ambientDarkness": 0.8,
+      "lanternLightRadius": 240,
+      "unlitLightRadius": 80,
+      "entryPoints": {
+        "default": { "x": 2, "y": 14 },
+        "from_woods": { "x": 2, "y": 14 },
+        "from_camp": { "x": 33, "y": 14 }
+      },
+      "campfires": [
+        { "id": "CatacombsEmbers", "x": 17, "y": 14 }
+      ],
+      "props": [
+        { "kind": "OneWayGate", "x": 31, "y": 14, "shortcutId": "SunkenCatacombsGate", "side": "right" }
+      ],
+      "decor": [],
+      "coverProps": [
+        { "kind": "RuinedPillar", "x": 8, "y": 4 },
+        { "kind": "RuinedPillar", "x": 3, "y": 6 },
+        { "kind": "RuinedPillar", "x": 8, "y": 23 },
+        { "kind": "RuinedPillar", "x": 3, "y": 21 },
+        { "kind": "RuinedPillar", "x": 28, "y": 4 },
+        { "kind": "RuinedPillar", "x": 31, "y": 7 },
+        { "kind": "RuinedPillar", "x": 28, "y": 23 },
+        { "kind": "RuinedPillar", "x": 31, "y": 21 },
+        { "kind": "RuinedPillar", "x": 14, "y": 8 },
+        { "kind": "RuinedPillar", "x": 22, "y": 8 },
+        { "kind": "RuinedPillar", "x": 12, "y": 20 },
+        { "kind": "RuinedPillar", "x": 21, "y": 18 }
+      ],
+      "npcs": [],
+      "portals": [
+        { "x": 0, "y": 14, "targetZoneId": "CursedWoods", "targetEntryTag": "from_catacombs", "requiresInteract": false },
+        { "x": 35, "y": 14, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_catacombs", "requiresInteract": false }
       ]
     }
   ]

@@ -31,10 +31,11 @@ public sealed class ZoneLoaderServiceTests : IDisposable
     {
         IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
 
-        Assert.Equal(3, zones.Count);
+        Assert.Equal(4, zones.Count);
         Assert.Equal(ZoneKind.Safe, zones["VaelmoorCamp"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["CursedWoods"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["AshSwamp"].Kind);
+        Assert.Equal(ZoneKind.Dark, zones["SunkenCatacombs"].Kind);
 
         foreach (ZoneDefinition zone in zones.Values)
         {
@@ -48,6 +49,7 @@ public sealed class ZoneLoaderServiceTests : IDisposable
         Assert.Equal("wall_camp", zones["VaelmoorCamp"].WallTextureKey);
         Assert.Equal("wall_woods", zones["CursedWoods"].WallTextureKey);
         Assert.Equal("wall_swamp", zones["AshSwamp"].WallTextureKey);
+        Assert.Equal("wall_swamp", zones["SunkenCatacombs"].WallTextureKey);
 
         Assert.Empty(zones["VaelmoorCamp"].EnemyWeights);
         Assert.True(zones["CursedWoods"].EnemyWeights[EnemyArchetype.Beast] > 0);
