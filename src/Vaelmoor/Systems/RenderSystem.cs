@@ -325,9 +325,17 @@ public sealed class RenderSystem : IDisposable
         return new Color(_darknessColor.R, _darknessColor.G, _darknessColor.B, alpha);
     }
 
+    /// <summary>Unlit visibility radius in world pixels of a subterranean zone (T18.2).</summary>
+    public const float SubterraneanUnlitLightRadius = 40f;
+
     /// <summary>Radius in world pixels of the clear light circle: the lit lantern radius or the unlit halo (T6.5).</summary>
     public static float GetLightRadius(in ZoneComponent zone, bool isLanternLit)
     {
+        if (!isLanternLit && zone.IsSubterranean)
+        {
+            return MathF.Min(MathF.Max(zone.UnlitLightRadius, 0f), SubterraneanUnlitLightRadius);
+        }
+
         return MathF.Max(isLanternLit ? zone.LanternLightRadius : zone.UnlitLightRadius, 0f);
     }
 

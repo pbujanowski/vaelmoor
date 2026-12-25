@@ -301,6 +301,8 @@
   "bestiary.mireGhoul.light": "Light burns their essence.",
   "bestiary.swampLurker.lore": "A lurker in the mire.",
   "bestiary.swampLurker.light": "Light stuns the lurker.",
+  "bestiary.boneShieldbearer.lore": "A grave-bound sentinel in ossuary plate, slow to move and harder to break.",
+  "bestiary.boneShieldbearer.light": "Light slips past the raised shield and cracks its brittle guard.",
   "bestiary.mireSovereign.lore": "The sovereign of the mire.",
   "bestiary.mireSovereign.light": "Light exposes its weak point.",
   "relic.shatteredNavigatorsCompass.name": "Shattered Navigator's Compass",

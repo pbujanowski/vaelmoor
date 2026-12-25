@@ -56,6 +56,9 @@ public sealed class ZoneDefinition
     /// <summary>Radius in pixels of the narrow visibility halo while the Lantern is unlit (T6.5).</summary>
     public float UnlitLightRadius { get; init; } = ZoneLoaderService.DefaultUnlitLightRadius;
 
+    /// <summary>True for deep subterranean zones: unlit visibility shrinks and Dread rises faster (T18.2).</summary>
+    public bool IsSubterranean { get; init; }
+
     /// <summary>
     /// Named arrival tiles, keyed by entry tag (for example <c>from_camp</c>) with a case-insensitive comparer.
     /// <c>default</c> is the fallback for every tag the zone does not name.
@@ -742,7 +745,8 @@ public static class ZoneLoaderService
             biomeTags,
             definition.AmbientDarkness,
             definition.LanternLightRadius,
-            definition.UnlitLightRadius);
+            definition.UnlitLightRadius,
+            definition.IsSubterranean);
     }
 
     /// <summary>
@@ -1841,6 +1845,7 @@ public static class ZoneLoaderService
             AmbientDarkness = Math.Clamp(dto.AmbientDarkness, 0f, 1f),
             LanternLightRadius = dto.LanternLightRadius > 0f ? dto.LanternLightRadius : DefaultLanternLightRadius,
             UnlitLightRadius = dto.UnlitLightRadius > 0f ? dto.UnlitLightRadius : DefaultUnlitLightRadius,
+            IsSubterranean = dto.IsSubterranean,
             EntryPoints = CopyEntryPoints(dto.EntryPoints, id, path, warn),
             Portals = CopyPortals(dto.Portals, id, path, warn),
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
@@ -2232,6 +2237,8 @@ public static class ZoneLoaderService
         public float LanternLightRadius { get; set; }
 
         public float UnlitLightRadius { get; set; }
+
+        public bool IsSubterranean { get; set; }
 
         public Dictionary<string, TileDto?>? EntryPoints { get; set; }
 

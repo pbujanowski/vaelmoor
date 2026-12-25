@@ -48,6 +48,9 @@ public struct ZoneComponent
     /// <summary>Radius in pixels of the narrow visibility halo when the Lantern is unlit (T6.5).</summary>
     public float UnlitLightRadius;
 
+    /// <summary>True for deep subterranean zones such as the Sunken Catacombs (T18.2).</summary>
+    public bool IsSubterranean;
+
     public ZoneComponent(
         string zoneId,
         ZoneKind kind,
@@ -57,7 +60,8 @@ public struct ZoneComponent
         string[]? biomeTags = null,
         float ambientDarkness = 0f,
         float lanternLightRadius = 260f,
-        float unlitLightRadius = 90f)
+        float unlitLightRadius = 90f,
+        bool isSubterranean = false)
     {
         ZoneId = zoneId ?? string.Empty;
         Kind = kind;
@@ -68,6 +72,7 @@ public struct ZoneComponent
         AmbientDarkness = Math.Clamp(ambientDarkness, 0f, 1f);
         LanternLightRadius = MathF.Max(lanternLightRadius, 0f);
         UnlitLightRadius = MathF.Max(unlitLightRadius, 0f);
+        IsSubterranean = isSubterranean;
     }
 
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>

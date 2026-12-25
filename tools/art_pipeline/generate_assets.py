@@ -1016,6 +1016,13 @@ def draw_humanoid(
         c.rect(83, 76, 95, 80, WOOD_DARK)
         c.rect(86, 80, 90, 85, LEATHER)
         c.rect(86, 85, 90, 87, AMBER)
+    elif weapon == "mace":
+        c.line(86, 88, 98, 44, WOOD_DARK, 4)
+        c.line(87, 86, 98, 46, WOOD, 1)
+        c.ellipse(99, 40, 8, 9, STEEL_DARK)
+        c.ellipse(99, 40, 6, 7, STEEL)
+        c.rect(95, 32, 103, 36, STEEL_LIGHT)
+        c.rect(88, 86, 92, 91, LEATHER)
     elif weapon == "dagger":
         c.line(87, 76, 97, 56, STEEL_LIGHT, 3)
         c.line(89, 76, 97, 58, STEEL, 1)
@@ -1123,6 +1130,13 @@ def _draw_humanoid_up(
         c.rect(83, 76, 95, 80, WOOD_DARK)
         c.rect(86, 80, 90, 85, LEATHER)
         c.rect(86, 85, 90, 87, AMBER)
+    elif weapon == "mace":
+        c.line(86, 88, 98, 44, WOOD_DARK, 4)
+        c.line(87, 86, 98, 46, WOOD, 1)
+        c.ellipse(99, 40, 8, 9, STEEL_DARK)
+        c.ellipse(99, 40, 6, 7, STEEL)
+        c.rect(95, 32, 103, 36, STEEL_LIGHT)
+        c.rect(88, 86, 92, 91, LEATHER)
     elif weapon == "dagger":
         c.line(87, 76, 97, 56, STEEL_LIGHT, 3)
         c.line(89, 76, 97, 58, STEEL, 1)
@@ -1232,6 +1246,13 @@ def _draw_humanoid_side(
         c.rect(73, 74, 85, 78, WOOD_DARK)
         c.rect(76, 78, 80, 83, LEATHER)
         c.rect(76, 83, 80, 85, AMBER)
+    elif weapon == "mace":
+        c.line(76, 88, 96, 44, WOOD_DARK, 4)
+        c.line(77, 86, 96, 46, WOOD, 1)
+        c.ellipse(97, 40, 8, 9, STEEL_DARK)
+        c.ellipse(97, 40, 6, 7, STEEL)
+        c.rect(93, 32, 101, 36, STEEL_LIGHT)
+        c.rect(78, 86, 82, 91, LEATHER)
     elif weapon == "dagger":
         c.line(78, 74, 92, 54, STEEL_LIGHT, 3)
         c.line(80, 74, 92, 56, STEEL, 1)
@@ -4075,6 +4096,7 @@ ENEMY_SHEET_STYLES = {
     "enemy_cursedstag": "quadruped",
     "enemy_mireghoul": "shambling",
     "enemy_swamplurker": "shambling",
+    "enemy_boneshieldbearer": "armed",
     "enemy_shadowstalker": "shambling",
     "enemy_deserterbandit": "armed",
     "enemy_banditarcher": "armed",
@@ -4538,6 +4560,20 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
         face=GHOUL,
     )
     add_character("enemy_swamplurker", draw_swamplurker)
+    add_humanoid(
+        "enemy_boneshieldbearer",
+        cloak=ASH_DARK,
+        body=BONE_DARK,
+        trim=BONE,
+        leg=ASH_DARK,
+        boot=(0x1F, 0x1C, 0x21),
+        head=BONE,
+        helmet=True,
+        shield=True,
+        weapon="mace",
+        face=BONE_DARK,
+        accent=AMBER,
+    )
     sprites["boss_mire_sovereign"] = build_boss_sheet(draw_boss_mire_sovereign)
     add_humanoid(
         "npc_warden",
