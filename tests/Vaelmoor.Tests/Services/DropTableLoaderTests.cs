@@ -29,7 +29,7 @@ public sealed class DropTableLoaderTests : IDisposable
         IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
         IReadOnlyDictionary<string, DropTableDefinition> tables = DropTableLoader.LoadDropTables();
 
-        Assert.Equal(8, tables.Count);
+        Assert.Equal(9, tables.Count);
 
         foreach (EnemyDefinition enemy in enemies.Values)
         {

@@ -261,6 +261,34 @@
       "biomeTags": [
         "Mire"
       ]
+    },
+    {
+      "id": "CryptWarden",
+      "archetype": "Monster",
+      "role": "Boss",
+      "groupBehavior": "Solo",
+      "attackPattern": "Slam",
+      "preferredRange": 56,
+      "retreatRange": 0,
+      "guardProbability": 0.5,
+      "comboHits": 1,
+      "level": 6,
+      "maxHealth": 400,
+      "strength": 18,
+      "dexterity": 7,
+      "vitality": 22,
+      "endurance": 16,
+      "moveSpeed": 62,
+      "aggroRange": 360,
+      "attackRange": 56,
+      "windupDuration": 0.85,
+      "activeDuration": 0.25,
+      "recoveryDuration": 1.05,
+      "xpReward": 220,
+      "dropTableId": "CryptWardenDrops",
+      "biomeTags": [
+        "Ruins"
+      ]
     }
   ]
 }

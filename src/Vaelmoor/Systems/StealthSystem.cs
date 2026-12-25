@@ -46,6 +46,12 @@ public sealed class StealthSystem : ISystem
     /// <summary>Lantern oil burnt per second while the lantern is lit (T6.4).</summary>
     public const float LanternFuelDrainPerSecond = 1.2f;
 
+    /// <summary>Oil drain multiplier while a <c>BrazierWick</c> is carried in the inventory (T18.3).</summary>
+    public const float BrazierWickDrainMultiplier = 0.8f;
+
+    /// <summary>Inventory item id of the Crypt Warden passive lantern upgrade (T18.3).</summary>
+    public const string BrazierWickItemId = "BrazierWick";
+
     /// <summary>Burn damage per second dealt to nearby monsters by a lantern relic (T8.4).</summary>
     public const float LanternBurnDamagePerSecond = 4f;
 
@@ -314,6 +320,11 @@ public sealed class StealthSystem : ISystem
             drain *= relic.LanternFuelConsumptionMultiplier;
         }
 
+        if (CarriesBrazierWick(player))
+        {
+            drain *= BrazierWickDrainMultiplier;
+        }
+
         stats.LanternFuel = MathF.Max(stats.LanternFuel - drain, 0f);
 
         if (stats.LanternFuel <= 0f)
@@ -322,6 +333,31 @@ public sealed class StealthSystem : ISystem
             stealth.IsLanternLit = false;
             PublishLanternUnavailable(player, LanternUnavailableReason.NoOil);
         }
+    }
+
+    /// <summary>
+    /// True when the player's inventory carries a Brazier Wick (T18.3). Scans the slot list in place with no
+    /// allocation so the lantern burn path stays zero-GC.
+    /// </summary>
+    private bool CarriesBrazierWick(int player)
+    {
+        if (!_inventories.TryGet(player, out InventoryComponent inventory))
+        {
+            return false;
+        }
+
+        System.Collections.Generic.List<InventorySlot> slots = inventory.Items;
+
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (slots[i].Quantity > 0
+                && string.Equals(slots[i].ItemId, BrazierWickItemId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void PublishLanternUnavailable(int player, LanternUnavailableReason reason)

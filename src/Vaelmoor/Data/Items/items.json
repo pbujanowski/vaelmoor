@@ -391,6 +391,14 @@
       "type": "QuestItem"
     },
     {
+      "id": "BrazierWick",
+      "nameKey": "item.brazierWick.name",
+      "descriptionKey": "item.brazierWick.description",
+      "iconKey": "icon_brazier_wick",
+      "spriteKey": "icon_brazier_wick",
+      "type": "QuestItem"
+    },
+    {
       "id": "Gold",
       "nameKey": "item.gold.name",
       "descriptionKey": "item.gold.description",
