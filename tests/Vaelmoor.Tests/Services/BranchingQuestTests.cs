@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
@@ -425,6 +427,137 @@ public sealed class BranchingQuestTests : IDisposable
         Assert.Equal("npc.campScout.greeting", interaction.Dialogue.TextKey);
         Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.LeaveOptionId);
         Assert.Empty(_service.ActiveQuests);
+    }
+
+    [Fact]
+    public void ShippedFinaleQuestNamesWardenAndOffersEndingBranches()
+    {
+        IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
+        QuestDefinition finale = quests["extinguishTheVoid"];
+
+        Assert.Equal("PurgeTheAshSwamp", finale.PrerequisiteQuestId);
+        Assert.True(finale.CompletesCampaign);
+        Assert.Equal(QuestObjectiveType.KillEnemy, Assert.Single(finale.Objectives).Type);
+        Assert.Equal("VoidShepherd", finale.Objectives[0].TargetId);
+        Assert.Equal(2, finale.Branches.Count);
+        Assert.All(finale.Branches, branch => Assert.Equal("Warden", branch.TargetNpcId));
+        Assert.Equal("ending_rekindle", Assert.Single(finale.Branches[0].WorldFlagSet));
+        Assert.Equal("ending_embrace_ash", Assert.Single(finale.Branches[1].WorldFlagSet));
+    }
+
+    [Fact]
+    public void ExtinguishTheVoidRecordsTheEndingAndDefersVictoryUntilTheWholeCampaignIsDone()
+    {
+        IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        using QuestService service = new(_entities, _events, quests, enemies);
+        using RunTelemetry telemetry = new(_entities, _events, service);
+        List<CampaignVictoryEvent> victories = new();
+        _events.Subscribe<CampaignVictoryEvent>(victories.Add);
+
+        int player = CreatePlayer();
+        Assert.True(service.RestoreCompletedQuest("GatherGraveMoss"));
+        Assert.True(service.RestoreCompletedQuest("PurgeTheAshSwamp"));
+        Assert.True(service.AcceptQuest("HeartOfTheMire"));
+        _events.Publish(new ItemCollectedEvent(player, "SwampHeart", 1));
+        Assert.True(service.TryResolveBranch(player, "HeartOfTheMire", "A"));
+        _events.Publish(new QuestCompletedEvent(player, "HeartOfTheMire", branchConfirmed: true));
+        Assert.Empty(victories);
+
+        Assert.True(service.AcceptQuest("extinguishTheVoid"));
+        Assert.Equal(QuestState.InProgress, service.GetState("extinguishTheVoid"));
+
+        int shepherd = _entities.CreateEntity();
+        _entities.AddComponent(shepherd, new StatsComponent("VoidShepherd", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 0f,
+            MaxHealth = 100f,
+        });
+        _events.Publish(new EntityDiedEvent(shepherd, player));
+        Assert.Equal(QuestState.ReadyToTurnIn, service.GetState("extinguishTheVoid"));
+
+        Assert.True(service.TryResolveBranch(player, "extinguishTheVoid", "B"));
+        Assert.Equal(QuestState.Completed, service.GetState("extinguishTheVoid"));
+        Assert.True(service.HasWorldFlag("ending_embrace_ash"));
+        Assert.False(service.HasWorldFlag("ending_rekindle"));
+
+        _events.Publish(new QuestCompletedEvent(player, "extinguishTheVoid", branchConfirmed: true));
+        CampaignVictoryEvent victory = Assert.Single(victories);
+        Assert.Equal(2, victory.QuestBranches);
+        Assert.True(telemetry.HasVictory);
+    }
+
+    [Fact]
+    public void EndingWorldFlagSurvivesSaveLoadAndResetsOnTheNextPilgrimage()
+    {
+        IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        using QuestService service = new(_entities, _events, quests, enemies);
+        int player = CreatePlayer();
+        Assert.True(service.RestoreCompletedQuest("GatherGraveMoss"));
+        Assert.True(service.RestoreCompletedQuest("PurgeTheAshSwamp"));
+        Assert.True(service.AcceptQuest("HeartOfTheMire"));
+        _events.Publish(new ItemCollectedEvent(player, "SwampHeart", 1));
+        Assert.True(service.TryResolveBranch(player, "HeartOfTheMire", "A"));
+        Assert.True(service.AcceptQuest("extinguishTheVoid"));
+        int shepherd = _entities.CreateEntity();
+        _entities.AddComponent(shepherd, new StatsComponent("VoidShepherd", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 0f,
+            MaxHealth = 100f,
+        });
+        _events.Publish(new EntityDiedEvent(shepherd, player));
+        Assert.True(service.TryResolveBranch(player, "extinguishTheVoid", "A"));
+
+        string saveDirectory = Path.Combine(Path.GetTempPath(), "vaelmoor-finale-save-" + Guid.NewGuid().ToString("N"));
+        InventoryService inventoryService = new(_entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        using SaveService saveService = new(_entities, service, inventoryService, saveDirectory);
+        Assert.True(saveService.Save(player));
+
+        SaveData saved = Assert.IsType<SaveData>(saveService.Load());
+        Assert.Contains("ending_rekindle", saved.WorldFlags);
+
+        using QuestService restoredQuests = new(_entities, _events, quests, enemies);
+        using SaveService restoredSave = new(_entities, restoredQuests, inventoryService, saveDirectory);
+        Assert.True(restoredSave.Apply(player, saved));
+        Assert.True(restoredQuests.HasWorldFlag("ending_rekindle"));
+
+        SaveData next = Assert.IsType<SaveData>(saveService.CreateNewGamePlusSave(saved));
+        Assert.Equal(1, next.NewGamePlusCycle);
+        Assert.Empty(next.WorldFlags);
+
+        if (Directory.Exists(saveDirectory))
+        {
+            Directory.Delete(saveDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EndingKeysExistInBothLocalizationCatalogues()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+        string[] keys =
+        {
+            "ui.victory.ending.rekindle.title",
+            "ui.victory.ending.rekindle.summary",
+            "ui.victory.ending.embraceAsh.title",
+            "ui.victory.ending.embraceAsh.summary",
+            "world.flag.ending_rekindle",
+            "world.flag.ending_embrace_ash",
+            "quest.extinguishTheVoid.title",
+            "quest.extinguishTheVoid.branch.rekindle.title",
+            "quest.extinguishTheVoid.branch.embraceAsh.title",
+        };
+
+        foreach (string language in new[] { "en", "pl" })
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, language + ".json")));
+
+            foreach (string key in keys)
+            {
+                Assert.True(document.RootElement.TryGetProperty(key, out _), $"Missing localization key '{key}' in {language}.json.");
+            }
+        }
     }
 
     private static int FindOption(IReadOnlyList<DialogueOption> options, string optionId)

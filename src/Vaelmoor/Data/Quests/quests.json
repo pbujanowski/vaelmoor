@@ -182,6 +182,51 @@
           "worldFlagSet": [ "heart_consumed" ]
         }
       ]
+    },
+    {
+      "id": "extinguishTheVoid",
+      "titleKey": "quest.extinguishTheVoid.title",
+      "descriptionKey": "quest.extinguishTheVoid.description",
+      "introDialogueKey": "quest.extinguishTheVoid.intro",
+      "inProgressDialogueKey": "quest.extinguishTheVoid.inProgress",
+      "turnInDialogueKey": "quest.extinguishTheVoid.turnIn",
+      "idleChatterKey": "quest.extinguishTheVoid.idle",
+      "prerequisiteQuestId": "PurgeTheAshSwamp",
+      "completesCampaign": true,
+      "objectives": [
+        { "type": "KillEnemy", "targetId": "VoidShepherd", "requiredCount": 1 }
+      ],
+      "rewards": {
+        "xp": 200,
+        "itemIds": []
+      },
+      "branches": [
+        {
+          "branchId": "A",
+          "titleKey": "quest.extinguishTheVoid.branch.rekindle.title",
+          "choicePromptKey": "quest.extinguishTheVoid.branch.rekindle.prompt",
+          "targetNpcId": "Warden",
+          "rewards": {
+            "xp": 0,
+            "itemIds": []
+          },
+          "worldFlagSet": [ "ending_rekindle" ]
+        },
+        {
+          "branchId": "B",
+          "titleKey": "quest.extinguishTheVoid.branch.embraceAsh.title",
+          "choicePromptKey": "quest.extinguishTheVoid.branch.embraceAsh.prompt",
+          "targetNpcId": "Warden",
+          "rewards": {
+            "xp": 0,
+            "itemIds": []
+          },
+          "modifiers": {
+            "allDamageMultiplier": 1.1
+          },
+          "worldFlagSet": [ "ending_embrace_ash" ]
+        }
+      ]
     }
   ]
 }

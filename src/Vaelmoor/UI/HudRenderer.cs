@@ -238,6 +238,8 @@ public sealed class HudRenderer : IDisposable
     private string _victoryZoneTimesLine = string.Empty;
     private string _victoryBranchesLine = string.Empty;
     private string _victoryFlagsLine = string.Empty;
+    private string _victoryEndingTitle = string.Empty;
+    private string _victoryEndingSummary = string.Empty;
 
     private int _victoryCycle;
     private int _victoryEnemies;
@@ -1131,6 +1133,8 @@ public sealed class HudRenderer : IDisposable
         BeginUiBatch(out Point viewport);
 
         int widest = Math.Max(MeasureTextWidth(_victoryTitleLabel), MeasureTextWidth(_victoryCycleLine));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryEndingTitle));
+        widest = Math.Max(widest, MeasureTextWidth(_victoryEndingSummary));
         widest = Math.Max(widest, MeasureTextWidth(_victoryEnemiesLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryParriesLine));
         widest = Math.Max(widest, MeasureTextWidth(_victoryTimeLine));
@@ -1143,7 +1147,8 @@ public sealed class HudRenderer : IDisposable
         widest = Math.Max(widest, MeasureTextWidth(_victoryActionMenuLabel));
 
         int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(360));
-        int panelHeight = (PanelPadding * 2) + (LineHeight * 13) + ScaleUi(16);
+        int endingLines = _victoryEndingTitle.Length > 0 ? 2 : 0;
+        int panelHeight = (PanelPadding * 2) + (LineHeight * (13 + endingLines)) + ScaleUi(16);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
         _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
@@ -1153,6 +1158,15 @@ public sealed class HudRenderer : IDisposable
         DrawText(_victoryTitleLabel, panel.X + ((panelWidth - MeasureTextWidth(_victoryTitleLabel)) / 2), y, _victoryTitleColor);
         y += LineHeight + ScaleUi(4);
         DrawText(_victoryCycleLine, panel.X + ((panelWidth - MeasureTextWidth(_victoryCycleLine)) / 2), y, _hintColor);
+
+        if (_victoryEndingTitle.Length > 0)
+        {
+            y += LineHeight + ScaleUi(4);
+            DrawText(_victoryEndingTitle, panel.X + ((panelWidth - MeasureTextWidth(_victoryEndingTitle)) / 2), y, _victoryTitleColor);
+            y += LineHeight;
+            DrawText(_victoryEndingSummary, panel.X + ((panelWidth - MeasureTextWidth(_victoryEndingSummary)) / 2), y, _labelColor);
+        }
+
         y += LineHeight + ScaleUi(8);
         DrawText(_victoryEnemiesLine, panel.X + PanelPadding, y, _labelColor);
         y += LineHeight;
@@ -1274,10 +1288,32 @@ public sealed class HudRenderer : IDisposable
         _victoryBranches = Math.Max(evt.QuestBranches, 0);
         _victoryZoneTimes = evt.ZoneTimeSummary ?? string.Empty;
         _victoryFlags = _quests.WorldFlags.Count;
+        ResolveVictoryEnding();
         _hasVictoryData = true;
         VictorySelectedAction = 0;
         _victoryRepeatTimer = 0f;
         FormatVictoryLines();
+    }
+
+    /// <summary>Picks the localized ending banner of the chosen finale branch (T19.3); empty when none was chosen.</summary>
+    private void ResolveVictoryEnding()
+    {
+        if (_quests.HasWorldFlag("ending_rekindle"))
+        {
+            _victoryEndingTitle = _localization.Get("ui.victory.ending.rekindle.title");
+            _victoryEndingSummary = _localization.Get("ui.victory.ending.rekindle.summary");
+            return;
+        }
+
+        if (_quests.HasWorldFlag("ending_embrace_ash"))
+        {
+            _victoryEndingTitle = _localization.Get("ui.victory.ending.embraceAsh.title");
+            _victoryEndingSummary = _localization.Get("ui.victory.ending.embraceAsh.summary");
+            return;
+        }
+
+        _victoryEndingTitle = string.Empty;
+        _victoryEndingSummary = string.Empty;
     }
 
     private void FormatVictoryLines()
@@ -1431,6 +1467,11 @@ public sealed class HudRenderer : IDisposable
         _victoryFlagsLabel = _localization.Get("ui.victory.worldFlags");
         _victoryActionNewGamePlusLabel = _localization.Get("ui.victory.action.newGamePlus");
         _victoryActionMenuLabel = _localization.Get("ui.victory.action.returnToMenu");
+
+        if (_hasVictoryData && _victoryEndingTitle.Length > 0)
+        {
+            ResolveVictoryEnding();
+        }
         _campfireRestedBannerLabel = _localization.Get("world.campfire.rested");
 
         if (_hasVictoryData)

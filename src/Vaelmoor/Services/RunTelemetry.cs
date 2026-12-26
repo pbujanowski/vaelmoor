@@ -547,24 +547,19 @@ public sealed class RunTelemetry : ISystem, IDisposable
             QuestBranchesResolved++;
         }
 
-        bool completesCampaign;
-        bool requiresBranch;
-
+        // The victory screen waits for every campaign quest, so the finale ending is chosen first (T19.3).
         if (_quests is not null)
         {
-            if (!_quests.TryGetDefinition(evt.QuestId, out QuestDefinition definition))
+            if (_quests.IsCampaignFinaleComplete)
             {
-                return;
+                PublishVictory();
             }
 
-            completesCampaign = definition.CompletesCampaign;
-            requiresBranch = definition.Branches.Count > 0;
+            return;
         }
-        else
-        {
-            completesCampaign = string.Equals(evt.QuestId, "HeartOfTheMire", StringComparison.OrdinalIgnoreCase);
-            requiresBranch = true;
-        }
+
+        bool completesCampaign = string.Equals(evt.QuestId, "HeartOfTheMire", StringComparison.OrdinalIgnoreCase);
+        bool requiresBranch = true;
 
         if (completesCampaign && (!requiresBranch || evt.BranchConfirmed))
         {

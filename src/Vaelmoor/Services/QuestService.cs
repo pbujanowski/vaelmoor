@@ -353,6 +353,38 @@ public sealed class QuestService : IDisposable
         }
     }
 
+    /// <summary>
+    /// True once every quest flagged <see cref="QuestDefinition.CompletesCampaign"/> was handed in (T19.3), so the
+    /// victory screen waits for the campaign finale instead of the first campaign quest.
+    /// </summary>
+    public bool IsCampaignFinaleComplete
+    {
+        get
+        {
+            if (_campaignQuests.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _campaignQuests.Length; i++)
+            {
+                QuestDefinition quest = _campaignQuests[i];
+
+                if (!_completedQuestIds.Contains(quest.Id))
+                {
+                    return false;
+                }
+
+                if (quest.Branches.Count > 0 && !_resolvedBranches.ContainsKey(quest.Id))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
     /// <summary>Number of quest definitions known to the service.</summary>
     public int QuestCount => _quests.Count;
 
