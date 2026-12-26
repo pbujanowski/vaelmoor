@@ -61,6 +61,7 @@ public sealed class AssetIntegrityTests
         "enemy_swamplurker",
         "enemy_shadowstalker",
         "enemy_boneshieldbearer",
+        "boss_ashen_inquisitor",
         "boss_crypt_warden",
         "boss_mire_sovereign",
         "npc_warden",
@@ -872,6 +873,40 @@ public sealed class AssetIntegrityTests
                 Assert.True(
                     NearestPaletteDistance(pixel) <= MaxPaletteDistance,
                     $"Crypt Warden sheet has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at ({x},{y}).");
+            }
+        }
+    }
+
+    [Fact]
+    public void AshenInquisitorSheetPasses1536x256PaletteAndAnchorValidation()
+    {
+        const string key = "boss_ashen_inquisitor";
+        Assert.True(Manifest.TryGet(key, out AssetEntry entry), "Ashen Inquisitor sprite is missing from the manifest.");
+        Assert.Equal(AssetKind.Texture, entry.Kind);
+        PngHeader header = ReadPngHeader(ResolvePath(entry));
+        Assert.Equal(1536, header.Width);
+        Assert.Equal(256, header.Height);
+        ValidateSheetSpriteHeadersAndAnchor(key, BossSpriteSheetRules.FrameCount, BossSpriteSheetRules.FrameSize, isBoss: true);
+
+        Color[] pixels = ReadSpritePixels(key, ResolvePath(entry), out int width, out int height);
+        Assert.Equal(1536, width);
+        Assert.Equal(256, height);
+
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+
+                if (pixel.A == 0)
+                {
+                    continue;
+                }
+
+                Assert.True(pixel.A == 255, $"Ashen Inquisitor sheet has semi-transparent alpha {pixel.A} at ({x},{y}).");
+                Assert.True(
+                    NearestPaletteDistance(pixel) <= MaxPaletteDistance,
+                    $"Ashen Inquisitor sheet has off-palette pixel ({pixel.R},{pixel.G},{pixel.B}) at ({x},{y}).");
             }
         }
     }

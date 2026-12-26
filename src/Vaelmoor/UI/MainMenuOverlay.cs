@@ -1390,6 +1390,7 @@ public sealed class MainMenuOverlay : IDisposable
             "CursedWoods" => _localization.Get("zone.CursedWoods"),
             "AshSwamp" => _localization.Get("zone.AshSwamp"),
             "SunkenCatacombs" => _localization.Get("zone.SunkenCatacombs"),
+            "CharredAbbey" => _localization.Get("zone.CharredAbbey"),
             _ => zoneId,
         };
     }

@@ -1028,6 +1028,7 @@ public static class EquipmentVisualRules
             "BanditLedger" => "icon_bandit_ledger",
             "LanternOfDawn" => "icon_lantern_of_dawn",
             "BrazierWick" => "icon_brazier_wick",
+            "AbbeySeal" => "icon_abbey_seal",
             "CinderCenser" => "icon_cinder_censer",
             "VoidIdol" => "icon_void_idol",
             "BloodChalice" => "icon_blood_chalice",

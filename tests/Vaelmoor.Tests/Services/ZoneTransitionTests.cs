@@ -258,7 +258,7 @@ public sealed class ZoneTransitionTests
 
         Assert.Equal("VaelmoorCamp", service.ActiveZoneId);
         Assert.Equal(campfirePoint, _entities.GetPool<TransformComponent>().Get(player).Position);
-        Assert.Equal(2, _entities.GetPool<ZonePortalComponent>().Entities.Length);
+        Assert.Equal(3, _entities.GetPool<ZonePortalComponent>().Entities.Length);
         Assert.Equal(1, _entities.GetPool<CampfireComponent>().Entities.Length);
         Assert.Equal("zone_camp_ground", service.ActiveFloorLayer!.GroundTextureKey);
     }
@@ -532,6 +532,128 @@ public sealed class ZoneTransitionTests
         Assert.True(foundCampGate);
         Assert.Empty(warnings);
     }
+
+    [Fact]
+    public void CharredAbbeyLoadsAndConnectsCampAndSunkenCatacombs()
+    {
+        List<string> warnings = new();
+        ZoneTransitionService service = CreateService(LoadShippedLayout, warnings.Add);
+        int player = CreatePlayer(Vector2.Zero);
+
+        Assert.True(service.LoadZone("VaelmoorCamp", "default", player));
+        Assert.True(MovePlayerOntoPortal(player, "CharredAbbey"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+
+        Assert.Equal("CharredAbbey", service.ActiveZoneId);
+        Assert.Equal(38, service.ActiveLayout.Width);
+        Assert.Equal(30, service.ActiveLayout.Height);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 19, 27),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+        Assert.True(service.ActiveLayout.CountSpawns(ZoneSpawnKind.Enemy) >= 6);
+
+        ZoneDefinition abbey = _zones["CharredAbbey"];
+        Assert.Equal(0.25f, abbey.AmbientDarkness, 3);
+        Assert.Equal("AshenInquisitor", abbey.BossEnemyId);
+        Assert.Contains(abbey.Props, prop => prop.Kind == WorldPropKind.OneWayGate && prop.ShortcutId == "CharredAbbeyGate");
+        Assert.Contains(abbey.Portals, portal => portal.TargetZoneId == "VaelmoorCamp");
+        Assert.Contains(abbey.Portals, portal => portal.TargetZoneId == "SunkenCatacombs");
+
+        ComponentPool<BossComponent> bosses = _entities.GetPool<BossComponent>();
+        Assert.NotEqual(0, bosses.Entities.Length);
+        bool foundInquisitor = false;
+
+        for (int i = 0; i < bosses.Entities.Length; i++)
+        {
+            if (bosses.Get(bosses.Entities[i]).BossNameKey == "boss.ashen_inquisitor.name")
+            {
+                foundInquisitor = true;
+            }
+        }
+
+        Assert.True(foundInquisitor);
+
+        Assert.True(MovePlayerOntoPortal(player, "VaelmoorCamp"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+        Assert.Equal("VaelmoorCamp", service.ActiveZoneId);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 10, 1),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+
+        Assert.True(service.LoadZone("CharredAbbey", "from_camp", player));
+        Assert.True(MovePlayerOntoPortal(player, "SunkenCatacombs"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+        Assert.Equal("SunkenCatacombs", service.ActiveZoneId);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 33, 14),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void AshenInquisitorEnragesSpeedAndLungesWhenTheLanternIsLit()
+    {
+        Assert.Equal(1.35f, AISystem.LanternEnrageSpeedMultiplier, 3);
+
+        (EntityManager entities, AISystem ai, int player, int enemy) =
+            CreateInquisitorScenario(lanternLit: false, new Vector2(300f, 0f));
+        ai.Update(FrameTime);
+        float calmSpeed = entities.GetPool<VelocityComponent>().Get(enemy).Velocity.Length();
+        Assert.Equal(entities.GetPool<VelocityComponent>().Get(enemy).BaseSpeed, calmSpeed, 3);
+
+        entities.GetPool<StealthComponent>().Get(player).IsLanternLit = true;
+        ai.Update(FrameTime);
+        float enragedSpeed = entities.GetPool<VelocityComponent>().Get(enemy).Velocity.Length();
+        Assert.Equal(calmSpeed * AISystem.LanternEnrageSpeedMultiplier, enragedSpeed, 3);
+
+        // At 180 px the calm Inquisitor only chases, while the enraged one starts its lunge early.
+        (EntityManager calmEntities, AISystem calmAi, _, int calmEnemy) =
+            CreateInquisitorScenario(lanternLit: false, new Vector2(180f, 0f));
+        calmAi.Update(FrameTime);
+        Assert.False(calmEntities.GetPool<AIComponent>().Get(calmEnemy).IsCharging);
+
+        (EntityManager litEntities, AISystem litAi, _, int litEnemy) =
+            CreateInquisitorScenario(lanternLit: true, new Vector2(180f, 0f));
+        litAi.Update(FrameTime);
+        AIComponent litAiState = litEntities.GetPool<AIComponent>().Get(litEnemy);
+        ActionStateComponent litAction = litEntities.GetPool<ActionStateComponent>().Get(litEnemy);
+        EnemyDefinition definition = DataLoader.LoadEnemies()["AshenInquisitor"];
+
+        Assert.True(litAiState.IsCharging);
+        Assert.Equal(AIState.Attack, litAiState.State);
+        Assert.Equal(definition.WindupDuration * AISystem.LanternEnrageAttackIntervalMultiplier, litAction.WindupDuration, 3);
+        Assert.Equal(definition.RecoveryDuration * AISystem.LanternEnrageAttackIntervalMultiplier, litAction.RecoveryDuration, 3);
+    }
+
+    private static (EntityManager Entities, AISystem AI, int Player, int Enemy) CreateInquisitorScenario(
+        bool lanternLit,
+        Vector2 playerOffset)
+    {
+        EntityManager entities = new();
+        EnemyDefinition definition = DataLoader.LoadEnemies()["AshenInquisitor"];
+
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(playerOffset));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new StealthComponent(isLanternLit: lanternLit));
+
+        int enemy = entities.CreateEntity();
+        entities.AddComponent(enemy, new TransformComponent(Vector2.Zero, Vector2.UnitX));
+        entities.AddComponent(enemy, new VelocityComponent(definition.MoveSpeed));
+        entities.AddComponent(enemy, new FactionComponent(definition.Faction, isUnaware: false));
+        entities.AddComponent(enemy, new StatsComponent("AshenInquisitor", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = definition.MaxHealth,
+            MaxHealth = definition.MaxHealth,
+        });
+        entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(enemy, DataLoader.CreateAIComponent(definition, Vector2.Zero));
+
+        return (entities, new AISystem(entities), player, enemy);
+    }
+
+    private const float FrameTime = 1f / 60f;
 
     [Fact]
     public void RenderSystemCollectsVisibleGroundDecorWithZeroHeapAllocations()

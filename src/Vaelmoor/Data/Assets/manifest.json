@@ -71,6 +71,10 @@
       "path": "Audio/bgm_ash_swamp.ogg"
     },
     {
+      "key": "boss_ashen_inquisitor",
+      "path": "Sprites/boss_ashen_inquisitor.png"
+    },
+    {
       "key": "boss_crypt_warden",
       "path": "Sprites/boss_crypt_warden.png"
     },
@@ -233,6 +237,10 @@
     {
       "key": "enemy_swamplurker_up",
       "path": "Sprites/enemy_swamplurker_up.png"
+    },
+    {
+      "key": "icon_abbey_seal",
+      "path": "Sprites/icon_abbey_seal.png"
     },
     {
       "key": "icon_archer_arrow",
