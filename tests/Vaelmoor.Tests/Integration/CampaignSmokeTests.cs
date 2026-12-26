@@ -126,23 +126,15 @@ public sealed class CampaignSmokeTests
         world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
         world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
 
-        CampaignVictoryEvent victory = Assert.Single(world.Victories);
-        Assert.Equal(0, victory.NewGamePlusCycle);
-        Assert.Equal(2, victory.EnemiesSlain);
-        Assert.Equal(1, victory.ParriesLanded);
-        Assert.True(victory.PlayTimeSeconds >= 12.5f);
-
-        Assert.True(world.Save.HasCompletedCampaign);
+        // The heart branch no longer ends the campaign; the Void Shepherd finale does (T19.3).
+        Assert.Empty(world.Victories);
+        Assert.False(world.Save.HasCompletedCampaign);
         Assert.Equal(0, world.Save.NewGamePlusCycle);
 
         SaveData snapshot = Assert.IsType<SaveData>(world.Save.Capture(world.Player, SwampZoneId));
-        Assert.True(snapshot.HasCompletedCampaign);
+        Assert.False(snapshot.HasCompletedCampaign);
         Assert.Equal(2, snapshot.EnemiesSlain);
         Assert.Equal(1, snapshot.ParriesLanded);
-
-        SaveData next = Assert.IsType<SaveData>(world.Save.CreateNewGamePlusSave(world.Player));
-        Assert.Equal(1, next.NewGamePlusCycle);
-        Assert.True(next.HasCompletedCampaign);
     }
 
     [Fact]
@@ -192,8 +184,8 @@ public sealed class CampaignSmokeTests
         Assert.Equal(1, hearts);
         Assert.True(world.Quests.TryResolveBranch(world.Player, "HeartOfTheMire", "B"));
         world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
-        Assert.Single(world.Victories);
-        Assert.True(world.Save.HasCompletedCampaign);
+        Assert.Empty(world.Victories);
+        Assert.False(world.Save.HasCompletedCampaign);
     }
 
     [Fact]

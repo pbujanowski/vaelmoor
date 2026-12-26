@@ -540,9 +540,10 @@ public sealed class EndToEndAuditTests
         Assert.True(world.Quests.TryResolveBranch(world.Player, "HeartOfTheMire", "A"));
         world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
         world.Events.Publish(new QuestCompletedEvent(world.Player, "HeartOfTheMire", branchConfirmed: true));
-        Assert.Single(world.Victories);
-        Assert.True(world.Save.HasCompletedCampaign);
-        Assert.Equal(0, world.Victories[0].NewGamePlusCycle);
+
+        // The Void Shepherd finale now gates the victory screen (T19.3).
+        Assert.Empty(world.Victories);
+        Assert.False(world.Save.HasCompletedCampaign);
 
         SaveData next = Assert.IsType<SaveData>(world.Save.CreateNewGamePlusSave(world.Player));
         Assert.Equal(1, next.NewGamePlusCycle);

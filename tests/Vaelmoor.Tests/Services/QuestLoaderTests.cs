@@ -26,13 +26,14 @@ public sealed class QuestLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
 
-        Assert.Equal(6, quests.Count);
+        Assert.Equal(7, quests.Count);
         Assert.True(quests.ContainsKey("HuntTheDireWolves"));
         Assert.True(quests.ContainsKey("PurgeTheAshSwamp"));
         Assert.True(quests.ContainsKey("BreakTheBandits"));
         Assert.True(quests.ContainsKey("CutOffTheCult"));
         Assert.True(quests.ContainsKey("GatherGraveMoss"));
         Assert.True(quests.ContainsKey("HeartOfTheMire"));
+        Assert.True(quests.ContainsKey("extinguishTheVoid"));
     }
 
     [Fact]
@@ -64,6 +65,13 @@ public sealed class QuestLoaderTests : IDisposable
         QuestDefinition heart = quests["HeartOfTheMire"];
         Assert.Equal("GatherGraveMoss", heart.PrerequisiteQuestId);
         Assert.True(heart.CompletesCampaign);
+
+        QuestDefinition finale = quests["extinguishTheVoid"];
+        Assert.Equal("PurgeTheAshSwamp", finale.PrerequisiteQuestId);
+        Assert.True(finale.CompletesCampaign);
+        Assert.Equal(QuestObjectiveType.KillEnemy, Assert.Single(finale.Objectives).Type);
+        Assert.Equal("VoidShepherd", finale.Objectives[0].TargetId);
+        Assert.Equal(2, finale.Branches.Count);
 
         QuestDefinition gather = quests["GatherGraveMoss"];
         QuestObjectiveDefinition collect = Assert.Single(gather.Objectives);
