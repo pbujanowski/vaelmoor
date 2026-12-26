@@ -11,8 +11,8 @@ namespace Vaelmoor.Tests.Services;
 
 public sealed class InputDeviceHudTests
 {
-    private static readonly string[] _keyboardPrompts = { "J", "K", "SPACE", "F", "C" };
-    private static readonly string[] _gamePadPrompts = { "X", "LB", "A / B", "RB", "RS" };
+    private static readonly string[] _keyboardPrompts = { "J", "K", "SPACE", "F", "" };
+    private static readonly string[] _gamePadPrompts = { "X", "LB", "A / B", "RB", "" };
 
     private readonly FakeInputSource _source = new();
     private readonly EventBus _events = new();
@@ -210,14 +210,15 @@ public sealed class InputDeviceHudTests
     public void ContextualRowShowsInteractOnlyWhenAnInteractableIsInReach()
     {
         ControlLegendCache legend = CreateLegend();
-        Assert.Equal("C", legend.Badges[(int)ControlLegendSlot.Contextual]);
-        Assert.Equal("Crouch", legend.Labels[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal("", legend.Badges[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal("", legend.Labels[(int)ControlLegendSlot.Contextual]);
 
         Assert.True(legend.SetInteractableInRange(true));
         legend.Refresh();
 
         Assert.Equal("E", legend.Badges[(int)ControlLegendSlot.Contextual]);
         Assert.Equal("Interact", legend.Labels[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal(ControlLegendCache.SlotCount, legend.VisibleSlotCount);
 
         legend.SetDevice(InputDeviceType.GamePad);
         legend.Refresh();
@@ -225,7 +226,9 @@ public sealed class InputDeviceHudTests
 
         legend.SetInteractableInRange(false);
         legend.Refresh();
-        Assert.Equal("RS", legend.Badges[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal("", legend.Badges[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal("", legend.Labels[(int)ControlLegendSlot.Contextual]);
+        Assert.Equal(ControlLegendCache.SlotCount - 1, legend.VisibleSlotCount);
     }
 
     [Theory]
@@ -311,8 +314,8 @@ public sealed class InputDeviceHudTests
         Directory.CreateDirectory(dir);
         try
         {
-            File.WriteAllText(Path.Combine(dir, "en.json"), """{ "hud.legend.attack": "Attack", "hud.legend.guard": "Guard", "hud.legend.footwork": "Footwork", "hud.legend.lantern.light": "Light", "hud.legend.lantern.extinguish": "Extinguish", "hud.legend.interact": "Interact", "hud.legend.crouch": "Crouch" }""");
-            File.WriteAllText(Path.Combine(dir, "pl.json"), """{ "hud.legend.attack": "Atak", "hud.legend.guard": "Blok", "hud.legend.footwork": "Wykrok", "hud.legend.lantern.light": "Zapal", "hud.legend.lantern.extinguish": "Zgas", "hud.legend.interact": "Interakcja", "hud.legend.crouch": "Skradanie" }""");
+            File.WriteAllText(Path.Combine(dir, "en.json"), """{ "hud.legend.attack": "Attack", "hud.legend.guard": "Guard", "hud.legend.footwork": "Footwork", "hud.legend.lantern.light": "Light", "hud.legend.lantern.extinguish": "Extinguish", "hud.legend.interact": "Interact" }""");
+            File.WriteAllText(Path.Combine(dir, "pl.json"), """{ "hud.legend.attack": "Atak", "hud.legend.guard": "Blok", "hud.legend.footwork": "Wykrok", "hud.legend.lantern.light": "Zapal", "hud.legend.lantern.extinguish": "Zgas", "hud.legend.interact": "Interakcja" }""");
             LocalizationService localization = LocalizationService.Load(dir, "en");
             using ControlLegendCache legend = new(localization);
             Assert.Equal("Attack", legend.Labels[0]);
@@ -461,7 +464,6 @@ public sealed class InputDeviceHudTests
             ["hud.legend.lantern.light"] = "Light",
             ["hud.legend.lantern.extinguish"] = "Extinguish",
             ["hud.legend.interact"] = "Interact",
-            ["hud.legend.crouch"] = "Crouch",
         });
 
         return new ControlLegendCache(localization);

@@ -72,9 +72,7 @@ public sealed class MovementSystem : ISystem
             }
 
             ref VelocityComponent velocity = ref _velocities.Get(entity);
-            float speedScale = _stealths.TryGet(entity, out StealthComponent stealth) && stealth.IsCrouching
-                ? StealthComponent.CrouchSpeedMultiplier
-                : 1f;
+            float speedScale = 1f;
 
             if (RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
             {

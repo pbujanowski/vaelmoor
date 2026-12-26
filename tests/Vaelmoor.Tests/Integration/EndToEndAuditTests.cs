@@ -442,23 +442,6 @@ public sealed class EndToEndAuditTests
         Assert.Equal(goldBeforeSell - 35, world.GoldOf(world.Player));
         Assert.Equal(draughtsBefore, world.CountItem(world.Player, "HealingDraught"));
 
-        // Forging raises UpgradeLevel, consumes materials and adds actual damage.
-        world.AddItemToInventory("CorruptedIron", 2);
-        Assert.True(world.Shop.TryUpgradeEquippedWeapon(world.Player));
-        Assert.Equal(1, world.EquipmentOf(world.Player).MainHandUpgradeLevel);
-        Assert.Equal(4f, world.EquipmentOf(world.Player).MainHandDamageBonus, 3);
-        Assert.Equal(0, world.CountItem(world.Player, "CorruptedIron"));
-        Assert.Contains(world.InventoryOf(world.Player).Items, slot => slot.ItemId == "RustyBlade" && slot.UpgradeLevel == 1);
-
-        int secondBandit = world.SpawnFrozenEnemy("DeserterBandit", world.PlayerPosition + new Vector2(40f, 0f), -Vector2.UnitX, guardCapable: false);
-        world.SetPlayerTransform(world.PlayerPosition, Vector2.UnitX);
-        float secondHealth = world.HealthOf(secondBandit);
-        world.AttackUntilActive();
-        float damageAfterUpgrade = secondHealth - world.HealthOf(secondBandit);
-        Assert.Equal(4f, damageAfterUpgrade - damageBeforeUpgrade, 3);
-        world.WaitForPlayerIdle();
-        world.DestroyEntity(secondBandit);
-
         // Equipping a cursed relic at the campfire disables blocking but preserves Backstep.
         using AuditWorld campWorld = new(PlayerClass.Vanguard, StartZoneId);
         int campfire = campWorld.FindCampfire();
@@ -778,7 +761,7 @@ public sealed class EndToEndAuditTests
             }
 
             _bestiary = new BestiaryService(_entities, _events);
-            _inventory = new InventoryService(_entities, _items, _upgrades, RelicCatalog.Default);
+            _inventory = new InventoryService(_entities, _items, RelicCatalog.Default);
             _shop = new ShopService(_entities, _events, _shops, _items, _upgrades);
             _worldProps = new WorldPropSystem(_entities, _events, _input, _bestiary);
             _loot = new LootSystem(_entities, _events, _enemies, _dropTables, _input, new Random(1337), _items);

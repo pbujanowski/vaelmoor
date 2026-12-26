@@ -118,68 +118,6 @@ public sealed class ShopServiceTests
     }
 
     [Fact]
-    public void TryUpgradeEquippedWeaponConsumesAndIncrements()
-    {
-        int player = CreatePlayer(gold: 50);
-        AddItem(_entities, player, "RustyBlade", 1);
-        AddItem(_entities, player, "CorruptedIron", 2);
-        ref EquipmentComponent equipment = ref _entities.GetPool<EquipmentComponent>().Get(player);
-        equipment.MainHandItemId = "RustyBlade";
-
-        TransactionCompletedEvent? received = null;
-        _events.Subscribe<TransactionCompletedEvent>(e => received = e);
-
-        Assert.True(_service.TryUpgradeEquippedWeapon(player));
-
-        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
-        Assert.Equal(0, inventory.Gold);
-        Assert.DoesNotContain(inventory.Items, s => s.ItemId == "CorruptedIron");
-        Assert.Equal(1, inventory.Items.First(s => s.ItemId == "RustyBlade").UpgradeLevel);
-
-        EquipmentComponent eq = _entities.GetPool<EquipmentComponent>().Get(player);
-        Assert.Equal(1, eq.MainHandUpgradeLevel);
-        Assert.Equal(4f, eq.MainHandDamageBonus);
-        Assert.Equal(0.02f, eq.MainHandWindupReduction, 5);
-
-        Assert.NotNull(received);
-        Assert.Equal(TransactionKind.Upgrade, received!.Value.Kind);
-    }
-
-    [Fact]
-    public void TryUpgradeEquippedWeaponUpdatesWeaponSlotEvenWhenMaterialsComeFirst()
-    {
-        int player = CreatePlayer(gold: 50);
-        AddItem(_entities, player, "CorruptedIron", 2);
-        AddItem(_entities, player, "RustyBlade", 1);
-        ref EquipmentComponent equipment = ref _entities.GetPool<EquipmentComponent>().Get(player);
-        equipment.MainHandItemId = "RustyBlade";
-
-        Assert.True(_service.TryUpgradeEquippedWeapon(player));
-
-        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
-        Assert.Single(inventory.Items);
-        Assert.Equal("RustyBlade", inventory.Items[0].ItemId);
-        Assert.Equal(1, inventory.Items[0].UpgradeLevel);
-        Assert.Equal(0, inventory.Gold);
-    }
-
-    [Fact]
-    public void TryUpgradeEquippedWeaponFailsWithoutMaterialsAndKeepsGold()
-    {
-        int player = CreatePlayer(gold: 50);
-        AddItem(_entities, player, "RustyBlade", 1);
-        ref EquipmentComponent equipment = ref _entities.GetPool<EquipmentComponent>().Get(player);
-        equipment.MainHandItemId = "RustyBlade";
-
-        Assert.False(_service.TryUpgradeEquippedWeapon(player));
-
-        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
-        Assert.Equal(50, inventory.Gold);
-        Assert.Equal(0, inventory.Items[0].UpgradeLevel);
-        Assert.Equal(0, _entities.GetPool<EquipmentComponent>().Get(player).MainHandUpgradeLevel);
-    }
-
-    [Fact]
     public void MenuNavigationPressDownAdvancesShopCursorByOne()
     {
         MenuNavigationHelper navigation = default;

@@ -223,32 +223,6 @@ public sealed class Phase16_18AuditTests
         Assert.True(camp.EntryPoints.ContainsKey("from_catacombs"));
     }
 
-    [Fact]
-    public void ForgePreviewReportsAPositiveDamageDeltaOnTheEquippedWeapon()
-    {
-        EntityManager entities = new();
-        EventBus events = new();
-        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
-        IReadOnlyDictionary<string, ShopDefinition> shops = ShopService.LoadShops();
-        UpgradeCatalog upgrades = UpgradeCatalog.Load();
-        ShopService shop = new(entities, events, shops, items, upgrades);
-
-        int player = entities.CreateEntity();
-        entities.AddComponent(player, new InventoryComponent());
-        entities.AddComponent(player, new EquipmentComponent { MainHandItemId = "RustyBlade" });
-
-        Assert.True(shop.TryGetForgePreview(player, out float currentDamage, out float nextDamage, out string weaponItemId));
-        Assert.Equal("RustyBlade", weaponItemId);
-        Assert.True(currentDamage > 0f);
-        Assert.True(nextDamage > currentDamage);
-
-        // A player without an equipped weapon has no forge preview at all.
-        int emptyHanded = entities.CreateEntity();
-        entities.AddComponent(emptyHanded, new InventoryComponent());
-        entities.AddComponent(emptyHanded, new EquipmentComponent());
-        Assert.False(shop.TryGetForgePreview(emptyHanded, out _, out _));
-    }
-
     private static int CreatePlayer(EntityManager entities, Vector2 position, float health, float lanternFuel, float dread)
     {
         int player = entities.CreateEntity();

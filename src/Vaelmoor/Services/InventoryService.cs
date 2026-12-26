@@ -26,14 +26,12 @@ public sealed class InventoryService
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<ZoneComponent> _zones;
     private readonly ComponentPool<CampfireComponent> _campfires;
-    private readonly UpgradeCatalog _upgrades;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus? _events;
 
     public InventoryService(
         EntityManager entities,
         IReadOnlyDictionary<string, ItemDefinition> items,
-        UpgradeCatalog? upgrades = null,
         IReadOnlyDictionary<string, RelicDefinition>? relics = null,
         EventBus? events = null)
     {
@@ -49,7 +47,6 @@ public sealed class InventoryService
         _transforms = entities.GetPool<TransformComponent>();
         _zones = entities.GetPool<ZoneComponent>();
         _campfires = entities.GetPool<CampfireComponent>();
-        _upgrades = upgrades ?? UpgradeCatalog.Empty;
         _relics = relics ?? new Dictionary<string, RelicDefinition>(StringComparer.OrdinalIgnoreCase);
         _events = events;
     }
@@ -73,11 +70,10 @@ public sealed class InventoryService
         }
 
         ref EquipmentComponent equipment = ref _equipment.Get(entityId);
-        int upgradeLevel = GetUpgradeLevel(inventory, item.Id);
 
         bool equipped = item.Type switch
         {
-            ItemType.Weapon => EquipMainHand(ref equipment, item, upgradeLevel),
+            ItemType.Weapon => EquipMainHand(ref equipment, item),
             ItemType.OffHand => EquipOffHand(ref equipment, item),
             ItemType.Armor => EquipArmor(ref equipment, item),
             _ => false,
@@ -85,7 +81,7 @@ public sealed class InventoryService
 
         if (equipped && item.Type == ItemType.Weapon)
         {
-            SyncRangedWeapon(entityId, item, equipment.MainHandDamageBonus);
+            SyncRangedWeapon(entityId, item);
         }
 
         return equipped;
@@ -261,7 +257,7 @@ public sealed class InventoryService
     /// Copies an equipped bow or crossbow into the entity's <see cref="RangedWeaponComponent"/>, so the next shot uses
     /// the new weapon type and damage. A melee weapon or an entity without the component is left alone.
     /// </summary>
-    private void SyncRangedWeapon(int entityId, ItemDefinition item, float damageBonus)
+    private void SyncRangedWeapon(int entityId, ItemDefinition item)
     {
         if (item.WeaponType is not (WeaponType.Bow or WeaponType.Crossbow) || !_weapons.Contains(entityId))
         {
@@ -270,7 +266,7 @@ public sealed class InventoryService
 
         ref RangedWeaponComponent weapon = ref _weapons.Get(entityId);
         weapon.WeaponType = item.WeaponType.ToString();
-        weapon.Damage = MathF.Max(item.Damage, 0f) + MathF.Max(damageBonus, 0f);
+        weapon.Damage = MathF.Max(item.Damage, 0f);
     }
 
     /// <summary>
@@ -344,13 +340,13 @@ public sealed class InventoryService
         return true;
     }
 
-    private bool EquipMainHand(ref EquipmentComponent equipment, ItemDefinition item, int upgradeLevel)
+    private static bool EquipMainHand(ref EquipmentComponent equipment, ItemDefinition item)
     {
         equipment.MainHandItemId = item.Id;
         equipment.RecoveryMultiplier = item.RecoveryMultiplier > 0f ? item.RecoveryMultiplier : 1f;
-        equipment.MainHandUpgradeLevel = Math.Clamp(upgradeLevel, 0, InventorySlot.MaxUpgradeLevel);
-        equipment.MainHandDamageBonus = _upgrades.GetDamageBonus(item.Id, equipment.MainHandUpgradeLevel);
-        equipment.MainHandWindupReduction = _upgrades.GetWindupReduction(item.Id, equipment.MainHandUpgradeLevel);
+        equipment.MainHandUpgradeLevel = 0;
+        equipment.MainHandDamageBonus = 0f;
+        equipment.MainHandWindupReduction = 0f;
 
         if (item.IsTwoHanded)
         {
@@ -360,13 +356,6 @@ public sealed class InventoryService
         }
 
         return true;
-    }
-
-    /// <summary>Forge level of the first owned stack of <paramref name="itemId"/>; zero when no such slot exists.</summary>
-    private static int GetUpgradeLevel(InventoryComponent inventory, string itemId)
-    {
-        int slotIndex = FindSlot(inventory, itemId);
-        return slotIndex >= 0 ? inventory.Items[slotIndex].UpgradeLevel : 0;
     }
 
     private bool EquipOffHand(ref EquipmentComponent equipment, ItemDefinition item)

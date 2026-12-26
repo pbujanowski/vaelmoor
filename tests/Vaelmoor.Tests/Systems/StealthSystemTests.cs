@@ -35,21 +35,13 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void CrouchPressTogglesCrouchAndHalvesVisibility()
+    public void UnlitLanternUsesTheUnlitVisibilityMultiplier()
     {
         int player = CreatePlayer(Vector2.Zero);
 
-        StepWithKeys(FrameTime, Keys.C);
-        Assert.True(StealthOf(player).IsCrouching);
-        Assert.Equal(
-            StealthComponent.LanternUnlitVisibilityMultiplier * StealthComponent.CrouchVisibilityMultiplier,
-            StealthOf(player).VisibilityMultiplier,
-            3);
-
         Step(FrameTime);
-        StepWithKeys(FrameTime, Keys.C);
 
-        Assert.False(StealthOf(player).IsCrouching);
+        Assert.False(StealthOf(player).IsLanternLit);
         Assert.Equal(StealthComponent.LanternUnlitVisibilityMultiplier, StealthOf(player).VisibilityMultiplier, 3);
     }
 
@@ -71,38 +63,15 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void CrouchAndLanternVisibilityStack()
-    {
-        int player = CreatePlayer(Vector2.Zero);
-
-        StepWithKeys(FrameTime, Keys.C);
-        StepWithKeys(FrameTime, Keys.F);
-
-        StealthComponent stealth = StealthOf(player);
-        Assert.True(stealth.IsCrouching);
-        Assert.True(stealth.IsLanternLit);
-        Assert.Equal(1f, stealth.VisibilityMultiplier, 3);
-    }
-
-    [Fact]
-    public void MovingMakesMoreNoiseAndCrouchingDampensIt()
+    public void MovingMakesMoreNoise()
     {
         int player = CreatePlayer(Vector2.Zero);
 
         Step(FrameTime);
         Assert.Equal(StealthComponent.IdleNoiseLevel, StealthOf(player).NoiseLevel, 3);
 
-        StepWithKeys(FrameTime, Keys.C);
-        Assert.Equal(
-            StealthComponent.IdleNoiseLevel * StealthComponent.CrouchNoiseMultiplier,
-            StealthOf(player).NoiseLevel,
-            3);
-
         StepWithKeys(FrameTime, Keys.D);
-        Assert.Equal(
-            StealthComponent.MovingNoiseLevel * StealthComponent.CrouchNoiseMultiplier,
-            StealthOf(player).NoiseLevel,
-            3);
+        Assert.Equal(StealthComponent.MovingNoiseLevel, StealthOf(player).NoiseLevel, 3);
     }
 
     [Fact]
@@ -114,21 +83,6 @@ public sealed class StealthSystemTests
         _movement.Update(FrameTime);
 
         Assert.Equal(180f, _entities.GetPool<VelocityComponent>().Get(player).Velocity.Length(), 3);
-    }
-
-    [Fact]
-    public void CrouchingSlowsMovementByFortyPercent()
-    {
-        int player = CreatePlayer(Vector2.Zero);
-        StepWithKeys(FrameTime, Keys.C);
-
-        StepWithKeys(FrameTime, Keys.D);
-        _movement.Update(FrameTime);
-
-        Assert.Equal(
-            180f * StealthComponent.CrouchSpeedMultiplier,
-            _entities.GetPool<VelocityComponent>().Get(player).Velocity.Length(),
-            3);
     }
 
     [Fact]
@@ -314,15 +268,28 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void CrouchingShrinksTheVisionRange()
+    public void UnlitLanternShrinksTheVisionRangeAndKeepsTheEnemyUnawareForBackstab()
     {
         int player = CreatePlayer(new Vector2(100f, 0f));
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 150f, hearingRange: 0f);
+
+        Step(0.1f);
+
+        Assert.False(StealthOf(player).IsLanternLit);
+        Assert.Equal(0f, DetectionOf(enemy).AwarenessMeter, 3);
+        Assert.True(FactionOf(enemy).IsUnaware);
+    }
+
+    [Fact]
+    public void LitLanternUsesNormalVisionRangeAndTriggersDetection()
+    {
+        int player = CreatePlayer(new Vector2(100f, 0f), isLanternLit: true);
         int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 200f, hearingRange: 0f);
 
-        StepWithKeys(0.1f, Keys.C);
+        Step(0.1f);
 
-        Assert.True(StealthOf(player).IsCrouching);
-        Assert.Equal(0f, DetectionOf(enemy).AwarenessMeter, 3);
+        Assert.True(StealthOf(player).IsLanternLit);
+        Assert.True(DetectionOf(enemy).AwarenessMeter > 0f);
     }
 
     [Fact]

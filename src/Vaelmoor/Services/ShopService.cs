@@ -364,17 +364,16 @@ public sealed class UpgradeCatalog
 }
 
 /// <summary>
-/// Data-driven merchant and forge service (T7.5).
+/// Data-driven merchant service (T7.5, T15.6).
 /// <para>
 /// <see cref="TryBuyItem"/> charges the shop price and stacks the item into the player's
-/// <see cref="InventoryComponent"/>; <see cref="TrySellItem"/> pays the sell price and removes the stacks;
-/// <see cref="TryUpgradeEquippedWeapon"/> spends gold and materials to raise the equipped weapon one forge level.
+/// <see cref="InventoryComponent"/>; <see cref="TrySellItem"/> pays the sell price and removes the stacks.
 /// Every successful call publishes a <see cref="TransactionCompletedEvent"/> for audio and floating-text feedback
 /// and never calls another system directly (AGENTS.md event-driven rule). Failed calls change nothing.
 /// </para>
 /// <para>
 /// The service is not an <see cref="ISystem"/>: it runs on UI input only. All lookups use the sparse-set pools and
-/// the recipe/shop dictionaries, so a transaction allocates no gameplay objects while the game is running.
+/// the shop/item dictionaries, so a transaction allocates no gameplay objects while the game is running.
 /// </para>
 /// </summary>
 public sealed class ShopService
@@ -387,13 +386,7 @@ public sealed class ShopService
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ShopDefinition> _shops;
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
-    private readonly UpgradeCatalog _upgrades;
     private readonly ComponentPool<InventoryComponent> _inventories;
-    private readonly ComponentPool<EquipmentComponent> _equipment;
-    private readonly ComponentPool<RangedWeaponComponent> _weapons;
-
-    /// <summary>Forge catalogue backing the upgrade previews and recipes.</summary>
-    public UpgradeCatalog Upgrades => _upgrades;
 
     public ShopService(
         EntityManager entities,
@@ -411,10 +404,8 @@ public sealed class ShopService
         _events = events;
         _shops = shops;
         _items = items;
-        _upgrades = upgrades ?? UpgradeCatalog.Empty;
+        _ = upgrades;
         _inventories = entities.GetPool<InventoryComponent>();
-        _equipment = entities.GetPool<EquipmentComponent>();
-        _weapons = entities.GetPool<RangedWeaponComponent>();
     }
 
     /// <summary>Loads the shipped shops from <c>{AppContext.BaseDirectory}/Data/Shops/shops.json</c>.</summary>
@@ -649,201 +640,6 @@ public sealed class ShopService
             TransactionKind.Sell));
 
         return true;
-    }
-
-    /// <summary>
-    /// Raises the equipped main-hand weapon one forge level. Returns <see langword="false"/> when the player has no
-    /// upgradable weapon, the weapon is already at <see cref="UpgradeCatalog.MaxLevel"/>, the recipe is missing, the
-    /// purse is too small or a required material stack is missing. Successful forges update the inventory stack, the
-    /// equipment bonuses and the ranged weapon damage in one place.
-    /// </summary>
-    public bool TryUpgradeEquippedWeapon(int playerEntityId)
-    {
-        if (!TryGetNextUpgrade(playerEntityId, out UpgradeRecipe recipe, out _, out string weaponItemId)
-            || !_equipment.TryGet(playerEntityId, out EquipmentComponent _)
-            || !_inventories.TryGet(playerEntityId, out InventoryComponent inventory)
-            || !_items.TryGetValue(weaponItemId, out ItemDefinition? weapon))
-        {
-            return false;
-        }
-
-        if (inventory.Gold < recipe.GoldCost || !HasMaterials(playerEntityId, recipe))
-        {
-            return false;
-        }
-
-        int slotIndex = FindSlotIndex(inventory, weapon.Id);
-
-        if (slotIndex < 0)
-        {
-            return false;
-        }
-
-        inventory.Gold -= recipe.GoldCost;
-
-        for (int i = 0; i < recipe.Materials.Count; i++)
-        {
-            MaterialRequirement material = recipe.Materials[i];
-            RemoveItems(inventory, material.ItemId, material.Quantity);
-        }
-
-        // Removing the material stacks can shift the weapon slot, so it is looked up again after the costs are paid.
-        slotIndex = FindSlotIndex(inventory, weapon.Id);
-
-        if (slotIndex < 0)
-        {
-            return false;
-        }
-
-        InventorySlot slot = inventory.Items[slotIndex];
-        int newLevel = Math.Clamp(slot.UpgradeLevel + 1, 0, UpgradeCatalog.MaxLevel);
-        inventory.Items[slotIndex] = new InventorySlot(slot.ItemId, slot.Quantity, newLevel);
-
-        ApplyUpgradeBonuses(playerEntityId, weapon, newLevel);
-
-        _events.Publish(new TransactionCompletedEvent(
-            playerEntityId,
-            string.Empty,
-            weapon.Id,
-            1,
-            -recipe.GoldCost,
-            TransactionKind.Upgrade));
-
-        return true;
-    }
-
-    /// <summary>
-    /// Next forge step of the equipped weapon. Returns <see langword="false"/> when the main hand is empty, not a
-    /// weapon, already at the maximum level or missing its recipe. <paramref name="currentLevel"/> is the level the
-    /// weapon has now.
-    /// </summary>
-    public bool TryGetNextUpgrade(
-        int playerEntityId,
-        out UpgradeRecipe recipe,
-        out int currentLevel,
-        out string weaponItemId)
-    {
-        recipe = null!;
-        currentLevel = 0;
-        weaponItemId = string.Empty;
-
-        if (!_equipment.TryGet(playerEntityId, out EquipmentComponent equipment)
-            || string.IsNullOrWhiteSpace(equipment.MainHandItemId)
-            || !_items.TryGetValue(equipment.MainHandItemId, out ItemDefinition? weapon)
-            || weapon.Type != ItemType.Weapon)
-        {
-            return false;
-        }
-
-        weaponItemId = weapon.Id;
-        currentLevel = Math.Clamp(equipment.MainHandUpgradeLevel, 0, UpgradeCatalog.MaxLevel);
-
-        return currentLevel < UpgradeCatalog.MaxLevel
-            && _upgrades.TryGetRecipe(weapon.Id, currentLevel + 1, out recipe);
-    }
-
-    /// <summary>
-    /// Previews the equipped weapon's attack power before and after the next forge step. Returns <see langword="false"/>
-    /// when no upgrade is available. <paramref name="currentDamage"/> is the damage at the current level and
-    /// <paramref name="nextDamage"/> is the damage after forging one level.
-    /// </summary>
-    public bool TryGetForgePreview(
-        int playerEntityId,
-        out float currentDamage,
-        out float nextDamage)
-    {
-        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage, out _);
-    }
-
-    /// <summary>
-    /// Previews the equipped weapon's attack power before and after the next forge step, also returning the weapon id.
-    /// </summary>
-    public bool TryGetForgePreview(
-        int playerEntityId,
-        out float currentDamage,
-        out float nextDamage,
-        out string weaponItemId)
-    {
-        currentDamage = 0f;
-        nextDamage = 0f;
-        weaponItemId = string.Empty;
-
-        if (!TryGetNextUpgrade(playerEntityId, out UpgradeRecipe recipe, out int currentLevel, out string weaponId))
-        {
-            return false;
-        }
-
-        weaponItemId = weaponId;
-
-        if (_items.TryGetValue(weaponId, out ItemDefinition? weapon))
-        {
-            currentDamage = MathF.Max(weapon.Damage, 0f) + _upgrades.GetDamageBonus(weaponId, currentLevel);
-            nextDamage = currentDamage + MathF.Max(recipe.DamageBonus, 0f);
-        }
-
-        return true;
-    }
-
-    /// <summary>Alias of <see cref="TryGetForgePreview(int, out float, out float)"/> for stat-preview callers.</summary>
-    public bool TryGetForgeStatPreview(int playerEntityId, out float currentDamage, out float nextDamage)
-    {
-        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage);
-    }
-
-    /// <summary>Alias of <see cref="TryGetForgePreview(int, out float, out float)"/> for damage-preview callers.</summary>
-    public bool TryGetForgeDamagePreview(int playerEntityId, out float currentDamage, out float nextDamage)
-    {
-        return TryGetForgePreview(playerEntityId, out currentDamage, out nextDamage);
-    }
-
-    /// <summary>Whether the player owns every material stack of the recipe.</summary>
-    public bool HasMaterials(int playerEntityId, UpgradeRecipe recipe)
-    {
-        ArgumentNullException.ThrowIfNull(recipe);
-
-        for (int i = 0; i < recipe.Materials.Count; i++)
-        {
-            MaterialRequirement material = recipe.Materials[i];
-
-            if (CountItem(playerEntityId, material.ItemId) < material.Quantity)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Copies the forge level and its summed damage/windup totals onto the equipment. The ranged weapon damage is
-    /// refreshed for a crossbow or bow, so the next shot uses the forged damage.
-    /// </summary>
-    public void ApplyUpgradeBonuses(int playerEntityId, ItemDefinition weapon, int upgradeLevel)
-    {
-        ArgumentNullException.ThrowIfNull(weapon);
-
-        if (!_equipment.Contains(playerEntityId))
-        {
-            return;
-        }
-
-        int level = Math.Clamp(upgradeLevel, 0, UpgradeCatalog.MaxLevel);
-        float damageBonus = _upgrades.GetDamageBonus(weapon.Id, level);
-        ref EquipmentComponent equipment = ref _equipment.Get(playerEntityId);
-
-        equipment.MainHandUpgradeLevel = level;
-        equipment.MainHandDamageBonus = damageBonus;
-        equipment.MainHandWindupReduction = _upgrades.GetWindupReduction(weapon.Id, level);
-
-        if (_weapons.Contains(playerEntityId))
-        {
-            ref RangedWeaponComponent ranged = ref _weapons.Get(playerEntityId);
-
-            if (ranged.WeaponType is not null && ProjectileSystem.IsRangedWeaponType(ranged.WeaponType))
-            {
-                ranged.Damage = MathF.Max(weapon.Damage, 0f) + damageBonus;
-            }
-        }
     }
 
     /// <summary>Whether the inventory can take one more copy of the item, respecting <see cref="ItemDefinition.MaxStack"/>.</summary>

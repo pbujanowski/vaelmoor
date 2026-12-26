@@ -130,7 +130,6 @@ public sealed class InputServiceTests
     [InlineData(Keys.Space, Buttons.B, ActionKind.Dodge)]
     [InlineData(Keys.E, Buttons.A, ActionKind.Interact)]
     [InlineData(Keys.Tab, Buttons.Y, ActionKind.Inventory)]
-    [InlineData(Keys.C, Buttons.RightStick, ActionKind.Crouch)]
     [InlineData(Keys.F, Buttons.RightShoulder, ActionKind.Lantern)]
     [InlineData(Keys.F1, Buttons.Back, ActionKind.Debug)]
     public void PressedActionsReadKeyboardAndGamePad(Keys key, Buttons button, ActionKind action)
@@ -196,7 +195,6 @@ public sealed class InputServiceTests
             ActionKind.Dodge => _service.IsDodgePressed,
             ActionKind.Interact => _service.IsInteractPressed,
             ActionKind.Inventory => _service.IsInventoryPressed,
-            ActionKind.Crouch => _service.IsCrouchPressed,
             ActionKind.Lantern => _service.IsLanternPressed,
             ActionKind.Debug => _service.IsDebugTogglePressed,
             _ => false,
@@ -217,7 +215,6 @@ public sealed class InputServiceTests
         Dodge,
         Interact,
         Inventory,
-        Crouch,
         Lantern,
         Debug,
     }

@@ -74,7 +74,7 @@ public sealed class NewGamePlusSaveTests : IDisposable
         };
 
         _questService = new QuestService(_entities, _events, _quests, _enemies);
-        _inventoryService = new InventoryService(_entities, _items, UpgradeCatalog.Load());
+        _inventoryService = new InventoryService(_entities, _items);
         _bestiary = new BestiaryService(_entities, _events);
         _worldProps = new WorldPropSystem(_entities, _events, _bestiary);
         _telemetry = new RunTelemetry(_entities, _events);
@@ -220,7 +220,7 @@ public sealed class NewGamePlusSaveTests : IDisposable
 
         EquipmentComponent equipment = _entities.GetPool<EquipmentComponent>().Get(player);
         Assert.Equal(RustyBlade, equipment.MainHandItemId);
-        Assert.Equal(2, equipment.MainHandUpgradeLevel);
+        Assert.Equal(0, equipment.MainHandUpgradeLevel);
         Assert.Equal(IronShield, equipment.OffHandItemId);
         Assert.Equal(RaggedCloak, equipment.ArmorItemId);
 
@@ -329,7 +329,7 @@ public sealed class NewGamePlusSaveTests : IDisposable
         EntityManager entities = new();
         EventBus events = new();
         using QuestService quests = new(entities, events, _quests, _enemies);
-        InventoryService inventory = new(entities, _items, UpgradeCatalog.Load());
+        InventoryService inventory = new(entities, _items);
         using BestiaryService bestiary = new(entities, events);
         using RunTelemetry telemetry = new(entities, events);
         WorldPropSystem worldProps = new(entities, events, bestiary);
@@ -396,7 +396,7 @@ public sealed class NewGamePlusSaveTests : IDisposable
 
         EquipmentComponent equipment = entities.GetPool<EquipmentComponent>().Get(target);
         Assert.Equal(RustyBlade, equipment.MainHandItemId);
-        Assert.Equal(2, equipment.MainHandUpgradeLevel);
+        Assert.Equal(0, equipment.MainHandUpgradeLevel);
         Assert.Equal(IronShield, equipment.OffHandItemId);
         Assert.Equal(RaggedCloak, equipment.ArmorItemId);
 

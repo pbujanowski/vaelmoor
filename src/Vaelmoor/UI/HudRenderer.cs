@@ -1797,10 +1797,11 @@ public sealed class HudRenderer : IDisposable
             labelTextWidth = Math.Max(labelTextWidth, MeasureTextWidth(labels[i]));
         }
 
+        int rowCount = _legend.VisibleSlotCount;
         int badgeWidth = badgeTextWidth + (LegendBadgePadding * 2);
         int panelWidth = (PanelPadding * 2) + badgeWidth + LegendColumnGap + labelTextWidth;
-        int panelHeight = (PanelPadding * 2) + (ControlLegendCache.SlotCount * badgeHeight)
-            + ((ControlLegendCache.SlotCount - 1) * LegendRowGap);
+        int panelHeight = (PanelPadding * 2) + (rowCount * badgeHeight)
+            + ((rowCount - 1) * LegendRowGap);
         Rectangle panel = GetControlLegendBounds(virtualViewport, panelWidth, panelHeight, BottomRightBannerHeight);
 
         float alpha = _legend.Alpha;
@@ -1809,7 +1810,7 @@ public sealed class HudRenderer : IDisposable
 
         int y = panel.Y + PanelPadding;
 
-        for (int i = 0; i < ControlLegendCache.SlotCount; i++)
+        for (int i = 0; i < rowCount; i++)
         {
             Rectangle badge = new(panel.X + PanelPadding, y, badgeWidth, badgeHeight);
             DrawBorder(badge, BorderThickness, _legendBadgeColor * alpha);

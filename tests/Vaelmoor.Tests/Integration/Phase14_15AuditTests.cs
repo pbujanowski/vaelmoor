@@ -165,7 +165,7 @@ public sealed class Phase14_15AuditTests
 
         using QuestService quests = new(entities, events, questDefinitions, enemies);
         using ProgressionSystem progression = new(entities, events, enemies, skills);
-        InventoryService inventory = new(entities, items, upgrades, RelicCatalog.Default, events);
+        InventoryService inventory = new(entities, items, RelicCatalog.Default, events);
         ShopService shopService = new(entities, events, shops, items, upgrades);
         InteractionSystem interaction = new(entities, events, input, quests, progression, items);
         using ShopOverlay overlay = new(
@@ -216,9 +216,9 @@ public sealed class Phase14_15AuditTests
         Assert.Equal("quartermaster_shop", interaction.LastRequestedShopId);
         Assert.False(interaction.Dialogue.IsVisible);
 
-        // The merchant trade overlay has only the Trade/Forge tab and buys/sells through the real shop data.
+        // The merchant trade overlay has only the Trade tab and buys/sells through the real shop data.
         Assert.Single(Enum.GetValues<ShopOverlay.Tab>());
-        Assert.Equal(ShopOverlay.Tab.TradeForge, overlay.ActiveTab);
+        Assert.Equal(ShopOverlay.Tab.Trade, overlay.ActiveTab);
         Assert.True(overlay.IsOpen);
         Assert.Equal("quartermaster_shop", overlay.CurrentShopId);
 

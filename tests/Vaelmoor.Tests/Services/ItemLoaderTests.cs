@@ -24,7 +24,8 @@ public sealed class ItemLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
 
-        Assert.Equal(38, items.Count);
+        Assert.Equal(37, items.Count);
+        Assert.False(items.ContainsKey("CorruptedIron"));
         Assert.True(items.ContainsKey("BrazierWick"));
         Assert.True(items.ContainsKey("CinderCenser"));
         Assert.True(items.ContainsKey("VoidIdol"));

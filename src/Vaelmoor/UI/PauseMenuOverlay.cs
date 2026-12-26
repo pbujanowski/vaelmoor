@@ -36,7 +36,7 @@ public sealed class PauseMenuOverlay : IDisposable
     public const int OptionCount = 4;
 
     /// <summary>Number of rows in the controls reference.</summary>
-    public const int ControlRowCount = 14;
+    public const int ControlRowCount = 13;
 
     /// <summary>Repeat delay while a navigation axis stays pushed.</summary>
     public const float RepeatDelay = MenuNavigationHelper.InitialRepeatDelay;
@@ -58,7 +58,6 @@ public sealed class PauseMenuOverlay : IDisposable
         "controls.inventory",
         "controls.bestiary",
         "controls.journal",
-        "controls.crouch",
         "controls.lantern",
         "controls.ability",
         "controls.pause",
