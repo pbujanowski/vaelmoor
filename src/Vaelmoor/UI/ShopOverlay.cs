@@ -9,17 +9,17 @@ using Vaelmoor.Systems;
 namespace Vaelmoor.UI;
 
 /// <summary>
-/// Keyboard and gamepad navigable shop overlay (T7.5, T14.3). Opens from the merchant's [Trade &amp; Forge] dialogue
-/// option and drives buy, sell and forge actions through <see cref="ShopService"/>. Quest conversations live in
+/// Keyboard and gamepad navigable shop overlay (T7.5, T14.3, T15.6). Opens from the merchant's [Trade] dialogue
+/// option and drives buy and sell actions through <see cref="ShopService"/>. Quest conversations live in
 /// <see cref="DialogueOverlay"/>. All player-facing text comes from <see cref="LocalizationService"/>; the overlay owns
 /// no gameplay logic of its own (AGENTS.md data-driven and event-driven rules).
 /// </summary>
 public sealed class ShopOverlay : IDisposable
 {
-    /// <summary>Section of the shop overlay (T14.3: trading and forging only).</summary>
+    /// <summary>Section of the shop overlay (T15.6: trading only).</summary>
     public enum Tab
     {
-        TradeForge = 0,
+        Trade = 0,
     }
 
     private const int MaxVisibleRows = 8;
@@ -32,7 +32,6 @@ public sealed class ShopOverlay : IDisposable
     private static readonly Color _selectionColor = new(64, 56, 84, 230);
     private static readonly Color _labelColor = new(226, 222, 232);
     private static readonly Color _hintColor = new(160, 156, 170);
-    private static readonly Color _shortfallColor = new(220, 20, 60);
 
     private readonly EntityManager? _entities;
     private readonly GraphicsDevice? _graphicsDevice;
@@ -51,18 +50,17 @@ public sealed class ShopOverlay : IDisposable
 
     private string _goldLabel = string.Empty;
     private string _tradeHintLabel = string.Empty;
-    private string _forgeForgeLabel = string.Empty;
 
     /// <summary>Whether the overlay is currently shown.</summary>
     public bool IsOpen { get; private set; }
 
     /// <summary>Active section of the open overlay.</summary>
-    public Tab ActiveTab { get; private set; } = Tab.TradeForge;
+    public Tab ActiveTab { get; private set; } = Tab.Trade;
 
     /// <summary>Shop currently being browsed; empty when the overlay is closed.</summary>
     public string CurrentShopId { get; private set; } = string.Empty;
 
-    /// <summary>Selected stock row inside the Trade/Forge tab.</summary>
+    /// <summary>Selected stock row inside the Trade tab.</summary>
     public int SelectedStockIndex { get; private set; }
 
     public ShopOverlay(
@@ -120,7 +118,7 @@ public sealed class ShopOverlay : IDisposable
 
         CurrentShopId = shopId;
         IsOpen = true;
-        ActiveTab = Tab.TradeForge;
+        ActiveTab = Tab.Trade;
         SelectedStockIndex = 0;
         _navigation.Reset();
         return true;
@@ -136,7 +134,7 @@ public sealed class ShopOverlay : IDisposable
 
         CurrentShopId = shopId;
         IsOpen = true;
-        ActiveTab = Tab.TradeForge;
+        ActiveTab = Tab.Trade;
         SelectedStockIndex = 0;
         _navigation.Reset();
         return true;
@@ -171,8 +169,8 @@ public sealed class ShopOverlay : IDisposable
     }
 
     /// <summary>
-    /// Per-frame update: selection movement, buy/sell/forge commands and closing (T14.3).
-    /// Esc / GamePad B (back) or C / Right Stick (crouch) closes the overlay back to gameplay.
+    /// Per-frame update: selection movement, buy/sell commands and closing (T14.3, T15.6).
+    /// Esc / GamePad B (back) closes the overlay back to gameplay.
     /// </summary>
     public void Update(float dt)
     {
@@ -181,7 +179,7 @@ public sealed class ShopOverlay : IDisposable
             return;
         }
 
-        if (_input.IsBackPressed || _input.IsPausePressed || _input.IsCrouchPressed)
+        if (_input.IsBackPressed || _input.IsPausePressed)
         {
             Close();
             return;
@@ -203,16 +201,12 @@ public sealed class ShopOverlay : IDisposable
         {
             TrySellSelected();
         }
-        else if (_input.IsDodgePressed)
-        {
-            TryForge();
-        }
     }
 
-    /// <summary>Runs the primary action of the selected stock row: buy in Trade/Forge.</summary>
+    /// <summary>Runs the primary action of the selected stock row: buy in Trade.</summary>
     public bool TryPrimaryAction()
     {
-        if (!IsOpen || ActiveTab != Tab.TradeForge || _shopService is null || !_shopService.TryGetShop(CurrentShopId, out ShopDefinition shop))
+        if (!IsOpen || ActiveTab != Tab.Trade || _shopService is null || !_shopService.TryGetShop(CurrentShopId, out ShopDefinition shop))
         {
             return false;
         }
@@ -235,7 +229,7 @@ public sealed class ShopOverlay : IDisposable
     /// <summary>Sells one unit of the selected stock item when the shop buys it back.</summary>
     public bool TrySellSelected()
     {
-        if (!IsOpen || ActiveTab != Tab.TradeForge || _shopService is null || !_shopService.TryGetShop(CurrentShopId, out ShopDefinition shop))
+        if (!IsOpen || ActiveTab != Tab.Trade || _shopService is null || !_shopService.TryGetShop(CurrentShopId, out ShopDefinition shop))
         {
             return false;
         }
@@ -253,24 +247,6 @@ public sealed class ShopOverlay : IDisposable
         }
 
         return _shopService.TrySellItem(player, shop.Stock[SelectedStockIndex].ItemId, 1);
-    }
-
-    /// <summary>Forges the equipped weapon one level when the Trade/Forge tab is open.</summary>
-    public bool TryForge()
-    {
-        if (!IsOpen || ActiveTab != Tab.TradeForge)
-        {
-            return false;
-        }
-
-        int player = FindPlayer();
-
-        if (player < 0 || _shopService is null)
-        {
-            return false;
-        }
-
-        return _shopService.TryUpgradeEquippedWeapon(player);
     }
 
     /// <summary>Draws the overlay; a no-op when closed or when no graphics device is available.</summary>
@@ -307,7 +283,7 @@ public sealed class ShopOverlay : IDisposable
         int visibleRows = Math.Min(stockCount, MaxVisibleRows);
         int bodyRows = Math.Max(visibleRows, 1);
         int lineHeight = HudRenderer.LineHeight;
-        int panelHeight = (_panelPadding * 3) + (lineHeight * (bodyRows + 6));
+        int panelHeight = (_panelPadding * 2) + (lineHeight * (bodyRows + 5));
         Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, _panelWidth, panelHeight);
 
         _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
@@ -378,85 +354,9 @@ public sealed class ShopOverlay : IDisposable
             y += lineHeight;
         }
 
-        // Forge recipe of the equipped weapon and its material requirements.
-        DrawForgeInfo(x, panel.Right - _panelPadding, ref y, lineHeight);
         DrawLabel(_tradeHintLabel, x, y, _hintColor);
 
         _spriteBatch.End();
-    }
-
-    private void DrawForgeInfo(int x, int right, ref int y, int lineHeight)
-    {
-        int player = FindPlayer();
-
-        if (_shopService is null || !_shopService.TryGetNextUpgrade(player, out UpgradeRecipe recipe, out int currentLevel, out string weaponItemId))
-        {
-            return;
-        }
-
-        // Pre-cache the weapon's current vs. next-tier attack power so the forge panel shows the upgrade delta.
-        float currentDamage = 0f;
-        float nextDamage = 0f;
-
-        if (_items is not null && _items.TryGetValue(weaponItemId, out ItemDefinition? weaponDefinition))
-        {
-            currentDamage = MathF.Max(weaponDefinition.Damage, 0f)
-                + _shopService.Upgrades.GetDamageBonus(weaponItemId, currentLevel);
-            nextDamage = currentDamage + MathF.Max(recipe.DamageBonus, 0f);
-        }
-
-        bool goldShortfall = false;
-
-        if (player >= 0 && _entities is not null)
-        {
-            try
-            {
-                if (_entities.GetPool<InventoryComponent>().TryGet(player, out InventoryComponent inventory))
-                {
-                    goldShortfall = inventory.Gold < recipe.GoldCost;
-                }
-            }
-            catch
-            {
-                goldShortfall = false;
-            }
-        }
-
-        int rowX = DrawLabel(_forgeForgeLabel, x, y, _hintColor);
-        rowX = DrawLabel(GetItemLabel(weaponItemId), rowX + HudRenderer.ScaleUi(4), y, _labelColor);
-        rowX = DrawLabel("+", rowX + HudRenderer.ScaleUi(4), y, _hintColor);
-        rowX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, currentLevel + 1, rowX + HudRenderer.ScaleUi(2), y, _labelColor);
-        rowX = DrawLabel("/", rowX + HudRenderer.ScaleUi(6), y, _hintColor);
-        rowX = DrawLabel(_goldLabel, rowX + HudRenderer.ScaleUi(3), y, _hintColor);
-        Color goldColor = goldShortfall ? _shortfallColor : _labelColor;
-        HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, recipe.GoldCost, rowX + HudRenderer.ScaleUi(3), y, goldColor);
-        y += lineHeight;
-
-        // Current vs. next-tier attack power preview.
-        if (currentDamage > 0f || nextDamage > 0f)
-        {
-            int dmgX = DrawLabel("DMG", x + HudRenderer.ScaleUi(8), y, _hintColor);
-            dmgX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, (int)MathF.Round(currentDamage), dmgX + HudRenderer.ScaleUi(4), y, _labelColor);
-            dmgX = DrawLabel("->", dmgX + HudRenderer.ScaleUi(4), y, _hintColor);
-            HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, (int)MathF.Round(nextDamage), dmgX + HudRenderer.ScaleUi(4), y, _labelColor);
-            y += lineHeight;
-        }
-
-        for (int i = 0; i < recipe.Materials.Count; i++)
-        {
-            MaterialRequirement material = recipe.Materials[i];
-            int owned = _shopService.CountItem(player, material.ItemId);
-            bool materialShortfall = owned < material.Quantity;
-            Color materialColor = materialShortfall ? _shortfallColor : _hintColor;
-            int materialX = DrawLabel(GetItemLabel(material.ItemId), x + HudRenderer.ScaleUi(8), y, materialColor);
-            Color countColor = materialShortfall ? _shortfallColor : _labelColor;
-            materialX = HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, owned, materialX + HudRenderer.ScaleUi(4), y, countColor);
-            materialX = DrawLabel("/", materialX + HudRenderer.ScaleUi(3), y, _hintColor);
-            HudRenderer.DrawOverlayNumber(_spriteBatch!, _pixel!, material.Quantity, materialX + HudRenderer.ScaleUi(3), y, countColor);
-            y += lineHeight;
-        }
-
-        y += HudRenderer.ScaleUi(2);
     }
 
     private int DrawLabel(string? text, int x, int y, Color color)
@@ -529,7 +429,6 @@ public sealed class ShopOverlay : IDisposable
 
         _goldLabel = _localization.Get("shop.gold");
         _tradeHintLabel = _localization.Get("shop.hint.trade");
-        _forgeForgeLabel = _localization.Get("shop.forge.label");
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)

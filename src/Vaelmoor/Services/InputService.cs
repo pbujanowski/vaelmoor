@@ -26,7 +26,6 @@ public sealed class InputService
     public const Keys InventoryAltKey = Keys.I;
     public const Keys BestiaryKey = Keys.B;
     public const Keys JournalKey = Keys.M;
-    public const Keys CrouchKey = Keys.C;
     public const Keys LanternKey = Keys.F;
     public const Keys AbilityKey = Keys.Q;
     public const Keys DebugToggleKey = Keys.F1;
@@ -46,7 +45,6 @@ public sealed class InputService
     public const Buttons InteractButton = Buttons.A;
     public const Buttons BackstepButton = Buttons.A;
     public const Buttons InventoryButton = Buttons.Y;
-    public const Buttons CrouchButton = Buttons.RightStick;
     public const Buttons LanternButton = Buttons.RightShoulder;
     public const Buttons AbilityButton = Buttons.LeftShoulder;
     public const Buttons DebugToggleButton = Buttons.Back;
@@ -178,8 +176,6 @@ public sealed class InputService
     /// <summary>True for one frame when the journal overlay key was pressed (M / Left Stick, T11.5).</summary>
     public bool IsJournalPressed { get; private set; }
 
-    public bool IsCrouchPressed { get; private set; }
-
     public bool IsLanternPressed { get; private set; }
 
     public bool IsAbilityPressed { get; private set; }
@@ -253,8 +249,6 @@ public sealed class InputService
         IsBestiaryPressed = IsKeyPressed(keyboard, previousKeyboard, BestiaryKey);
         IsJournalPressed = IsKeyPressed(keyboard, previousKeyboard, JournalKey)
             || IsButtonPressed(gamePad, previousGamePad, JournalButton);
-        IsCrouchPressed = IsKeyPressed(keyboard, previousKeyboard, CrouchKey)
-            || IsButtonPressed(gamePad, previousGamePad, CrouchButton);
         IsLanternPressed = IsKeyPressed(keyboard, previousKeyboard, LanternKey)
             || IsButtonPressed(gamePad, previousGamePad, LanternButton);
         IsAbilityPressed = IsKeyPressed(keyboard, previousKeyboard, AbilityKey)

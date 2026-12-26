@@ -310,15 +310,6 @@
       "maxStack": 10
     },
     {
-      "id": "CorruptedIron",
-      "nameKey": "item.corruptedIron.name",
-      "descriptionKey": "item.corruptedIron.description",
-      "iconKey": "icon_corrupted_iron",
-      "spriteKey": "icon_corrupted_iron",
-      "type": "Material",
-      "maxStack": 10
-    },
-    {
       "id": "BeastHide",
       "nameKey": "item.beastHide.name",
       "descriptionKey": "item.beastHide.description",

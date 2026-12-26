@@ -116,6 +116,7 @@
 - [x] **T15.3:** Multi-Frame Enemy & Boss Sprite-Sheet Animations
 - [x] **T15.4:** NPC Routines & Camp Workstations
 - [x] **T15.5:** Environment Richness: Ground Scatter & Tactical Cover Props
+- [x] **T15.6:** Mechanics Consolidation — Merge Stealth into Unlit Lantern & Remove Forging
 - [x] **V4:** Phase 14–15 UX, Multi-Slot Saves, Dialogue, Sprite-Sheet & Environment Audit (`Phase14_15AuditTests`)
 
 ## Phase 16: Game Feel, Hitstop & World Lore
@@ -133,3 +134,19 @@
 - [x] **T18.2:** Deep-Darkness Visibility Penalty & Bone Shieldbearer Enemy
 - [x] **T18.3:** Crypt Warden Mini-Boss & Dawn-Oil Lantern Upgrade
 - [x] **V5:** Phase 16–18 Game Feel, Dark Magic & Sunken Catacombs Audit
+
+## Phase 19: Campaign Finale — Charred Abbey & Blackmire Bastion
+- [ ] **T19.1:** Charred Abbey Zone, Reverse-Lantern Mechanic & Ashen Inquisitor Mini-Boss
+- [ ] **T19.2:** Blackmire Bastion Final Fortress & The Void Shepherd Final Boss
+- [ ] **T19.3:** Campaign Climax Quest, Ending Flags & Victory Screen Finale
+
+## Phase 20: Perchance Art Overhaul & Smart Ingestion Pipeline
+- [ ] **T20.1:** Smart Perchance 512x512 -> 128x128 Auto-Crop, Anchor & Sheet Ingestor (`ingest_assets.py`)
+- [ ] **T20.2:** Replace Player & Camp NPC Base Art via Perchance Pipeline
+- [ ] **T20.3:** Replace Enemy, Boss & Biome Tile Art via Perchance Pipeline
+
+## Phase 21: Atmosphere, Reactive Audio & Boss Rush
+- [ ] **T21.1:** Zero-Allocation Biome Weather Particle System (Ash, Rain, Embers, Spores)
+- [ ] **T21.2:** Dread-Reactive Heartbeat & Whisper Audio Layer
+- [ ] **T21.3:** Camp Trial of Ash (Boss Rush Arena)
+- [ ] **V6:** Phase 19–21 Finale, Perchance Art Overhaul & Atmosphere Audit

@@ -6,13 +6,14 @@ using Vaelmoor.Services;
 namespace Vaelmoor.Systems;
 
 /// <summary>
-/// Stealth, perception and Lantern/Dread trade-off (T3.4).
+/// Stealth, perception and Lantern/Dread trade-off (T3.4, T15.6).
 /// <para>
-/// Toggles the player's crouch and lantern, derives the noise level and visibility multiplier, and feeds the
-/// vision cone and hearing radius of every enemy's <see cref="DetectionComponent"/>. Awareness fills up while the
-/// player is visible or audible and decays otherwise; at <see cref="DetectionComponent.MaxAwareness"/> the enemy
-/// switches its <see cref="AIComponent"/> to <see cref="AIState.Chase"/> and drops its unaware flag, so a stealth
-/// opener still earns backstab damage (<see cref="FactionComponent.IsUnaware"/>).
+/// Toggles the lantern, derives the noise level and visibility multiplier, and feeds the vision cone and hearing
+/// radius of every enemy's <see cref="DetectionComponent"/>. An unlit lantern halves the visibility-adjacent detection
+/// footprint, so extinguishing the lantern is the single stealth switch. Awareness fills up while the player is
+/// visible or audible and decays otherwise; at <see cref="DetectionComponent.MaxAwareness"/> the enemy switches its
+/// <see cref="AIComponent"/> to <see cref="AIState.Chase"/> and drops its unaware flag, so a stealth opener still
+/// earns backstab damage (<see cref="FactionComponent.IsUnaware"/>).
 /// </para>
 /// <para>
 /// A lit lantern exposes nearby <see cref="Faction.HostileMonster"/> entities to <see cref="LanternDamageMultiplier"/>
@@ -175,7 +176,7 @@ public sealed class StealthSystem : ISystem
         }
     }
 
-    /// <summary>Toggles crouch and lantern, then refreshes visibility, noise, Dread and lantern exposure.</summary>
+    /// <summary>Toggles the lantern, then refreshes visibility, noise, Dread and lantern exposure.</summary>
     private void UpdatePlayer(int player, float dt)
     {
         if (!_stealths.Contains(player) || IsDead(player))
@@ -184,11 +185,6 @@ public sealed class StealthSystem : ISystem
         }
 
         ref StealthComponent stealth = ref _stealths.Get(player);
-
-        if (_input.IsCrouchPressed)
-        {
-            stealth.IsCrouching = !stealth.IsCrouching;
-        }
 
         bool canLightLantern = CanLightLantern(player) && !HasThrownLantern(player);
 
@@ -239,36 +235,17 @@ public sealed class StealthSystem : ISystem
 
         stealth.InvisibilityRemaining = MathF.Max(stealth.InvisibilityRemaining - dt, 0f);
 
-        float visibility;
-
-        if (stealth.InvisibilityRemaining > 0f)
-        {
-            visibility = 0f;
-        }
-        else
-        {
-            visibility = stealth.IsLanternLit
+        float visibility = stealth.InvisibilityRemaining > 0f
+            ? 0f
+            : stealth.IsLanternLit
                 ? StealthComponent.LanternLitVisibilityMultiplier
                 : StealthComponent.LanternUnlitVisibilityMultiplier;
 
-            if (stealth.IsCrouching)
-            {
-                visibility *= StealthComponent.CrouchVisibilityMultiplier;
-            }
-        }
-
         stealth.VisibilityMultiplier = visibility;
 
-        float noise = _input.MoveDirection.LengthSquared() > 0f
+        stealth.NoiseLevel = _input.MoveDirection.LengthSquared() > 0f
             ? StealthComponent.MovingNoiseLevel
             : StealthComponent.IdleNoiseLevel;
-
-        if (stealth.IsCrouching)
-        {
-            noise *= StealthComponent.CrouchNoiseMultiplier;
-        }
-
-        stealth.NoiseLevel = noise;
 
         UpdateDread(player, ref stealth, dt);
         ExposeNearbyMonsters(player, in stealth, dt);

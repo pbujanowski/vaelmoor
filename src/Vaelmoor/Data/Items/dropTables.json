@@ -27,7 +27,6 @@
       "drops": [
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.75 },
         { "itemId": "GraveMoss", "minQuantity": 1, "maxQuantity": 3, "chance": 0.5 },
-        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 },
         { "itemId": "Gold", "minQuantity": 5, "maxQuantity": 12, "chance": 1.0 },
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.2 },
         { "itemId": "BlessedRepeater", "minQuantity": 1, "maxQuantity": 1, "chance": 0.07 },
@@ -49,7 +48,6 @@
       "drops": [
         { "itemId": "BanditCoin", "minQuantity": 1, "maxQuantity": 3, "chance": 0.7 },
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 1, "chance": 0.35 },
-        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 1, "chance": 0.4 },
         { "itemId": "Gold", "minQuantity": 10, "maxQuantity": 20, "chance": 1.0 },
         { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 1, "chance": 0.25 }
       ]
@@ -57,7 +55,6 @@
     {
       "id": "SwampLurkerDrops",
       "drops": [
-        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
         { "itemId": "Gold", "minQuantity": 15, "maxQuantity": 30, "chance": 1.0 },
         { "itemId": "SedativeTincture", "minQuantity": 1, "maxQuantity": 1, "chance": 0.5 },
         { "itemId": "GhoulEssence", "minQuantity": 1, "maxQuantity": 2, "chance": 0.6 }
@@ -66,7 +63,6 @@
     {
       "id": "BoneShieldbearerDrops",
       "drops": [
-        { "itemId": "CorruptedIron", "minQuantity": 1, "maxQuantity": 2, "chance": 0.8 },
         { "itemId": "Gold", "minQuantity": 18, "maxQuantity": 34, "chance": 1.0 },
         { "itemId": "WardenChainmail", "minQuantity": 1, "maxQuantity": 1, "chance": 0.08 },
         { "itemId": "LanternOil", "minQuantity": 1, "maxQuantity": 2, "chance": 0.3 }
@@ -76,7 +72,6 @@
       "id": "TheMireSovereignDrops",
       "drops": [
         { "itemId": "SwampHeart", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
-        { "itemId": "CorruptedIron", "minQuantity": 2, "maxQuantity": 4, "chance": 1.0 },
         { "itemId": "Gold", "minQuantity": 50, "maxQuantity": 80, "chance": 1.0 }
       ]
     },
@@ -84,7 +79,6 @@
       "id": "CryptWardenDrops",
       "drops": [
         { "itemId": "BrazierWick", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
-        { "itemId": "CorruptedIron", "minQuantity": 2, "maxQuantity": 4, "chance": 1.0 },
         { "itemId": "Gold", "minQuantity": 40, "maxQuantity": 70, "chance": 1.0 }
       ]
     }

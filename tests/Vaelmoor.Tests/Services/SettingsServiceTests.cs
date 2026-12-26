@@ -21,8 +21,8 @@ public sealed class SettingsServiceTests : IDisposable
         _settingsPath = Path.Combine(_directory, "settings.json");
         _localizationDirectory = Path.Combine(_directory, "Localization");
         Directory.CreateDirectory(_localizationDirectory);
-        WriteLanguage("en", """{ "hud.legend.attack": "Attack", "hud.legend.guard": "Guard", "hud.legend.footwork": "Footwork", "hud.legend.lantern": "Lantern", "hud.legend.crouch": "Crouch", "hud.legend.interact": "Interact" }""");
-        WriteLanguage("pl", """{ "hud.legend.attack": "Atak", "hud.legend.guard": "Blok", "hud.legend.footwork": "Krok", "hud.legend.lantern": "Latarnia", "hud.legend.crouch": "Przykuc", "hud.legend.interact": "Uzyj" }""");
+        WriteLanguage("en", """{ "hud.legend.attack": "Attack", "hud.legend.guard": "Guard", "hud.legend.footwork": "Footwork", "hud.legend.lantern": "Lantern", "hud.legend.interact": "Interact" }""");
+        WriteLanguage("pl", """{ "hud.legend.attack": "Atak", "hud.legend.guard": "Blok", "hud.legend.footwork": "Krok", "hud.legend.lantern": "Latarnia", "hud.legend.interact": "Uzyj" }""");
     }
 
     public void Dispose()

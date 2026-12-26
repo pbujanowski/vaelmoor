@@ -297,7 +297,7 @@ public sealed class CampaignSmokeTests
         Assert.Equal(StatsComponent.MaxLanternFuel, stats.LanternFuel, 3);
         Assert.Equal(7, world.Bestiary.GetKnowledge("DireWolf"));
         EquipmentComponent equipment = world.Entities.GetPool<EquipmentComponent>().Get(world.Player);
-        Assert.Equal(2, equipment.MainHandUpgradeLevel);
+        Assert.Equal(0, equipment.MainHandUpgradeLevel);
 
         world.ZoneTransitions.NewGamePlusCycle = world.Save.NewGamePlusCycle;
         Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
@@ -403,7 +403,7 @@ public sealed class CampaignSmokeTests
             _upgrades = UpgradeCatalog.Load(_warnings.Add);
 
             _bestiary = new BestiaryService(_entities, _events);
-            _inventory = new InventoryService(_entities, _items, _upgrades, RelicCatalog.Default);
+            _inventory = new InventoryService(_entities, _items, RelicCatalog.Default);
             _quests = new QuestService(_entities, _events, _questDefinitions, _enemies);
             _worldProps = new WorldPropSystem(_entities, _events, _input, _bestiary);
             _loot = new LootSystem(_entities, _events, _enemies, _dropTables, _input, new Random(1337), _items);

@@ -15,8 +15,8 @@ public enum ControlLegendSlot
 /// <summary>What the fifth, contextual legend row shows.</summary>
 public enum ControlLegendContext
 {
-    /// <summary>Nothing to interact with: the row shows crouch.</summary>
-    Crouch = 0,
+    /// <summary>Nothing to interact with: the contextual row is hidden.</summary>
+    None = 0,
 
     /// <summary>An NPC, campfire or world drop is in reach: the row shows interact.</summary>
     Interact = 1,
@@ -47,8 +47,8 @@ public sealed class ControlLegendCache : IDisposable
     /// <summary>Badge text per slot for the gamepad.</summary>
     private static readonly string[] _gamePadBadges = { "X", "LB", "A / B", "RB", "A" };
 
-    private static readonly string[] _keyboardContextBadges = { "C", "E" };
-    private static readonly string[] _gamePadContextBadges = { "RS", "A" };
+    private static readonly string[] _keyboardContextBadges = { "", "E" };
+    private static readonly string[] _gamePadContextBadges = { "", "A" };
 
     private readonly LocalizationService _localization;
     private readonly string[] _badges = new string[SlotCount];
@@ -81,7 +81,10 @@ public sealed class ControlLegendCache : IDisposable
     public InputDeviceType Device { get; private set; } = InputDeviceType.Keyboard;
 
     /// <summary>Row content of the fifth slot.</summary>
-    public ControlLegendContext Context { get; private set; } = ControlLegendContext.Crouch;
+    public ControlLegendContext Context { get; private set; } = ControlLegendContext.None;
+
+    /// <summary>Number of rows currently drawn; the contextual row appears only when in range.</summary>
+    public int VisibleSlotCount => Context == ControlLegendContext.Interact ? SlotCount : SlotCount - 1;
 
     /// <summary>True while the off-hand lantern is lit, so the fourth row asks to extinguish it.</summary>
     public bool IsLanternLit { get; private set; }
@@ -125,10 +128,10 @@ public sealed class ControlLegendCache : IDisposable
         return true;
     }
 
-    /// <summary>Shows Interact when an interactable is in reach and falls back to Crouch otherwise.</summary>
+    /// <summary>Shows Interact when an interactable is in reach and hides the contextual row otherwise.</summary>
     public bool SetInteractableInRange(bool inRange)
     {
-        return SetContext(inRange ? ControlLegendContext.Interact : ControlLegendContext.Crouch);
+        return SetContext(inRange ? ControlLegendContext.Interact : ControlLegendContext.None);
     }
 
     /// <summary>Sets the lantern state; returns true when the fourth row label must change.</summary>
@@ -189,7 +192,8 @@ public sealed class ControlLegendCache : IDisposable
         _labels[(int)ControlLegendSlot.Footwork] = _localization.Get("hud.legend.footwork");
         _labels[(int)ControlLegendSlot.Lantern] = _localization.Get(
             IsLanternLit ? "hud.legend.lantern.extinguish" : "hud.legend.lantern.light");
-        _labels[(int)ControlLegendSlot.Contextual] = _localization.Get(
-            Context == ControlLegendContext.Interact ? "hud.legend.interact" : "hud.legend.crouch");
+        _labels[(int)ControlLegendSlot.Contextual] = Context == ControlLegendContext.Interact
+            ? _localization.Get("hud.legend.interact")
+            : string.Empty;
     }
 }

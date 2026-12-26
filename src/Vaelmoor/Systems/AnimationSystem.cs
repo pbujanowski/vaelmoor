@@ -1018,7 +1018,6 @@ public static class EquipmentVisualRules
             "StaminaTonic" => "icon_stamina_tonic",
             "GraveMoss" => "icon_grave_moss",
             "WolfPelt" => "icon_wolf_pelt",
-            "CorruptedIron" => "icon_corrupted_iron",
             "BeastHide" => "icon_beast_hide",
             "WolfFang" => "icon_wolf_fang",
             "BanditCoin" => "icon_bandit_coin",
