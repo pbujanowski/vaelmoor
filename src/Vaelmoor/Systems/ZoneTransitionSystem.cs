@@ -26,6 +26,7 @@ public sealed class ZoneTransitionSystem : ISystem
     private readonly ComponentPool<ColliderComponent> _colliders;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<ZonePortalComponent> _portals;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ZoneTransitionService _transitions;
     private readonly InputService? _input;
     private readonly Camera2D? _camera;
@@ -56,6 +57,7 @@ public sealed class ZoneTransitionSystem : ISystem
         _colliders = entities.GetPool<ColliderComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _portals = entities.GetPool<ZonePortalComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
     }
 
     /// <summary>Number of zone transitions since the system was created.</summary>
@@ -93,10 +95,12 @@ public sealed class ZoneTransitionSystem : ISystem
                 continue;
             }
 
-            // A quest-sealed portal reports a readable localized reason once per approach (T11.5).
-            if (!string.IsNullOrWhiteSpace(portal.PrerequisiteQuestId)
+            // A quest-sealed or item-sealed portal reports a readable localized reason once per approach (T11.5, T19.2).
+            bool sealedByQuest = !string.IsNullOrWhiteSpace(portal.PrerequisiteQuestId)
                 && _quests is not null
-                && _quests.GetState(portal.PrerequisiteQuestId) != QuestState.Completed)
+                && _quests.GetState(portal.PrerequisiteQuestId) != QuestState.Completed;
+
+            if (sealedByQuest || IsPortalSealedByItems(player, in portal))
             {
                 if (!_insidePortal)
                 {
@@ -121,6 +125,70 @@ public sealed class ZoneTransitionSystem : ISystem
             Transition(player, portalEntity, portal);
             return;
         }
+    }
+
+    /// <summary>True when any item-seal group of the portal has none of its required items in the player's bag (T19.2).</summary>
+    private bool IsPortalSealedByItems(int player, in ZonePortalComponent portal)
+    {
+        string[][] groups = portal.PrerequisiteItemGroups;
+
+        if (groups is null || groups.Length == 0)
+        {
+            return false;
+        }
+
+        if (!_inventories.TryGet(player, out InventoryComponent inventory) || inventory is null)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < groups.Length; i++)
+        {
+            string[] group = groups[i];
+
+            if (group is null || group.Length == 0)
+            {
+                continue;
+            }
+
+            bool satisfied = false;
+
+            for (int j = 0; j < group.Length; j++)
+            {
+                if (HasInventoryItem(inventory, group[j]))
+                {
+                    satisfied = true;
+                    break;
+                }
+            }
+
+            if (!satisfied)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasInventoryItem(InventoryComponent inventory, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId) || inventory.Items is null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < inventory.Items.Count; i++)
+        {
+            InventorySlot slot = inventory.Items[i];
+
+            if (slot.Quantity > 0 && string.Equals(slot.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Loads the target zone, snaps the camera and arms the cooldown.</summary>

@@ -319,6 +319,34 @@
       "biomeTags": [
         "Abbey"
       ]
+    },
+    {
+      "id": "VoidShepherd",
+      "archetype": "Monster",
+      "role": "Boss",
+      "groupBehavior": "Solo",
+      "attackPattern": "Slam",
+      "preferredRange": 72,
+      "retreatRange": 0,
+      "guardProbability": 0,
+      "comboHits": 1,
+      "level": 10,
+      "maxHealth": 620,
+      "strength": 26,
+      "dexterity": 10,
+      "vitality": 26,
+      "endurance": 22,
+      "moveSpeed": 68,
+      "aggroRange": 420,
+      "attackRange": 64,
+      "windupDuration": 0.8,
+      "activeDuration": 0.25,
+      "recoveryDuration": 1.0,
+      "xpReward": 900,
+      "dropTableId": "VoidShepherdDrops",
+      "biomeTags": [
+        "Bastion"
+      ]
     }
   ]
 }

@@ -121,6 +121,24 @@ public sealed class AISystem : ISystem
     /// <summary>Windup and recovery multiplier of a lantern-enraged enemy so lunges come more often (T19.1).</summary>
     public const float LanternEnrageAttackIntervalMultiplier = 0.65f;
 
+    /// <summary>Enemy id of the campaign final boss that summons mirror clones (T19.2).</summary>
+    public const string VoidShepherdId = "VoidShepherd";
+
+    /// <summary>Health fraction at which The Void Shepherd summons its first clone wave (T19.2).</summary>
+    public const float VoidCloneFirstThreshold = 0.6f;
+
+    /// <summary>Health fraction at which The Void Shepherd summons its second clone wave (T19.2).</summary>
+    public const float VoidCloneSecondThreshold = 0.3f;
+
+    /// <summary>Number of shadow clones spawned per Void Shepherd threshold (T19.2).</summary>
+    public const int VoidCloneCountPerWave = 2;
+
+    /// <summary>Horizontal spawn offset in pixels of a Void Shepherd shadow clone (T19.2).</summary>
+    public const float VoidCloneSpawnSpacing = 48f;
+
+    /// <summary>Health of every Void Shepherd shadow clone (T19.2).</summary>
+    public const float VoidCloneHealth = 1f;
+
     private const float InvSqrt2 = 0.70710678f;
     private const float PackApproachDistanceScale = 0.6f;
     private const float PackFlankCos = 0.5f;
@@ -219,6 +237,132 @@ public sealed class AISystem : ISystem
             UpdateAgent(entity, ref ai, _transforms.Get(entity).Position, step);
             RefreshGuard(entity, in ai);
             TrackRetreatProgress(entity, ref ai, step);
+        }
+
+        UpdateVoidShepherdClones();
+    }
+
+    /// <summary>
+    /// Spawns 2 one-health shadow clones when The Void Shepherd drops to 60% and again at 30% health (T19.2).
+    /// The clone pool mutation runs after the agent loop, so the iteration span never invalidates.
+    /// </summary>
+    private void UpdateVoidShepherdClones()
+    {
+        for (int i = 0; i < _ais.Entities.Length; i++)
+        {
+            int entity = _ais.Entities[i];
+
+            if (!_stats.TryGet(entity, out StatsComponent bossStats)
+                || !string.Equals(bossStats.ClassId, VoidShepherdId, StringComparison.OrdinalIgnoreCase)
+                || bossStats.CurrentHealth <= 0f
+                || bossStats.MaxHealth <= 0f)
+            {
+                continue;
+            }
+
+            ref AIComponent ai = ref _ais.Get(entity);
+
+            if (ai.IsShadowClone)
+            {
+                continue;
+            }
+
+            float fraction = bossStats.CurrentHealth / bossStats.MaxHealth;
+            int waves = 0;
+
+            if (!ai.CloneWave60Spawned && fraction <= VoidCloneFirstThreshold)
+            {
+                ai.CloneWave60Spawned = true;
+                waves++;
+            }
+
+            if (!ai.CloneWave30Spawned && fraction <= VoidCloneSecondThreshold)
+            {
+                ai.CloneWave30Spawned = true;
+                waves++;
+            }
+
+            if (waves == 0)
+            {
+                continue;
+            }
+
+            SpawnVoidClones(entity, waves * VoidCloneCountPerWave);
+            return;
+        }
+    }
+
+    /// <summary>Creates <paramref name="count"/> one-health dark-grey mirror clones around <paramref name="boss"/> (T19.2).</summary>
+    private void SpawnVoidClones(int boss, int count)
+    {
+        if (count <= 0 || !_transforms.Contains(boss) || !_stats.Contains(boss) || !_ais.Contains(boss))
+        {
+            return;
+        }
+
+        Vector2 origin = _transforms.Get(boss).Position;
+        Vector2 facing = _transforms.Get(boss).FacingDirection;
+        VelocityComponent velocity = _velocities.TryGet(boss, out VelocityComponent bossVelocity)
+            ? bossVelocity
+            : new VelocityComponent(0f);
+        FactionComponent faction = _factions.TryGet(boss, out FactionComponent bossFaction)
+            ? bossFaction
+            : new FactionComponent(Faction.HostileMonster, isUnaware: false);
+        StatsComponent stats = _stats.Get(boss);
+        AIComponent bossAi = _ais.Get(boss);
+        ActionStateComponent bossAction = _actions.TryGet(boss, out ActionStateComponent storedAction)
+            ? storedAction
+            : new ActionStateComponent(ActionPhase.None);
+        string textureKey = "boss_void_shepherd";
+        Point frameSize = SpriteComponent.DefaultFrameSize;
+        Color tint = Color.White;
+
+        if (_entities.GetPool<SpriteComponent>().TryGet(boss, out SpriteComponent bossSprite))
+        {
+            textureKey = bossSprite.TextureKey;
+            frameSize = bossSprite.FrameSize;
+            tint = bossSprite.Tint;
+        }
+
+        if (facing == Vector2.Zero)
+        {
+            facing = Vector2.UnitY;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            float side = i % 2 == 0 ? -1f : 1f;
+            float depth = (i / 2) * 24f;
+            Vector2 position = origin + new Vector2(side * (VoidCloneSpawnSpacing + depth), i < 2 ? -12f : 12f);
+            int clone = _entities.CreateEntity();
+            _entities.AddComponent(clone, new TransformComponent(position, facing));
+            _entities.AddComponent(clone, new VelocityComponent(velocity.BaseSpeed));
+            _entities.AddComponent(clone, new FactionComponent(faction.Faction, isUnaware: false));
+            AIComponent cloneAi = bossAi;
+            cloneAi.IsShadowClone = true;
+            cloneAi.State = AIState.Chase;
+            cloneAi.SpawnOrigin = position;
+            cloneAi.LastPosition = position;
+            cloneAi.IsCharging = false;
+            cloneAi.IncantationRemaining = 0f;
+            cloneAi.EnragesInLanternLight = false;
+            cloneAi.CloneWave60Spawned = true;
+            cloneAi.CloneWave30Spawned = true;
+            _entities.AddComponent(clone, cloneAi);
+            StatsComponent cloneStats = stats;
+            cloneStats.CurrentHealth = VoidCloneHealth;
+            cloneStats.MaxHealth = VoidCloneHealth;
+            cloneStats.IsElite = false;
+            _entities.AddComponent(clone, cloneStats);
+            _entities.AddComponent(clone, new ActionStateComponent(ActionPhase.None)
+            {
+                WindupDuration = bossAction.WindupDuration,
+                ActiveDuration = bossAction.ActiveDuration,
+                RecoveryDuration = bossAction.RecoveryDuration,
+            });
+            _entities.AddComponent(clone, new ColliderComponent(48, 40, isSolid: false));
+            _entities.AddComponent(clone, new SpriteComponent(textureKey, frameSize, tint));
+            _entities.AddComponent(clone, new SpriteAnimationComponent(AnimationClip.Idle));
         }
     }
 

@@ -187,6 +187,15 @@ public struct AIComponent
     /// <summary>True when a lit player lantern enrages this agent (T19.1).</summary>
     public bool EnragesInLanternLight;
 
+    /// <summary>True for a 1-HP mirror illusion summoned by The Void Shepherd (T19.2).</summary>
+    public bool IsShadowClone;
+
+    /// <summary>True once The Void Shepherd summoned its 60% health clone wave (T19.2).</summary>
+    public bool CloneWave60Spawned;
+
+    /// <summary>True once The Void Shepherd summoned its 30% health clone wave (T19.2).</summary>
+    public bool CloneWave30Spawned;
+
     /// <summary>Creates a patrolling component for the given archetype with the given ranges.</summary>
     public AIComponent(string archetypeId, Vector2 spawnOrigin, float aggroRange, float attackRange)
     {
@@ -220,5 +229,8 @@ public struct AIComponent
         IncantationRemaining = 0f;
         IncantationStartHealth = 0f;
         EnragesInLanternLight = false;
+        IsShadowClone = false;
+        CloneWave60Spawned = false;
+        CloneWave30Spawned = false;
     }
 }

@@ -564,6 +564,11 @@ public static partial class DataLoader
             return "boss_ashen_inquisitor";
         }
 
+        if (string.Equals((enemyId ?? string.Empty).Trim(), "VoidShepherd", StringComparison.OrdinalIgnoreCase))
+        {
+            return "boss_void_shepherd";
+        }
+
         return EnemyTextureKeyPrefix + (enemyId ?? string.Empty).Trim().ToLowerInvariant();
     }
 
@@ -607,7 +612,8 @@ public static partial class DataLoader
 
         if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase)
             || string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(definition.Id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(definition.Id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(definition.Id, "VoidShepherd", StringComparison.OrdinalIgnoreCase))
         {
             colliderWidth = 48;
             colliderHeight = 40;
@@ -654,6 +660,10 @@ public static partial class DataLoader
         else if (string.Equals(definition.Id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase))
         {
             entities.AddComponent(enemy, new BossComponent("boss.ashen_inquisitor.name"));
+        }
+        else if (string.Equals(definition.Id, "VoidShepherd", StringComparison.OrdinalIgnoreCase))
+        {
+            entities.AddComponent(enemy, new BossComponent("boss.void_shepherd.name"));
         }
 
         return enemy;

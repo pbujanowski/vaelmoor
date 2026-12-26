@@ -23,15 +23,23 @@ public struct ZonePortalComponent
     /// <summary>Optional prerequisite quest id; the portal stays sealed until that quest is completed (T11.5).</summary>
     public string PrerequisiteQuestId;
 
+    /// <summary>
+    /// Optional item-seal groups (T19.2): every group must be satisfied by carrying at least one of its item ids.
+    /// Empty when the portal has no item seal.
+    /// </summary>
+    public string[][] PrerequisiteItemGroups;
+
     public ZonePortalComponent(
         string targetZoneId,
         string targetEntryTag,
         bool requiresInteract = false,
-        string prerequisiteQuestId = "")
+        string prerequisiteQuestId = "",
+        string[][]? prerequisiteItemGroups = null)
     {
         TargetZoneId = targetZoneId ?? string.Empty;
         TargetEntryTag = string.IsNullOrWhiteSpace(targetEntryTag) ? DefaultEntryTag : targetEntryTag;
         RequiresInteract = requiresInteract;
         PrerequisiteQuestId = prerequisiteQuestId ?? string.Empty;
+        PrerequisiteItemGroups = prerequisiteItemGroups ?? Array.Empty<string[]>();
     }
 }

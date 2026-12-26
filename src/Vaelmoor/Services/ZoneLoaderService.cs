@@ -97,7 +97,8 @@ public sealed class ZonePortalDefinition
         string targetZoneId,
         string targetEntryTag,
         bool requiresInteract,
-        string prerequisiteQuestId = "")
+        string prerequisiteQuestId = "",
+        string[][]? prerequisiteItemGroups = null)
     {
         TileX = tileX;
         TileY = tileY;
@@ -105,6 +106,44 @@ public sealed class ZonePortalDefinition
         TargetEntryTag = targetEntryTag ?? string.Empty;
         RequiresInteract = requiresInteract;
         PrerequisiteQuestId = prerequisiteQuestId ?? string.Empty;
+        PrerequisiteItemGroups = CopyItemGroups(prerequisiteItemGroups);
+    }
+
+    private static string[][] CopyItemGroups(string[][]? source)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<string[]>();
+        }
+
+        List<string[]> groups = new(source.Length);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            string[]? group = source[i];
+
+            if (group is null || group.Length == 0)
+            {
+                continue;
+            }
+
+            List<string> ids = new(group.Length);
+
+            for (int j = 0; j < group.Length; j++)
+            {
+                if (!string.IsNullOrWhiteSpace(group[j]))
+                {
+                    ids.Add(group[j].Trim());
+                }
+            }
+
+            if (ids.Count > 0)
+            {
+                groups.Add(ids.ToArray());
+            }
+        }
+
+        return groups.ToArray();
     }
 
     public int TileX { get; }
@@ -122,6 +161,9 @@ public sealed class ZonePortalDefinition
 
     /// <summary>Optional prerequisite quest id that seals the portal until completed (T11.5).</summary>
     public string PrerequisiteQuestId { get; }
+
+    /// <summary>Item-seal groups (T19.2): every group needs at least one carried item id.</summary>
+    public string[][] PrerequisiteItemGroups { get; }
 }
 
 /// <summary>One named quest giver of a zone, placed at its map tile.</summary>
@@ -1166,7 +1208,8 @@ public static class ZoneLoaderService
                 portal.TargetZoneId,
                 portal.TargetEntryTag,
                 portal.RequiresInteract,
-                portal.PrerequisiteQuestId));
+                portal.PrerequisiteQuestId,
+                portal.PrerequisiteItemGroups));
             count++;
         }
 
@@ -1919,7 +1962,8 @@ public static class ZoneLoaderService
                     ? ZonePortalComponent.DefaultEntryTag
                     : dto.TargetEntryTag.Trim(),
                 dto.RequiresInteract,
-                dto.PrerequisiteQuestId?.Trim() ?? string.Empty));
+                dto.PrerequisiteQuestId?.Trim() ?? string.Empty,
+                dto.PrerequisiteItemGroups));
         }
 
         return portals.ToArray();
@@ -2275,6 +2319,8 @@ public static class ZoneLoaderService
         public bool RequiresInteract { get; set; }
 
         public string? PrerequisiteQuestId { get; set; }
+
+        public string[][]? PrerequisiteItemGroups { get; set; }
     }
 
     private sealed class NpcDto

@@ -83,6 +83,10 @@
       "path": "Sprites/boss_mire_sovereign.png"
     },
     {
+      "key": "boss_void_shepherd",
+      "path": "Sprites/boss_void_shepherd.png"
+    },
+    {
       "key": "decor_camp_cobbles",
       "path": "Sprites/decor_camp_cobbles.png"
     },

@@ -27,9 +27,10 @@ public sealed class EnemyDataLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
 
-        Assert.Equal(11, enemies.Count);
+        Assert.Equal(12, enemies.Count);
         Assert.Equal(EnemyArchetype.Monster, enemies["CryptWarden"].Archetype);
         Assert.Equal(EnemyArchetype.Monster, enemies["AshenInquisitor"].Archetype);
+        Assert.Equal(EnemyArchetype.Monster, enemies["VoidShepherd"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["BoneShieldbearer"].Archetype);
         Assert.Equal(EnemyArchetype.Beast, enemies["DireWolf"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["DeserterBandit"].Archetype);
@@ -110,6 +111,24 @@ public sealed class EnemyDataLoaderTests : IDisposable
         AIComponent ai = DataLoader.CreateAIComponent(inquisitor, Vector2.Zero);
         Assert.True(ai.EnragesInLanternLight);
         Assert.Equal("boss_ashen_inquisitor", DataLoader.GetEnemyTextureKey("AshenInquisitor"));
+    }
+
+    [Fact]
+    public void VoidShepherdMapsToItsBossSpriteAndBossComponent()
+    {
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        EnemyDefinition shepherd = enemies["VoidShepherd"];
+
+        Assert.Equal("boss_void_shepherd", DataLoader.GetEnemyTextureKey("VoidShepherd"));
+        Assert.True(shepherd.MaxHealth > 0f);
+        Assert.Contains("Bastion", shepherd.BiomeTags);
+
+        EntityManager entities = new();
+        int enemy = DataLoader.SpawnEnemy(entities, shepherd, Vector2.Zero);
+
+        Assert.True(entities.GetPool<BossComponent>().TryGet(enemy, out BossComponent boss));
+        Assert.Equal("boss.void_shepherd.name", boss.BossNameKey);
+        Assert.Equal("boss_void_shepherd", entities.GetPool<SpriteComponent>().Get(enemy).TextureKey);
     }
 
     [Fact]

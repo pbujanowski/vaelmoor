@@ -137,6 +137,7 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<WorldPropComponent> _worldProps;
     private readonly ComponentPool<WorldDropComponent> _worldDrops;
     private readonly ComponentPool<ZonePortalComponent> _portals;
+    private readonly ComponentPool<AIComponent> _ais;
     private readonly LocalizationService? _localization;
     private readonly InputService? _input;
     private readonly EventBus? _events;
@@ -242,6 +243,7 @@ public sealed class RenderSystem : IDisposable
         _worldProps = entities.GetPool<WorldPropComponent>();
         _worldDrops = entities.GetPool<WorldDropComponent>();
         _portals = entities.GetPool<ZonePortalComponent>();
+        _ais = entities.GetPool<AIComponent>();
         _localization = localization;
         _input = input;
         _events = events;
@@ -752,6 +754,37 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>Advances the camera follow and the flash timer. Call once per frame before <see cref="Draw"/>.</summary>
+    /// <summary>Sprite key of the final boss The Void Shepherd (T19.2).</summary>
+    public const string VoidShepherdTextureKey = "boss_void_shepherd";
+
+    /// <summary>Distance in pixels within which a lit lantern exposes the true Void Shepherd's amber core (T19.2).</summary>
+    public const float VoidShepherdCoreGlowRadius = 140f;
+
+    /// <summary>Amber core glow color of the true Void Shepherd (#FFD27A, T19.2).</summary>
+    public static readonly Color VoidShepherdCoreGlowColor = new(0xFF, 0xD2, 0x7A);
+
+    /// <summary>Purely dark grey color of every Void Shepherd mirror clone (T19.2).</summary>
+    public static readonly Color VoidShepherdCloneColor = new(0x48, 0x48, 0x48);
+
+    /// <summary>
+    /// True only for the real Void Shepherd when a lit lantern is within <see cref="VoidShepherdCoreGlowRadius"/>;
+    /// mirror clones never show the amber core (T19.2).
+    /// </summary>
+    public static bool ShouldRenderVoidShepherdCoreGlow(
+        bool isShadowClone,
+        Vector2 bossPosition,
+        Vector2 playerPosition,
+        bool isLanternLit)
+    {
+        if (isShadowClone || !isLanternLit)
+        {
+            return false;
+        }
+
+        return Vector2.DistanceSquared(bossPosition, playerPosition)
+            <= VoidShepherdCoreGlowRadius * VoidShepherdCoreGlowRadius;
+    }
+
     /// <summary>Maximum distance in pixels at which an entity counts as interactable for the world-space prompt.</summary>
     public const float InteractionRange = 72f;
 
@@ -808,6 +841,24 @@ public sealed class RenderSystem : IDisposable
         Span<RenderEntry> sorted = _sortBuffer.AsSpan(0, count);
         SortRenderEntries(sorted);
 
+        bool lanternLit = false;
+        Vector2 lanternPlayerPosition = Vector2.Zero;
+        ReadOnlySpan<int> lanternPlayers = _players.Entities;
+
+        for (int i = 0; i < lanternPlayers.Length; i++)
+        {
+            int candidate = lanternPlayers[i];
+
+            if (_transforms.Contains(candidate)
+                && _stealths.TryGet(candidate, out StealthComponent lanternStealth)
+                && lanternStealth.IsLanternLit)
+            {
+                lanternLit = true;
+                lanternPlayerPosition = _transforms.Get(candidate).Position;
+                break;
+            }
+        }
+
         for (int i = 0; i < sorted.Length; i++)
         {
             int entity = sorted[i].EntityId;
@@ -817,6 +868,7 @@ public sealed class RenderSystem : IDisposable
             bool isWindup = hasAction && action.CurrentPhase == ActionPhase.Windup;
             bool hasVisual = _visuals.TryGet(entity, out VisualTransformComponent visual);
             Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
+            bool isShadowClone = _ais.TryGet(entity, out AIComponent aiState) && aiState.IsShadowClone;
 
             if (hasVisual)
             {
@@ -850,7 +902,11 @@ public sealed class RenderSystem : IDisposable
                 DrawDetachedGear(entity, ref visual, hasVisual, transform.Position, tint);
             }
 
-            if (texture is not null)
+            if (isShadowClone)
+            {
+                _spriteBatch.Draw(_pixel, destination, VoidShepherdCloneColor);
+            }
+            else if (texture is not null)
             {
                 int frameIndex = _animations.TryGet(entity, out SpriteAnimationComponent animation) ? animation.FrameIndex : 0;
                 Point textureFrameSize = GetTextureFrameSize(texture.Width, texture.Height);
@@ -874,6 +930,18 @@ public sealed class RenderSystem : IDisposable
                     new Vector2(worldFrame.X, worldFrame.Y) * visualScale,
                     SpriteEffects.None,
                     0f);
+            }
+
+            if (!isShadowClone
+                && string.Equals(textureKey, VoidShepherdTextureKey, StringComparison.OrdinalIgnoreCase)
+                && ShouldRenderVoidShepherdCoreGlow(false, transform.Position, lanternPlayerPosition, lanternLit))
+            {
+                Rectangle coreBounds = new(
+                    (int)MathF.Round(visualPosition.X) - 6,
+                    (int)MathF.Round(visualPosition.Y) - 20,
+                    12,
+                    14);
+                _spriteBatch.Draw(_pixel, coreBounds, VoidShepherdCoreGlowColor);
             }
 
             if (hasVisual)

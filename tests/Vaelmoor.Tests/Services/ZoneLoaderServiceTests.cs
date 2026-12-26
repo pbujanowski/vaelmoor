@@ -31,12 +31,14 @@ public sealed class ZoneLoaderServiceTests : IDisposable
     {
         IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
 
-        Assert.Equal(5, zones.Count);
+        Assert.Equal(6, zones.Count);
         Assert.Equal(ZoneKind.Safe, zones["VaelmoorCamp"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["CursedWoods"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["AshSwamp"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["SunkenCatacombs"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["CharredAbbey"].Kind);
+        Assert.Equal(ZoneKind.Dark, zones["BlackmireBastion"].Kind);
+        Assert.Equal("VoidShepherd", zones["BlackmireBastion"].BossEnemyId);
 
         foreach (ZoneDefinition zone in zones.Values)
         {
