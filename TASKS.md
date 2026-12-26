@@ -141,12 +141,45 @@
 - [x] **T19.3:** Campaign Climax Quest, Ending Flags & Victory Screen Finale
 
 ## Phase 20: Perchance Art Overhaul & Smart Ingestion Pipeline
-- [ ] **T20.1:** Smart Perchance 512x512 -> 128x128 Auto-Crop, Anchor & Sheet Ingestor (`ingest_assets.py`)
-- [ ] **T20.2:** Replace Player & Camp NPC Base Art via Perchance Pipeline
-- [ ] **T20.3:** Replace Enemy, Boss & Biome Tile Art via Perchance Pipeline
+- [x] **T20.1:** Static-Only Smart Ingestor (512/1024 -> Palette-Clean Assets; No Frame Synthesis) (`ingest_assets.py`)
+- [ ] **T20.2:** Full Incoming Batch Regeneration (All Asset Categories from `Incoming/`, Per-Category Gates & Verdicts)
+- [x] **T20.3:** *(merged into T20.2 — do not run separately)*
 
 ## Phase 21: Atmosphere, Reactive Audio & Boss Rush
 - [ ] **T21.1:** Zero-Allocation Biome Weather Particle System (Ash, Rain, Embers, Spores)
 - [ ] **T21.2:** Dread-Reactive Heartbeat & Whisper Audio Layer
 - [ ] **T21.3:** Camp Trial of Ash (Boss Rush Arena)
 - [ ] **V6:** Phase 19–21 Finale, Perchance Art Overhaul & Atmosphere Audit
+
+## Phase 22: Depth Over Width — Run Modifiers, Builds & Completion Rewards
+- [ ] **T22.1:** Run Vows (Risk/Reward Modifiers) & Ascension Tiers (data-only, save-persisted)
+- [ ] **T22.2:** Relic Archetype Expansion (4 -> 8 Relics, 4 Authored Additions, reusing `icon_*` sprites)
+- [ ] **T22.3:** Skill Branch Choice (One Either/Or Capstone per Class at Tier 5)
+- [ ] **T22.4:** Bestiary & Journal Completion Rewards (Per-Zone Boons + Authored Epilogue)
+
+## Phase 23: Reactive World — Ecology, Consequences, Set-Pieces & Editorial Pass
+- [ ] **T23.1:** Zone Faction Ecology Shifts (One Authored Shift per Zone + Omen Text & Prop Traces)
+- [ ] **T23.2:** World-Flag Reactivity Pass (Camp NPCs, Merchant Stock & One Zone Variant)
+- [ ] **T23.3:** Three Handcrafted Zone Set-Pieces (AshSwamp, SunkenCatacombs, BlackmireBastion)
+- [ ] **T23.4:** Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates) — run first
+- [ ] **T23.5:** Legacy Slop Audit (Shipped Content, Art & Audio; `docs/playtest/LEGACY_AUDIT.md`)
+- [ ] **T23.6:** Legacy System Consolidation & Prune (Catalysts → 2-cost Off-Hand, Fold Hex Totems/Deep-Darkness/Hunting Tiers/Noise, Single Ignition Path, Save Migration)
+
+## Phase 24: First Ten Minutes, Adaptive Music & Accessibility
+- [ ] **T24.1:** First-Run Opening Sequence ("The Waking at Camp", Skippable & Persisted)
+- [ ] **T24.2:** Adaptive Music Layers (Explore / Combat / Dread / Boss, Zero-Alloc Crossfade)
+- [ ] **T24.3:** Comfort & Accessibility Settings Pass (Shake/Flash Reduction, High-Contrast Telegraphs, UI Text Scale, Assist Preset)
+
+## Phase 25: Demo / Vertical Slice & Release Readiness
+- [ ] **T25.1:** Demo / Vertical-Slice Profile & Release Checklist (`docs/RELEASE_CHECKLIST.md`)
+
+## Phase 26: Combat Texture, Run Feedback & Verification
+- [ ] **T26.1:** Elite Affixes (3 Handcrafted Afflicted Elites with Distinct Counterplay)
+- [ ] **T26.2:** Weapon Archetypes (Per-Weapon Attack Timing, Reach & Arc)
+- [ ] **T26.3:** Hallucination Variants (3 Handcrafted False Signals: False Loot, Mimic Shade, Whisper Hint)
+- [ ] **T26.4:** Three Wayside Shrines & Merchant Rotation (Authored Bargains, One Offer per Rest)
+- [ ] **T26.5:** Run Summary & Personal Records (From `RunTelemetry`, per Class/Slot)
+- [ ] **T26.6:** Camp Training Ground (Reward-Suppressed Training Waves at Camp)
+- [ ] **T26.7:** Zone Entry Cards & Boss Intro Stingers (Localized, Skippable, No New Art)
+- [ ] **T26.8:** Performance & Steam Deck Verification Pass (`docs/PERFORMANCE_NOTES.md`)
+- [ ] **V7:** Phase 22–26 Depth, Reactivity, Feel, Combat Texture & Demo Audit
