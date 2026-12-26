@@ -683,6 +683,151 @@ public sealed class ZoneTransitionTests
         Assert.Equal(0, allocated);
     }
 
+    [Fact]
+    public void BlackmireBastionPortalRequiresBothTheMireAndAbbeySeals()
+    {
+        List<string> warnings = new();
+        ZoneTransitionService service = CreateService(LoadShippedLayout, warnings.Add);
+        int player = CreatePlayer(Vector2.Zero);
+
+        Assert.True(service.LoadZone("AshSwamp", "default", player));
+        ZoneTransitionSystem transition = new(_entities, service);
+
+        Assert.True(MovePlayerOntoPortal(player, "BlackmireBastion"));
+        transition.Update(0f);
+        Assert.Equal("AshSwamp", service.ActiveZoneId);
+
+        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
+        inventory.Items.Add(new InventorySlot("SwampHeart", 1));
+        MovePlayerOffPortals(player);
+        transition.Update(0f);
+        MovePlayerOntoPortal(player, "BlackmireBastion");
+        transition.Update(0f);
+        Assert.Equal("AshSwamp", service.ActiveZoneId);
+
+        inventory.Items.Add(new InventorySlot("AbbeySeal", 1));
+        MovePlayerOffPortals(player);
+        transition.Update(0f);
+        MovePlayerOntoPortal(player, "BlackmireBastion");
+        transition.Update(0f);
+        Assert.Equal("BlackmireBastion", service.ActiveZoneId);
+        Assert.Equal(40, service.ActiveLayout.Width);
+        Assert.Equal(32, service.ActiveLayout.Height);
+        Assert.Equal(
+            ZoneLoaderService.GetSpawnCenter(service.ActiveLayout, 20, 29),
+            _entities.GetPool<TransformComponent>().Get(player).Position);
+        Assert.True(service.ActiveLayout.CountSpawns(ZoneSpawnKind.Enemy) >= 6);
+
+        ComponentPool<BossComponent> bosses = _entities.GetPool<BossComponent>();
+        bool foundShepherd = false;
+
+        for (int i = 0; i < bosses.Entities.Length; i++)
+        {
+            if (bosses.Get(bosses.Entities[i]).BossNameKey == "boss.void_shepherd.name")
+            {
+                foundShepherd = true;
+            }
+        }
+
+        Assert.True(foundShepherd);
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void BlackmireBastionPortalAcceptsMireheartRelicInsteadOfSwampHeart()
+    {
+        ZoneTransitionService service = CreateService(LoadShippedLayout);
+        int player = CreatePlayer(Vector2.Zero);
+
+        Assert.True(service.LoadZone("AshSwamp", "default", player));
+        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
+        inventory.Items.Add(new InventorySlot("MireheartRelic", 1));
+        inventory.Items.Add(new InventorySlot("AbbeySeal", 1));
+
+        Assert.True(MovePlayerOntoPortal(player, "BlackmireBastion"));
+        new ZoneTransitionSystem(_entities, service).Update(0f);
+
+        Assert.Equal("BlackmireBastion", service.ActiveZoneId);
+    }
+
+    [Fact]
+    public void VoidShepherdSpawnsTwoOneHealthClonesAtSixtyAndThirtyPercentHealth()
+    {
+        EntityManager entities = new();
+        EnemyDefinition shepherd = DataLoader.LoadEnemies()["VoidShepherd"];
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(new Vector2(300f, 0f)));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new StealthComponent());
+        int boss = DataLoader.SpawnEnemy(entities, shepherd, Vector2.Zero);
+        AISystem ai = new(entities);
+        ComponentPool<StatsComponent> stats = entities.GetPool<StatsComponent>();
+        ComponentPool<AIComponent> ais = entities.GetPool<AIComponent>();
+        ComponentPool<SpriteComponent> sprites = entities.GetPool<SpriteComponent>();
+
+        stats.Get(boss).CurrentHealth = stats.Get(boss).MaxHealth * 0.61f;
+        ai.Update(FrameTime);
+        Assert.Equal(0, CountShadowClones(ais));
+
+        stats.Get(boss).CurrentHealth = stats.Get(boss).MaxHealth * 0.60f;
+        ai.Update(FrameTime);
+        Assert.Equal(2, CountShadowClones(ais));
+
+        ai.Update(FrameTime);
+        Assert.Equal(2, CountShadowClones(ais));
+
+        stats.Get(boss).CurrentHealth = stats.Get(boss).MaxHealth * 0.30f;
+        ai.Update(FrameTime);
+        Assert.Equal(4, CountShadowClones(ais));
+
+        stats.Get(boss).CurrentHealth = stats.Get(boss).MaxHealth * 0.10f;
+        ai.Update(FrameTime);
+        Assert.Equal(4, CountShadowClones(ais));
+
+        for (int i = 0; i < ais.Entities.Length; i++)
+        {
+            int entity = ais.Entities[i];
+
+            if (!ais.Get(entity).IsShadowClone)
+            {
+                continue;
+            }
+
+            Assert.Equal(1f, stats.Get(entity).CurrentHealth);
+            Assert.Equal(1f, stats.Get(entity).MaxHealth);
+            Assert.Equal("boss_void_shepherd", sprites.Get(entity).TextureKey);
+        }
+
+        Assert.Equal(new Color(0xFF, 0xD2, 0x7A), RenderSystem.VoidShepherdCoreGlowColor);
+        Assert.Equal(RenderSystem.VoidShepherdCloneColor.R, RenderSystem.VoidShepherdCloneColor.G);
+        Assert.Equal(RenderSystem.VoidShepherdCloneColor.G, RenderSystem.VoidShepherdCloneColor.B);
+        Assert.True(RenderSystem.ShouldRenderVoidShepherdCoreGlow(false, Vector2.Zero, new Vector2(140f, 0f), true));
+        Assert.False(RenderSystem.ShouldRenderVoidShepherdCoreGlow(false, Vector2.Zero, new Vector2(141f, 0f), true));
+        Assert.False(RenderSystem.ShouldRenderVoidShepherdCoreGlow(false, Vector2.Zero, new Vector2(40f, 0f), false));
+        Assert.False(RenderSystem.ShouldRenderVoidShepherdCoreGlow(true, Vector2.Zero, new Vector2(40f, 0f), true));
+    }
+
+    private static int CountShadowClones(ComponentPool<AIComponent> ais)
+    {
+        int count = 0;
+
+        for (int i = 0; i < ais.Entities.Length; i++)
+        {
+            if (ais.Get(ais.Entities[i]).IsShadowClone)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private void MovePlayerOffPortals(int player)
+    {
+        _entities.GetPool<TransformComponent>().Get(player).Position = new Vector2(-512f, -512f);
+    }
+
     private ZoneTransitionService CreateService(
         Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null,
         Action<string>? warningSink = null)

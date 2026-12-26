@@ -88,6 +88,12 @@
         { "itemId": "AbbeySeal", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
         { "itemId": "Gold", "minQuantity": 35, "maxQuantity": 60, "chance": 1.0 }
       ]
+    },
+    {
+      "id": "VoidShepherdDrops",
+      "drops": [
+        { "itemId": "Gold", "minQuantity": 80, "maxQuantity": 120, "chance": 1.0 }
+      ]
     }
   ]
 }

@@ -2434,6 +2434,82 @@ def draw_boss_ashen_inquisitor() -> Canvas:
     return c
 
 
+def draw_boss_void_shepherd() -> Canvas:
+    """The Void Shepherd final boss (T19.2): ash-black robes, antlered skull, hollow amber-sparked core."""
+    c = Canvas(BOSS_SIZE)
+
+    # Tattered ash-black robes trailing behind the hollow torso.
+    c.poly(
+        [
+            (74, 80),
+            (182, 80),
+            (202, 158),
+            (190, 210),
+            (164, 182),
+            (146, 212),
+            (128, 184),
+            (110, 212),
+            (92, 182),
+            (66, 210),
+            (54, 158),
+        ],
+        ASH_DARK,
+    )
+    c.ellipse(128, 112, 56, 54, STONE_DARK)
+
+    # Void pauldrons in slate and cold iron.
+    c.ellipse(72, 94, 25, 18, STEEL_DARK)
+    c.ellipse(184, 94, 25, 18, STEEL_DARK)
+    c.ellipse(72, 90, 16, 10, SLATE)
+    c.ellipse(184, 90, 16, 10, SLATE)
+
+    # Long draped arms and clawed gauntlets grounded at the foot anchor y=216.
+    c.rect(42, 98, 66, 188, ASH_DARK)
+    c.rect(190, 98, 214, 188, ASH_DARK)
+    c.rect(38, 182, 68, 210, STONE_DARK)
+    c.rect(188, 182, 218, 210, STONE_DARK)
+    for cx in (44, 54, 64, 192, 202, 212):
+        c.poly([(cx - 3, 208), (cx, 216), (cx + 3, 208)], BONE_DARK)
+
+    # Robe legs.
+    c.rect(100, 166, 120, 212, STONE_DARK)
+    c.rect(136, 166, 156, 212, STONE_DARK)
+    c.rect(94, 206, 122, 216, ASH_DARK)
+    c.rect(134, 206, 162, 216, ASH_DARK)
+
+    # Antlered skull visage beneath the void cowl.
+    c.ellipse(128, 66, 26, 28, ASH_DARK)
+    c.ellipse(128, 72, 19, 20, BONE_DARK)
+    c.ellipse(128, 78, 13, 12, BONE)
+    for side in (-1, 1):
+        hx = 128 + (side * 20)
+        c.line(hx, 52, hx + (side * 20), 36, BONE_DARK, 7)
+        c.line(hx + (side * 20), 36, hx + (side * 32), 24, BONE, 5)
+        c.line(hx + (side * 10), 44, hx + (side * 26), 46, BONE_DARK, 4)
+        c.line(hx + (side * 24), 32, hx + (side * 18), 18, BONE, 4)
+
+    # Ribcage framing the hollow dark chest cavity.
+    for y in (104, 118, 132, 146):
+        c.rect(94, y, 162, y + 6, BONE_DARK)
+        c.rect(98, y, 158, y + 3, BONE)
+    c.ellipse(128, 124, 20, 24, DARK)
+
+    # Void crook held upright in the right hand.
+    c.line(212, 190, 212, 64, WOOD_DARK, 8)
+    c.line(214, 188, 214, 68, WOOD, 2)
+    c.ellipse(212, 52, 12, 14, STEEL_DARK)
+
+    c.shade()
+    c.outline(thickness=2)
+
+    # Hollow eye sockets and the faint amber core spark survive the outline.
+    c.ellipse(119, 68, 6, 7, DARK)
+    c.ellipse(137, 68, 6, 7, DARK)
+    c.ellipse(128, 124, 8, 10, STONE_DARK)
+    c.ellipse(128, 124, 4, 6, AMBER_LIGHT)
+    return c
+
+
 def draw_boss_crypt_warden() -> Canvas:
     """Crypt Warden mini-boss (T18.3): hooded ossuary plate, ember brazier core, wick blade."""
     c = Canvas(BOSS_SIZE)
@@ -4757,6 +4833,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     )
     sprites["boss_mire_sovereign"] = build_boss_sheet(draw_boss_mire_sovereign)
     sprites["boss_ashen_inquisitor"] = build_boss_sheet(draw_boss_ashen_inquisitor)
+    sprites["boss_void_shepherd"] = build_boss_sheet(draw_boss_void_shepherd)
     sprites["boss_crypt_warden"] = build_boss_sheet(draw_boss_crypt_warden)
     add_humanoid(
         "npc_warden",
@@ -5819,6 +5896,56 @@ def build_charred_abbey_map() -> list[list[tuple[int, int, int, int]]]:
     return [[colors[cell] for cell in row] for row in _CHARRED_ABBEY_ASCII]
 
 
+_BLACKMIRE_BASTION_ASCII = (
+    "########################################",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#.............r.....r....r.............#",
+    "#.....###......................###.....#",
+    "#.....###......................###.....#",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#.....r........##...r..##........r.....#",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#.........##................##.........#",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#......................................#",
+    "#.........r..................r.........#",
+    "#..............##......##..............#",
+    "#...................r..................#",
+    "#......................................#",
+    "#.....###......................###.....#",
+    "#.....###......................###.....#",
+    "#......................................#",
+    "#......................................#",
+    "#.....r..........................r.....#",
+    "#...................b..................#",
+    "#...................p..................#",
+    "########################################",
+)
+
+
+def build_blackmire_bastion_map() -> list[list[tuple[int, int, int, int]]]:
+    """Builds the 40x32 Blackmire Bastion final fortress layout PNG (T19.2)."""
+    colors = {
+        "#": (0, 0, 0, 255),
+        ".": (66, 72, 64, 255),
+        "r": (220, 32, 32, 255),
+        "b": (40, 80, 255, 255),
+        "p": (0, 220, 220, 255),
+        "o": (230, 128, 48, 255),
+        "w": (255, 255, 255, 255),
+    }
+    return [[colors[cell] for cell in row] for row in _BLACKMIRE_BASTION_ASCII]
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -5835,6 +5962,7 @@ def main() -> int:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     write_png(MAP_DIR / "charred_abbey.png", build_charred_abbey_map())
+    write_png(MAP_DIR / "blackmire_bastion.png", build_blackmire_bastion_map())
     sprites = build_sprites()
 
     for name, canvas in sprites.items():

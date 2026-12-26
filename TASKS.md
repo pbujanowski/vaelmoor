@@ -137,7 +137,7 @@
 
 ## Phase 19: Campaign Finale — Charred Abbey & Blackmire Bastion
 - [x] **T19.1:** Charred Abbey Zone, Reverse-Lantern Mechanic & Ashen Inquisitor Mini-Boss
-- [ ] **T19.2:** Blackmire Bastion Final Fortress & The Void Shepherd Final Boss
+- [x] **T19.2:** Blackmire Bastion Final Fortress & The Void Shepherd Final Boss
 - [ ] **T19.3:** Campaign Climax Quest, Ending Flags & Victory Screen Finale
 
 ## Phase 20: Perchance Art Overhaul & Smart Ingestion Pipeline

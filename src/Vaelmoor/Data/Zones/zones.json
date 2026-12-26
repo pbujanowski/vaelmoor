@@ -120,7 +120,8 @@
       "unlitLightRadius": 90,
       "entryPoints": {
         "default": { "x": 3, "y": 15 },
-        "from_woods": { "x": 2, "y": 15 }
+        "from_woods": { "x": 2, "y": 15 },
+        "from_bastion": { "x": 32, "y": 15 }
       },
       "campfires": [],
       "props": [
@@ -144,7 +145,8 @@
       ],
       "npcs": [],
       "portals": [
-        { "x": 0, "y": 15, "targetZoneId": "CursedWoods", "targetEntryTag": "from_swamp", "requiresInteract": false }
+        { "x": 0, "y": 15, "targetZoneId": "CursedWoods", "targetEntryTag": "from_swamp", "requiresInteract": false },
+        { "x": 33, "y": 15, "targetZoneId": "BlackmireBastion", "targetEntryTag": "from_swamp", "requiresInteract": false, "prerequisiteItemGroups": [ [ "SwampHeart", "MireheartRelic" ], [ "AbbeySeal" ] ] }
       ]
     },
     {
@@ -237,6 +239,43 @@
       "portals": [
         { "x": 19, "y": 28, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_abbey", "requiresInteract": false },
         { "x": 36, "y": 14, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_abbey", "requiresInteract": false }
+      ]
+    },
+    {
+      "id": "BlackmireBastion",
+      "kind": "Dark",
+      "bossEnemyId": "VoidShepherd",
+      "mapPath": "Maps/blackmire_bastion.png",
+      "groundTextureKey": "zone_swamp_ground",
+      "wallTextureKey": "wall_swamp",
+      "ambientAudioKey": "ambient_swamp",
+      "biomeTags": [ "Bastion", "Mire" ],
+      "enemyWeights": {
+        "Monster": 60,
+        "Human": 25,
+        "Beast": 15
+      },
+      "ambientDarkness": 0.85,
+      "lanternLightRadius": 250,
+      "unlitLightRadius": 80,
+      "entryPoints": {
+        "default": { "x": 20, "y": 29 },
+        "from_swamp": { "x": 20, "y": 29 }
+      },
+      "campfires": [
+        { "id": "BastionEmbers", "x": 20, "y": 16 }
+      ],
+      "props": [],
+      "decor": [],
+      "coverProps": [
+        { "kind": "RuinedPillar", "x": 4, "y": 14 },
+        { "kind": "RuinedPillar", "x": 35, "y": 14 },
+        { "kind": "RuinedPillar", "x": 4, "y": 22 },
+        { "kind": "RuinedPillar", "x": 35, "y": 22 }
+      ],
+      "npcs": [],
+      "portals": [
+        { "x": 20, "y": 30, "targetZoneId": "AshSwamp", "targetEntryTag": "from_bastion", "requiresInteract": false }
       ]
     }
   ]

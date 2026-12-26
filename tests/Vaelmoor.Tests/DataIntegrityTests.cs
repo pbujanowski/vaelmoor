@@ -439,6 +439,7 @@ public sealed class DataIntegrityTests
                 "AshSwamp" => (35, 30),
                 "SunkenCatacombs" => (36, 28),
                 "CharredAbbey" => (38, 30),
+                "BlackmireBastion" => (40, 32),
                 _ => throw new InvalidOperationException($"Zone '{zone.Id}' has no expected map grid."),
             };
 
