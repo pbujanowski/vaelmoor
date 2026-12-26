@@ -52,6 +52,7 @@ DARK = (0x12, 0x10, 0x16)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPRITE_DIR = REPO_ROOT / "src" / "Vaelmoor" / "Content" / "Raw" / "Sprites"
 AUDIO_DIR = REPO_ROOT / "src" / "Vaelmoor" / "Content" / "Raw" / "Audio"
+MAP_DIR = REPO_ROOT / "src" / "Vaelmoor" / "Content" / "Raw" / "Maps"
 
 
 # ---------------------------------------------------------------------------
@@ -2354,6 +2355,85 @@ def draw_boss_mire_sovereign() -> Canvas:
     return c
 
 
+def draw_boss_ashen_inquisitor() -> Canvas:
+    """Ashen Inquisitor mini-boss (T19.1): charred abbot plate, tall ember-ember crown, branding iron."""
+    c = Canvas(BOSS_SIZE)
+
+    # Tattered burnt abbey cloak behind the charred plate torso.
+    c.poly(
+        [
+            (78, 82),
+            (178, 82),
+            (196, 154),
+            (184, 204),
+            (160, 178),
+            (142, 208),
+            (124, 178),
+            (106, 206),
+            (86, 176),
+            (64, 204),
+            (52, 152),
+        ],
+        CRIMSON_DARK,
+    )
+    c.ellipse(128, 112, 56, 54, ASH_DARK)
+    c.ellipse(128, 96, 46, 32, STEEL_DARK)
+
+    # Scorched pauldrons with rust trim.
+    c.ellipse(74, 94, 25, 18, RUST_DARK)
+    c.ellipse(182, 94, 25, 18, RUST_DARK)
+    c.ellipse(74, 90, 16, 10, RUST)
+    c.ellipse(182, 90, 16, 10, RUST)
+
+    # Gaunt arms and ash-stained gauntlets.
+    c.rect(44, 96, 66, 186, ASH_DARK)
+    c.rect(190, 96, 212, 186, ASH_DARK)
+    c.rect(40, 180, 68, 204, STEEL_DARK)
+    c.rect(188, 180, 216, 204, STEEL_DARK)
+    for cx in (44, 54, 64, 192, 202, 212):
+        c.poly([(cx - 3, 202), (cx, 214), (cx + 3, 202)], BONE_DARK)
+
+    # Legs grounded at the foot anchor y=216.
+    c.rect(96, 162, 118, 206, STEEL_DARK)
+    c.rect(138, 162, 160, 206, STEEL_DARK)
+    c.rect(92, 204, 120, 216, ASH_DARK)
+    c.rect(136, 204, 164, 216, ASH_DARK)
+
+    # Branding iron held upright in the right hand.
+    c.line(212, 186, 212, 70, WOOD_DARK, 8)
+    c.line(214, 184, 214, 74, WOOD, 2)
+    c.poly([(196, 42), (228, 42), (224, 78), (200, 78)], STEEL_DARK)
+    c.poly([(201, 47), (223, 47), (220, 73), (204, 73)], CRIMSON_DARK)
+
+    # Ember crown and ashen hood beneath a tall inquisitor mitre.
+    c.ellipse(128, 66, 27, 29, ASH_DARK)
+    c.ellipse(128, 72, 20, 22, BONE_DARK)
+    c.ellipse(128, 80, 13, 13, GHOUL)
+    c.poly([(104, 44), (128, 12), (152, 44)], STEEL_DARK)
+    c.poly([(112, 42), (128, 22), (144, 42)], CRIMSON_DARK)
+    c.rect(104, 42, 152, 50, STEEL_DARK)
+    c.rect(108, 44, 148, 47, RUST)
+    c.line(128, 20, 128, 42, AMBER, 3)
+
+    # Rib plates framing the burning brand sigil on the chest.
+    for y in (104, 118, 132, 146):
+        c.rect(96, y, 160, y + 6, BONE_DARK)
+        c.rect(100, y, 156, y + 3, BONE)
+    c.ellipse(128, 124, 18, 22, ASH_DARK)
+
+    c.shade()
+    c.outline(thickness=2)
+
+    # Ember eyes and chest sigil survive the outline.
+    c.rect(117, 66, 124, 71, AMBER_LIGHT)
+    c.rect(132, 66, 139, 71, AMBER_LIGHT)
+    c.ellipse(128, 124, 12, 15, RUST_DARK)
+    c.ellipse(128, 124, 8, 10, AMBER)
+    c.ellipse(128, 124, 3, 5, EMBER_CORE)
+    c.rect(128, 42, 130, 50, AMBER_LIGHT)
+    return c
+
+
 def draw_boss_crypt_warden() -> Canvas:
     """Crypt Warden mini-boss (T18.3): hooded ossuary plate, ember brazier core, wick blade."""
     c = Canvas(BOSS_SIZE)
@@ -2989,6 +3069,22 @@ def draw_icon_brazier_wick() -> Canvas:
     c.rect(28, 18, 36, 30, ASH_DARK)
     c.ellipse(32, 18, 6, 8, AMBER)
     c.ellipse(32, 17, 3, 5, EMBER_CORE)
+    return _clean_icon(c)
+
+
+def draw_icon_abbey_seal() -> Canvas:
+    c = Canvas(WEAPON_SIZE)
+    # Charred wax seal with a burning cross and two hanging ribbons.
+    c.poly([(22, 38), (18, 58), (26, 52), (28, 60), (31, 40)], CRIMSON_DARK)
+    c.poly([(34, 40), (37, 60), (43, 52), (50, 58), (44, 38)], CRIMSON_DARK)
+    c.ellipse(32, 30, 21, 21, CRIMSON_DARK)
+    c.ellipse(32, 30, 17, 17, CRIMSON)
+    c.ellipse(32, 30, 13, 13, ASH_DARK)
+    c.rect(30, 17, 34, 43, STEEL_DARK)
+    c.rect(21, 26, 43, 30, STEEL_DARK)
+    c.ellipse(32, 30, 5, 5, AMBER)
+    c.ellipse(32, 29, 2, 3, EMBER_CORE)
+    c.rect(30, 12, 34, 18, AMBER)
     return _clean_icon(c)
 
 
@@ -4660,6 +4756,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
         accent=AMBER,
     )
     sprites["boss_mire_sovereign"] = build_boss_sheet(draw_boss_mire_sovereign)
+    sprites["boss_ashen_inquisitor"] = build_boss_sheet(draw_boss_ashen_inquisitor)
     sprites["boss_crypt_warden"] = build_boss_sheet(draw_boss_crypt_warden)
     add_humanoid(
         "npc_warden",
@@ -4773,6 +4870,7 @@ def build_sprites() -> dict[str, Canvas | SpriteSheet]:
     sprites["icon_bandit_ledger"] = draw_icon_bandit_ledger()
     sprites["icon_lantern_of_dawn"] = draw_icon_lantern_of_dawn()
     sprites["icon_brazier_wick"] = draw_icon_brazier_wick()
+    sprites["icon_abbey_seal"] = draw_icon_abbey_seal()
     sprites["icon_gold"] = draw_icon_gold()
     sprites["icon_shattered_navigators_compass"] = draw_icon_shattered_navigators_compass()
     sprites["icon_blackwood_wolf_fang"] = draw_icon_blackwood_wolf_fang()
@@ -5670,6 +5768,58 @@ def build_audio() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Color-coded zone layout maps
+# ---------------------------------------------------------------------------
+
+_CHARRED_ABBEY_ASCII = (
+    "######################################",
+    "#....................................#",
+    "#..#..............................#..#",
+    "#..#..............................#..#",
+    "#..#........r.......r.............#..#",
+    "#..#..............................#..#",
+    "#.....##.....##.....##.....##........#",
+    "#.....##.....##.....##.....##........#",
+    "#........................r...........#",
+    "#..............o......o..............#",
+    "#......r......................r......#",
+    "#.................r..................#",
+    "#.........##.............##..........#",
+    "#.......o.##.............##..o.......#",
+    "#................................w..p#",
+    "#..........r..............r..........#",
+    "#....................................#",
+    "#.........##....o....o...##..........#",
+    "#.........##.............##..........#",
+    "#..................r.................#",
+    "#.......r....................r.......#",
+    "#....................................#",
+    "#.....##.....##.....##.....##........#",
+    "#.....##.....##.....##.....##........#",
+    "#..#............o.....o...........#..#",
+    "#..#..........r.........r.........#..#",
+    "#..#..............................#..#",
+    "#..#...............b..............#..#",
+    "#..................p.................#",
+    "######################################",
+)
+
+
+def build_charred_abbey_map() -> list[list[tuple[int, int, int, int]]]:
+    """Builds the 38x30 Charred Abbey layout PNG (T19.1) from the authored marker grid."""
+    colors = {
+        "#": (0, 0, 0, 255),
+        ".": (88, 74, 70, 255),
+        "r": (220, 32, 32, 255),
+        "b": (40, 80, 255, 255),
+        "p": (0, 220, 220, 255),
+        "o": (230, 128, 48, 255),
+        "w": (255, 255, 255, 255),
+    }
+    return [[colors[cell] for cell in row] for row in _CHARRED_ABBEY_ASCII]
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
@@ -5684,6 +5834,7 @@ def main() -> int:
         output_dir = Path(sys.argv[index + 1]).resolve()
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    write_png(MAP_DIR / "charred_abbey.png", build_charred_abbey_map())
     sprites = build_sprites()
 
     for name, canvas in sprites.items():

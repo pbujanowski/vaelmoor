@@ -112,6 +112,15 @@ public sealed class AISystem : ISystem
     /// <summary>Radius in pixels in which an active totem blocks a new incantation (T17.1).</summary>
     public const float TotemNearbyRadius = 300f;
 
+    /// <summary>Movement speed multiplier of a lantern-enraged enemy (T19.1).</summary>
+    public const float LanternEnrageSpeedMultiplier = 1.35f;
+
+    /// <summary>Lunge trigger range multiplier of a lantern-enraged enemy (T19.1).</summary>
+    public const float LanternEnrageLungeRangeMultiplier = 1.35f;
+
+    /// <summary>Windup and recovery multiplier of a lantern-enraged enemy so lunges come more often (T19.1).</summary>
+    public const float LanternEnrageAttackIntervalMultiplier = 0.65f;
+
     private const float InvSqrt2 = 0.70710678f;
     private const float PackApproachDistanceScale = 0.6f;
     private const float PackFlankCos = 0.5f;
@@ -142,9 +151,14 @@ public sealed class AISystem : ISystem
     private readonly ComponentPool<DetectionComponent> _detections;
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<DreadTotemComponent> _totems;
+    private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<PlayerTagComponent> _players;
 
     // Advances once per update; it feeds the deterministic wander headings without per-entity state.
     private int _tick;
+
+    // Cached once per update from the player stealth pools, so the enrage check allocates nothing (T19.1).
+    private bool _playerLanternLit;
 
     public AISystem(EntityManager entities)
     {
@@ -160,6 +174,8 @@ public sealed class AISystem : ISystem
         _detections = entities.GetPool<DetectionComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
         _totems = entities.GetPool<DreadTotemComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
+        _players = entities.GetPool<PlayerTagComponent>();
     }
 
     /// <summary>
@@ -177,6 +193,7 @@ public sealed class AISystem : ISystem
     {
         float step = MathF.Max(dt, 0f);
         _tick++;
+        _playerLanternLit = IsPlayerLanternLit();
 
         ReadOnlySpan<int> agents = _ais.Entities;
 
@@ -491,9 +508,9 @@ public sealed class AISystem : ISystem
             return;
         }
 
-        if (ai.Role == EnemyRole.Charger)
+        if (IsChargeRole(in ai))
         {
-            float trigger = ChargeTriggerDistance(in ai);
+            float trigger = ChargeTriggerDistance(in ai, IsEnraged(in ai));
 
             if (distanceSquared <= trigger * trigger)
             {
@@ -514,7 +531,7 @@ public sealed class AISystem : ISystem
             ? PackMoveDirection(entity, in ai, position, targetPosition, direction)
             : direction;
 
-        Move(entity, moveDirection * BaseSpeedOf(entity));
+        Move(entity, moveDirection * EnemySpeedOf(entity, in ai));
     }
 
     /// <summary>
@@ -705,14 +722,14 @@ public sealed class AISystem : ISystem
         float distanceSquared = toTarget.LengthSquared();
         float attackRangeSquared = SquaredAttackRange(in ai);
 
-        if (ai.Role == EnemyRole.Charger && ai.IsCharging)
+        if (IsChargeRole(in ai) && ai.IsCharging)
         {
             if (_actions.TryGet(entity, out ActionStateComponent chargeState) && chargeState.CurrentState == ActionState.Attacking)
             {
                 if (chargeState.CurrentPhase is ActionPhase.Windup or ActionPhase.Active)
                 {
                     Face(entity, ai.ChargeDirection);
-                    Move(entity, ai.ChargeDirection * BaseSpeedOf(entity) * ChargeSpeedScale);
+                    Move(entity, ai.ChargeDirection * EnemySpeedOf(entity, in ai) * ChargeSpeedScale);
                 }
                 else
                 {
@@ -729,8 +746,8 @@ public sealed class AISystem : ISystem
             return;
         }
 
-        float trigger = ChargeTriggerDistance(in ai);
-        bool chargerReady = ai.Role == EnemyRole.Charger && distanceSquared <= trigger * trigger;
+        float trigger = ChargeTriggerDistance(in ai, IsEnraged(in ai));
+        bool chargerReady = IsChargeRole(in ai) && distanceSquared <= trigger * trigger;
 
         if (distanceSquared > attackRangeSquared && !chargerReady)
         {
@@ -765,10 +782,11 @@ public sealed class AISystem : ISystem
 
         ref ActionStateComponent action = ref _actions.Get(entity);
         bool followUp = ai.ComboHits > 1 && ai.ComboStep > 0;
+        float enrageScale = IsEnraged(in ai) ? LanternEnrageAttackIntervalMultiplier : 1f;
 
         if (ai.BaseWindupDuration > 0f)
         {
-            action.WindupDuration = ai.BaseWindupDuration * (followUp ? ai.ComboWindupScale : 1f);
+            action.WindupDuration = ai.BaseWindupDuration * (followUp ? ai.ComboWindupScale : 1f) * enrageScale;
         }
 
         if (ai.BaseActiveDuration > 0f)
@@ -778,10 +796,10 @@ public sealed class AISystem : ISystem
 
         if (ai.BaseRecoveryDuration > 0f)
         {
-            action.RecoveryDuration = ai.BaseRecoveryDuration * (followUp ? ai.ComboRecoveryScale : 1f);
+            action.RecoveryDuration = ai.BaseRecoveryDuration * (followUp ? ai.ComboRecoveryScale : 1f) * enrageScale;
         }
 
-        if (ai.Role == EnemyRole.Charger)
+        if (IsChargeRole(in ai))
         {
             ai.ChargeDirection = direction;
             ai.IsCharging = true;
@@ -1006,11 +1024,48 @@ public sealed class AISystem : ISystem
         return ai.PreferredRange > 0f ? ai.PreferredRange : MathF.Max(ai.AttackRange, 0f);
     }
 
-    private static float ChargeTriggerDistance(in AIComponent ai)
+    private static float ChargeTriggerDistance(in AIComponent ai, bool enraged)
     {
         float preferred = ai.PreferredRange;
         float attackRange = MathF.Max(ai.AttackRange, 0f);
-        return preferred > attackRange ? preferred : MathF.Max(ChargeFallbackRange, attackRange);
+        float trigger = preferred > attackRange ? preferred : MathF.Max(ChargeFallbackRange, attackRange);
+        return enraged ? trigger * LanternEnrageLungeRangeMultiplier : trigger;
+    }
+
+    /// <summary>True when the agent charges in a line: the Charger role or a boss with a Charge pattern (T19.1).</summary>
+    private static bool IsChargeRole(in AIComponent ai)
+    {
+        return ai.Role == EnemyRole.Charger
+            || (ai.Role == EnemyRole.Boss && ai.AttackPattern == EnemyAttackPattern.Charge);
+    }
+
+    /// <summary>True while the agent is enraged by a lit player lantern (T19.1).</summary>
+    private bool IsEnraged(in AIComponent ai)
+    {
+        return ai.EnragesInLanternLight && _playerLanternLit;
+    }
+
+    /// <summary>Movement speed including the lantern-enrage bonus of an Ashen Inquisitor (T19.1).</summary>
+    private float EnemySpeedOf(int entity, in AIComponent ai)
+    {
+        float speed = BaseSpeedOf(entity);
+        return IsEnraged(in ai) ? speed * LanternEnrageSpeedMultiplier : speed;
+    }
+
+    /// <summary>True when any living player entity currently has a lit lantern (T19.1).</summary>
+    private bool IsPlayerLanternLit()
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (_stealths.TryGet(players[i], out StealthComponent stealth) && stealth.IsLanternLit)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static float LeashMultiplierFor(in AIComponent ai)

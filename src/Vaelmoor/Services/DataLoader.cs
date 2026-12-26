@@ -140,6 +140,9 @@ public sealed class EnemyDefinition
 
     /// <summary>Recovery multiplier of follow-up swings in a combo or volley (T11.3).</summary>
     public float ComboRecoveryScale { get; init; } = 1f;
+
+    /// <summary>True when a lit lantern enrages this enemy: faster and more frequent lunges (T19.1).</summary>
+    public bool EnragesInLanternLight { get; init; }
 }
 
 /// <summary>
@@ -439,6 +442,7 @@ public static partial class DataLoader
             BaseWindupDuration = definition.WindupDuration,
             BaseActiveDuration = definition.ActiveDuration,
             BaseRecoveryDuration = definition.RecoveryDuration,
+            EnragesInLanternLight = definition.EnragesInLanternLight,
         };
 
         return ai;
@@ -555,6 +559,11 @@ public static partial class DataLoader
             return "boss_crypt_warden";
         }
 
+        if (string.Equals((enemyId ?? string.Empty).Trim(), "AshenInquisitor", StringComparison.OrdinalIgnoreCase))
+        {
+            return "boss_ashen_inquisitor";
+        }
+
         return EnemyTextureKeyPrefix + (enemyId ?? string.Empty).Trim().ToLowerInvariant();
     }
 
@@ -597,7 +606,8 @@ public static partial class DataLoader
         int colliderHeight = EnemyColliderHeight;
 
         if (string.Equals(definition.Id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(definition.Id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase))
         {
             colliderWidth = 48;
             colliderHeight = 40;
@@ -640,6 +650,10 @@ public static partial class DataLoader
         else if (string.Equals(definition.Id, "CryptWarden", StringComparison.OrdinalIgnoreCase))
         {
             entities.AddComponent(enemy, new BossComponent("boss.crypt_warden.name"));
+        }
+        else if (string.Equals(definition.Id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase))
+        {
+            entities.AddComponent(enemy, new BossComponent("boss.ashen_inquisitor.name"));
         }
 
         return enemy;
@@ -968,6 +982,7 @@ public static partial class DataLoader
             ComboHits = comboHits,
             ComboWindupScale = comboWindupScale,
             ComboRecoveryScale = comboRecoveryScale,
+            EnragesInLanternLight = dto.EnragesInLanternLight,
         };
 
         return true;
@@ -1109,6 +1124,8 @@ public static partial class DataLoader
         public float? ComboWindupScale { get; set; }
 
         public float? ComboRecoveryScale { get; set; }
+
+        public bool EnragesInLanternLight { get; set; }
     }
 
     private sealed class ClassDefinitionDto

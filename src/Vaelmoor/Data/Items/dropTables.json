@@ -81,6 +81,13 @@
         { "itemId": "BrazierWick", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
         { "itemId": "Gold", "minQuantity": 40, "maxQuantity": 70, "chance": 1.0 }
       ]
+    },
+    {
+      "id": "AshenInquisitorDrops",
+      "drops": [
+        { "itemId": "AbbeySeal", "minQuantity": 1, "maxQuantity": 1, "chance": 1.0 },
+        { "itemId": "Gold", "minQuantity": 35, "maxQuantity": 60, "chance": 1.0 }
+      ]
     }
   ]
 }

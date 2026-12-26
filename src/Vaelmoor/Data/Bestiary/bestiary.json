@@ -8,6 +8,7 @@
     { "id": "SwampLurker", "loreTextKey": "bestiary.swampLurker.lore", "lightReactionKey": "bestiary.swampLurker.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
     { "id": "BoneShieldbearer", "loreTextKey": "bestiary.boneShieldbearer.lore", "lightReactionKey": "bestiary.boneShieldbearer.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.2 },
     { "id": "TheMireSovereign", "loreTextKey": "bestiary.mireSovereign.lore", "lightReactionKey": "bestiary.mireSovereign.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "CryptWarden", "loreTextKey": "bestiary.cryptWarden.lore", "lightReactionKey": "bestiary.cryptWarden.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 }
+    { "id": "CryptWarden", "loreTextKey": "bestiary.cryptWarden.lore", "lightReactionKey": "bestiary.cryptWarden.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 },
+    { "id": "AshenInquisitor", "loreTextKey": "bestiary.ashenInquisitor.lore", "lightReactionKey": "bestiary.ashenInquisitor.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 }
   ]
 }

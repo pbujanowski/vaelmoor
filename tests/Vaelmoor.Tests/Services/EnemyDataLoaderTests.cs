@@ -27,8 +27,9 @@ public sealed class EnemyDataLoaderTests : IDisposable
     {
         IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
 
-        Assert.Equal(10, enemies.Count);
+        Assert.Equal(11, enemies.Count);
         Assert.Equal(EnemyArchetype.Monster, enemies["CryptWarden"].Archetype);
+        Assert.Equal(EnemyArchetype.Monster, enemies["AshenInquisitor"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["BoneShieldbearer"].Archetype);
         Assert.Equal(EnemyArchetype.Beast, enemies["DireWolf"].Archetype);
         Assert.Equal(EnemyArchetype.Human, enemies["DeserterBandit"].Archetype);
@@ -98,6 +99,17 @@ public sealed class EnemyDataLoaderTests : IDisposable
         Assert.Equal(wolf.AggroRange, ai.AggroRange);
         Assert.Equal(wolf.AttackRange, ai.AttackRange);
         Assert.Equal(0f, ai.DecisionTimer);
+    }
+
+    [Fact]
+    public void AshenInquisitorIsMarkedAsLanternEnraged()
+    {
+        EnemyDefinition inquisitor = DataLoader.LoadEnemies()["AshenInquisitor"];
+
+        Assert.True(inquisitor.EnragesInLanternLight);
+        AIComponent ai = DataLoader.CreateAIComponent(inquisitor, Vector2.Zero);
+        Assert.True(ai.EnragesInLanternLight);
+        Assert.Equal("boss_ashen_inquisitor", DataLoader.GetEnemyTextureKey("AshenInquisitor"));
     }
 
     [Fact]

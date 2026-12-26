@@ -184,6 +184,9 @@ public struct AIComponent
     /// <summary>Health when the incantation started; a health drop interrupts the cast (T17.1).</summary>
     public float IncantationStartHealth;
 
+    /// <summary>True when a lit player lantern enrages this agent (T19.1).</summary>
+    public bool EnragesInLanternLight;
+
     /// <summary>Creates a patrolling component for the given archetype with the given ranges.</summary>
     public AIComponent(string archetypeId, Vector2 spawnOrigin, float aggroRange, float attackRange)
     {
@@ -216,5 +219,6 @@ public struct AIComponent
         DecisionTimer = 0f;
         IncantationRemaining = 0f;
         IncantationStartHealth = 0f;
+        EnragesInLanternLight = false;
     }
 }

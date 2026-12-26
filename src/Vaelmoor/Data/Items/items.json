@@ -390,6 +390,14 @@
       "type": "QuestItem"
     },
     {
+      "id": "AbbeySeal",
+      "nameKey": "item.abbeySeal.name",
+      "descriptionKey": "item.abbeySeal.description",
+      "iconKey": "icon_abbey_seal",
+      "spriteKey": "icon_abbey_seal",
+      "type": "QuestItem"
+    },
+    {
       "id": "Gold",
       "nameKey": "item.gold.name",
       "descriptionKey": "item.gold.description",

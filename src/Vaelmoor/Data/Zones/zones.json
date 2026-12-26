@@ -15,7 +15,8 @@
       "entryPoints": {
         "default": { "x": 10, "y": 9 },
         "from_woods": { "x": 17, "y": 8 },
-        "from_catacombs": { "x": 4, "y": 8 }
+        "from_catacombs": { "x": 4, "y": 8 },
+        "from_abbey": { "x": 10, "y": 1 }
       },
       "campfires": [
         { "id": "CampOfVaelmoor", "x": 10, "y": 6 }
@@ -46,7 +47,8 @@
       ],
       "portals": [
         { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false },
-        { "x": 2, "y": 8, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_camp", "requiresInteract": false }
+        { "x": 2, "y": 8, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_camp", "requiresInteract": false },
+        { "x": 10, "y": 1, "targetZoneId": "CharredAbbey", "targetEntryTag": "from_camp", "requiresInteract": false, "prerequisiteQuestId": "GatherGraveMoss" }
       ]
     },
     {
@@ -166,7 +168,8 @@
       "entryPoints": {
         "default": { "x": 2, "y": 14 },
         "from_woods": { "x": 2, "y": 14 },
-        "from_camp": { "x": 33, "y": 14 }
+        "from_camp": { "x": 33, "y": 14 },
+        "from_abbey": { "x": 33, "y": 14 }
       },
       "campfires": [
         { "id": "CatacombsEmbers", "x": 17, "y": 14 }
@@ -193,6 +196,47 @@
       "portals": [
         { "x": 0, "y": 14, "targetZoneId": "CursedWoods", "targetEntryTag": "from_catacombs", "requiresInteract": false },
         { "x": 35, "y": 14, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_catacombs", "requiresInteract": false }
+      ]
+    },
+    {
+      "id": "CharredAbbey",
+      "kind": "Dark",
+      "bossEnemyId": "AshenInquisitor",
+      "mapPath": "Maps/charred_abbey.png",
+      "groundTextureKey": "zone_swamp_ground",
+      "wallTextureKey": "wall_swamp",
+      "ambientAudioKey": "ambient_swamp",
+      "biomeTags": [ "Abbey" ],
+      "enemyWeights": {
+        "Human": 65,
+        "Monster": 35
+      },
+      "ambientDarkness": 0.25,
+      "lanternLightRadius": 260,
+      "unlitLightRadius": 90,
+      "entryPoints": {
+        "default": { "x": 19, "y": 27 },
+        "from_camp": { "x": 19, "y": 27 }
+      },
+      "campfires": [
+        { "id": "AbbeyBrazier", "x": 19, "y": 15 }
+      ],
+      "props": [
+        { "kind": "OneWayGate", "x": 33, "y": 14, "shortcutId": "CharredAbbeyGate", "side": "right" }
+      ],
+      "decor": [],
+      "coverProps": [
+        { "kind": "RuinedPillar", "x": 4, "y": 4 },
+        { "kind": "RuinedPillar", "x": 32, "y": 4 },
+        { "kind": "RuinedPillar", "x": 4, "y": 24 },
+        { "kind": "RuinedPillar", "x": 32, "y": 24 },
+        { "kind": "RuinedPillar", "x": 8, "y": 14 },
+        { "kind": "RuinedPillar", "x": 28, "y": 14 }
+      ],
+      "npcs": [],
+      "portals": [
+        { "x": 19, "y": 28, "targetZoneId": "VaelmoorCamp", "targetEntryTag": "from_abbey", "requiresInteract": false },
+        { "x": 36, "y": 14, "targetZoneId": "SunkenCatacombs", "targetEntryTag": "from_abbey", "requiresInteract": false }
       ]
     }
   ]
