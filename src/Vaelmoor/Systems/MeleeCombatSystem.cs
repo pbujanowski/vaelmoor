@@ -92,6 +92,8 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<BossComponent> _bosses;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly BestiaryService? _bestiary;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
@@ -112,7 +114,8 @@ public sealed class MeleeCombatSystem : ISystem
         Camera2D? camera = null,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         IReadOnlyDictionary<string, RelicDefinition>? relics = null,
-        CombatTuningConfig? combatConfig = null)
+        CombatTuningConfig? combatConfig = null,
+        BestiaryService? bestiary = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -131,6 +134,8 @@ public sealed class MeleeCombatSystem : ISystem
         _bosses = entities.GetPool<BossComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _stealths = entities.GetPool<StealthComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _bestiary = bestiary;
         _entities = entities;
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
@@ -280,6 +285,13 @@ public sealed class MeleeCombatSystem : ISystem
                 && _stats.TryGet(attacker, out StatsComponent monsterBonusStats))
             {
                 damage *= MathF.Max(monsterBonusStats.MonsterDamageMultiplier, 0f);
+
+                if (_bestiary is not null
+                    && _players.Contains(attacker)
+                    && _zones.TryGet(attacker, out ZoneComponent attackerZone))
+                {
+                    damage *= _bestiary.GetZoneMonsterDamageMultiplier(attackerZone.ZoneId);
+                }
             }
 
             damage = MathF.Max(damage, 0f);

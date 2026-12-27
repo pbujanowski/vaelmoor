@@ -83,6 +83,8 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly BestiaryService? _bestiary;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
@@ -105,7 +107,8 @@ public sealed class ProjectileSystem : ISystem
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         Camera2D? camera = null,
         CombatTuningConfig? combatConfig = null,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        BestiaryService? bestiary = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -126,6 +129,8 @@ public sealed class ProjectileSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _stealths = entities.GetPool<StealthComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
+        _zones = entities.GetPool<ZoneComponent>();
+        _bestiary = bestiary;
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
         _events = events;
@@ -464,6 +469,13 @@ public sealed class ProjectileSystem : ISystem
                 && _stats.TryGet(data.OwnerId, out StatsComponent ownerStats))
             {
                 damage *= MathF.Max(ownerStats.MonsterDamageMultiplier, 0f);
+
+                if (_bestiary is not null
+                    && _players.Contains(data.OwnerId)
+                    && _zones.TryGet(data.OwnerId, out ZoneComponent ownerZone))
+                {
+                    damage *= _bestiary.GetZoneMonsterDamageMultiplier(ownerZone.ZoneId);
+                }
             }
 
             if (_stats.TryGet(data.OwnerId, out StatsComponent ownerDamageStats))

@@ -117,6 +117,12 @@ public sealed class SaveData
     /// <summary>Bestiary knowledge points keyed by archetype id (T8.4); old saves load it as empty.</summary>
     public Dictionary<string, int> BestiaryKnowledge { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Unlocked per-zone bestiary completion boon ids (T22.4); old saves load it as empty.</summary>
+    public List<string> UnlockedBestiaryBoonIds { get; set; } = new();
+
+    /// <summary>One-time migration flag for the consolidated bestiary reward track (T22.4); old saves load it as false.</summary>
+    public bool BestiaryRewardsMigrated { get; set; }
+
     /// <summary>Permanent world flags set by branching quest resolutions (T8.2); old saves load it as empty.</summary>
     public HashSet<string> WorldFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

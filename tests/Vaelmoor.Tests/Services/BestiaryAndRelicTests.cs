@@ -552,6 +552,280 @@ public sealed class BestiaryAndRelicTests : IDisposable
         Assert.Equal(expected, _entities.GetPool<StatsComponent>().Get(target).CurrentHealth, 3);
     }
 
+    [Fact]
+    public void ZoneBestiaryCompletionAwardsBoonExactlyOnceAndSetsZoneMultiplier()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        List<BestiaryBoonUnlockedEvent> unlocked = new();
+        _events.Subscribe<BestiaryBoonUnlockedEvent>(unlocked.Add);
+
+        Assert.True(bestiary.TryGetZoneReward("CursedWoods", out BestiaryZoneRewardDefinition reward));
+        Assert.Equal(0, bestiary.GetZoneMasteredCount("CursedWoods"));
+        Assert.Equal(reward.ArchetypeIds.Count, bestiary.GetZoneArchetypeCount("CursedWoods"));
+
+        for (int i = 0; i < reward.ArchetypeIds.Count; i++)
+        {
+            bestiary.AddKnowledge(reward.ArchetypeIds[i], BestiaryService.Tier3Threshold);
+        }
+
+        Assert.True(bestiary.IsZoneRewardUnlocked("CursedWoods"));
+        Assert.Equal(reward.ArchetypeIds.Count, bestiary.GetZoneMasteredCount("CursedWoods"));
+        Assert.Equal(0.5f, bestiary.GetZoneDryLanternDreadMultiplier("CursedWoods"), 4);
+        Assert.Equal(1f, bestiary.GetZoneDryLanternDreadMultiplier("AshSwamp"), 4);
+        Assert.False(bestiary.IsEpilogueUnlocked);
+        BestiaryBoonUnlockedEvent first = Assert.Single(unlocked);
+        Assert.Equal("CursedWoods", first.ZoneId);
+        Assert.Equal("HollowwoodVigil", first.BoonId);
+        Assert.False(first.AllZonesComplete);
+
+        bestiary.AddKnowledge(reward.ArchetypeIds[0], 50);
+        bestiary.AwardKnowledge(reward.ArchetypeIds[1], 50);
+        Assert.Single(unlocked);
+    }
+
+    [Fact]
+    public void ZoneProgressCountsOnlyFullyMasteredArchetypes()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        Assert.True(bestiary.TryGetZoneReward("AshSwamp", out BestiaryZoneRewardDefinition reward));
+        string first = reward.ArchetypeIds[0];
+        bestiary.AddKnowledge(first, BestiaryService.Tier2Threshold);
+        Assert.Equal(BestiaryService.CompletionTier - 1, bestiary.GetTier(first));
+        Assert.Equal(0, bestiary.GetZoneMasteredCount("AshSwamp"));
+
+        bestiary.AddKnowledge(first, BestiaryService.Tier3Threshold - BestiaryService.Tier2Threshold);
+        Assert.Equal(BestiaryService.CompletionTier, bestiary.GetTier(first));
+        Assert.Equal(1, bestiary.GetZoneMasteredCount("AshSwamp"));
+        Assert.False(bestiary.IsZoneRewardUnlocked("AshSwamp"));
+    }
+
+    [Fact]
+    public void ZoneBoonsAndEpiloguePersistThroughSaveData()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        CompleteAllZones(bestiary);
+        Assert.True(bestiary.IsEpilogueUnlocked);
+        Assert.Equal(bestiary.ZoneRewards.Count, bestiary.UnlockedZoneRewardCount);
+
+        int player = CreatePlayer();
+        string directory = Path.Combine(Path.GetTempPath(), "vaelmoor-boon-" + Guid.NewGuid().ToString("N"));
+        InventoryService inventoryService = new(_entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        SaveService save = new(_entities, new QuestService(_entities, _events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>()), inventoryService, directory, bestiary: bestiary);
+
+        try
+        {
+            Assert.True(save.Save(player));
+            SaveData data = save.Load()!;
+            Assert.True(data.BestiaryRewardsMigrated);
+            Assert.Equal(bestiary.ZoneRewards.Count, data.UnlockedBestiaryBoonIds.Count);
+            Assert.Contains("HollowwoodVigil", data.UnlockedBestiaryBoonIds);
+
+            using BestiaryService restored = new(_entities, _events);
+            SaveService restoredSave = new(_entities, new QuestService(_entities, _events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>()), inventoryService, directory, bestiary: restored);
+            int target = CreatePlayer();
+            Assert.True(restoredSave.Apply(target, data));
+            Assert.True(restored.IsEpilogueUnlocked);
+            Assert.True(restored.IsZoneRewardUnlocked("CharredAbbey"));
+            Assert.Equal(1.25f, restored.GetZoneLanternDreadDecayMultiplier("CharredAbbey"), 4);
+            Assert.Equal(0.75f, restored.GetZoneDreadRiseMultiplier("BlackmireBastion"), 4);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void LegacySaveMigrationFlagSkipsRetroactiveBoonsAndStaysMigrated()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        string directory = Path.Combine(Path.GetTempPath(), "vaelmoor-migrate-" + Guid.NewGuid().ToString("N"));
+        InventoryService inventoryService = new(_entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        SaveService save = new(_entities, new QuestService(_entities, _events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>()), inventoryService, directory, bestiary: bestiary);
+
+        try
+        {
+            int source = CreatePlayer();
+            Assert.True(save.Save(source));
+            SaveData legacy = save.Load()!;
+            legacy.BestiaryKnowledge.Clear();
+
+            Assert.True(bestiary.TryGetZoneReward("CursedWoods", out BestiaryZoneRewardDefinition reward));
+
+            for (int i = 0; i < reward.ArchetypeIds.Count; i++)
+            {
+                legacy.BestiaryKnowledge[reward.ArchetypeIds[i]] = BestiaryService.Tier3Threshold;
+            }
+
+            legacy.UnlockedBestiaryBoonIds.Clear();
+            legacy.BestiaryRewardsMigrated = false;
+
+            using BestiaryService migrated = new(_entities, _events);
+            SaveService restoredSave = new(_entities, new QuestService(_entities, _events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>()), inventoryService, directory, bestiary: migrated);
+            int target = CreatePlayer();
+            Assert.True(restoredSave.Apply(target, legacy));
+            Assert.True(legacy.BestiaryRewardsMigrated);
+            Assert.False(migrated.IsZoneRewardUnlocked("CursedWoods"));
+            Assert.Equal(1f, migrated.GetZoneDryLanternDreadMultiplier("CursedWoods"), 4);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void GlobalBestiaryCompletionUnlocksAuthoredEpilogueInJournalLoreTab()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        List<BestiaryBoonUnlockedEvent> unlocked = new();
+        _events.Subscribe<BestiaryBoonUnlockedEvent>(unlocked.Add);
+        CompleteAllZones(bestiary);
+
+        Assert.Equal(bestiary.ZoneRewards.Count, unlocked.Count);
+        Assert.True(unlocked[^1].AllZonesComplete);
+        Assert.True(bestiary.IsEpilogueUnlocked);
+
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        LocalizationService english = LocalizationService.Load(localizationDirectory, "en");
+        using JournalOverlay journal = new(localization: english, bestiary: bestiary, entities: _entities);
+        journal.Open();
+        journal.SetTab(JournalTab.Lore);
+
+        Assert.Equal("bestiary.epilogue", journal.SelectedLoreKey);
+        Assert.Equal(english.Get(bestiary.EpilogueTitleKey), journal.SelectedLoreTitle);
+        Assert.Equal(english.Get(bestiary.EpilogueTextKey), journal.SelectedLoreBody);
+        Assert.True(Regex.Count(journal.SelectedLoreBody, @"[.!?]") >= 2);
+    }
+
+    [Fact]
+    public void ZoneBoonsStayWithinSanityBoundsAndCoverEveryBestiaryEntry()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        Assert.NotEmpty(bestiary.ZoneRewards);
+        Assert.Equal(bestiary.Bestiary.Count, CountCoveredArchetypes(bestiary));
+
+        HashSet<string> zones = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> boons = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (BestiaryZoneRewardDefinition reward in bestiary.ZoneRewards)
+        {
+            Assert.True(zones.Add(reward.ZoneId), $"Duplicate zone reward '{reward.ZoneId}'.");
+            Assert.True(boons.Add(reward.BoonId), $"Duplicate boon '{reward.BoonId}'.");
+            Assert.False(string.IsNullOrWhiteSpace(reward.NameKey));
+            Assert.False(string.IsNullOrWhiteSpace(reward.DescriptionKey));
+            Assert.NotEmpty(reward.ArchetypeIds);
+            Assert.InRange(reward.DryLanternDreadMultiplier, BestiaryZoneRewardDefinition.MinBoonMultiplier, BestiaryZoneRewardDefinition.MaxBoonMultiplier);
+            Assert.InRange(reward.DreadRiseMultiplier, BestiaryZoneRewardDefinition.MinBoonMultiplier, BestiaryZoneRewardDefinition.MaxBoonMultiplier);
+            Assert.InRange(reward.LanternFuelEfficiencyMultiplier, BestiaryZoneRewardDefinition.MinBoonMultiplier, BestiaryZoneRewardDefinition.MaxBoonMultiplier);
+            Assert.InRange(reward.LanternDreadDecayMultiplier, BestiaryZoneRewardDefinition.MinBoonMultiplier, BestiaryZoneRewardDefinition.MaxBoonMultiplier);
+            Assert.InRange(reward.MonsterDamageMultiplier, BestiaryZoneRewardDefinition.MinBoonMultiplier, BestiaryZoneRewardDefinition.MaxBoonMultiplier);
+            Assert.True(
+                reward.DryLanternDreadMultiplier != 1f
+                || reward.DreadRiseMultiplier != 1f
+                || reward.LanternFuelEfficiencyMultiplier != 1f
+                || reward.LanternDreadDecayMultiplier != 1f
+                || reward.MonsterDamageMultiplier != 1f,
+                $"Boon '{reward.BoonId}' has no mechanical effect.");
+        }
+    }
+
+    [Fact]
+    public void ZoneBoonAndEpilogueLocalizationResolveWithTwoSentencesInBothLocales()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadLocalization(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadLocalization(Path.Combine(localizationDirectory, "pl.json"));
+        using BestiaryService bestiary = new(_entities, _events);
+
+        foreach (BestiaryZoneRewardDefinition reward in bestiary.ZoneRewards)
+        {
+            AssertLocalizedProse(english, reward.NameKey);
+            AssertLocalizedProse(english, reward.DescriptionKey);
+            AssertLocalizedProse(polish, reward.NameKey);
+            AssertLocalizedProse(polish, reward.DescriptionKey);
+            Assert.True(Regex.Count(english[reward.DescriptionKey], @"[.!?]") >= 2, $"English boon '{reward.BoonId}' needs 2 sentences.");
+            Assert.True(Regex.Count(polish[reward.DescriptionKey], @"[.!?]") >= 2, $"Polish boon '{reward.BoonId}' needs 2 sentences.");
+        }
+
+        AssertLocalizedProse(english, bestiary.EpilogueTitleKey);
+        AssertLocalizedProse(english, bestiary.EpilogueTextKey);
+        AssertLocalizedProse(polish, bestiary.EpilogueTitleKey);
+        AssertLocalizedProse(polish, bestiary.EpilogueTextKey);
+        Assert.True(Regex.Count(english[bestiary.EpilogueTextKey], @"[.!?]") >= 2);
+        Assert.True(Regex.Count(polish[bestiary.EpilogueTextKey], @"[.!?]") >= 2);
+        Assert.NotEqual(english[bestiary.EpilogueTextKey], polish[bestiary.EpilogueTextKey]);
+
+        BestiaryDefinition? shepherd = bestiary.GetEntry("VoidShepherd");
+        Assert.NotNull(shepherd);
+        AssertLocalizedProse(english, shepherd!.LoreTextKey);
+        AssertLocalizedProse(polish, shepherd.LoreTextKey);
+        AssertLocalizedProse(english, shepherd.LightReactionKey);
+        AssertLocalizedProse(polish, shepherd.LightReactionKey);
+    }
+
+    [Fact]
+    public void CursedWoodsBoonHalvesDryLanternDreadRiseThroughStealthSystem()
+    {
+        using BestiaryService bestiary = new(_entities, _events);
+        int player = CreatePlayer();
+        _entities.AddComponent(player, new StealthComponent());
+        _entities.AddComponent(player, new ZoneComponent("CursedWoods", ZoneKind.Dark, "g", "w", "a"));
+        _entities.GetPool<StatsComponent>().Get(player).LanternFuel = 0f;
+        StealthSystem stealth = new(_entities, _input, events: _events, bestiary: bestiary);
+
+        stealth.Update(1f);
+        Assert.Equal(StealthSystem.DreadRisePerSecond, _entities.GetPool<StatsComponent>().Get(player).CurrentDread, 3);
+
+        CompleteAllZones(bestiary);
+        int boosted = CreatePlayer();
+        _entities.AddComponent(boosted, new StealthComponent());
+        _entities.AddComponent(boosted, new ZoneComponent("CursedWoods", ZoneKind.Dark, "g", "w", "a"));
+        _entities.GetPool<StatsComponent>().Get(boosted).LanternFuel = 0f;
+
+        stealth.Update(1f);
+        Assert.Equal(StealthSystem.DreadRisePerSecond * 0.5f, _entities.GetPool<StatsComponent>().Get(boosted).CurrentDread, 3);
+    }
+
+    private static int CountCoveredArchetypes(BestiaryService bestiary)
+    {
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (BestiaryZoneRewardDefinition reward in bestiary.ZoneRewards)
+        {
+            foreach (string archetypeId in reward.ArchetypeIds)
+            {
+                Assert.True(bestiary.Bestiary.ContainsKey(archetypeId), $"Unknown archetype '{archetypeId}' in zone reward '{reward.ZoneId}'.");
+                Assert.True(ids.Add(archetypeId), $"Archetype '{archetypeId}' is required by more than one zone reward.");
+            }
+        }
+
+        return ids.Count;
+    }
+
+    private static void CompleteAllZones(BestiaryService bestiary)
+    {
+        foreach (BestiaryZoneRewardDefinition reward in bestiary.ZoneRewards)
+        {
+            foreach (string archetypeId in reward.ArchetypeIds)
+            {
+                bestiary.AddKnowledge(archetypeId, BestiaryService.Tier3Threshold);
+            }
+        }
+    }
+
+    private static void AssertLocalizedProse(Dictionary<string, string> catalogue, string key)
+    {
+        Assert.True(catalogue.TryGetValue(key, out string? value), $"Missing localization key '{key}'.");
+        Assert.False(string.IsNullOrWhiteSpace(value));
+    }
+
     private static void AssertRelicKey(Dictionary<string, string> catalogue, string key)
     {
         Assert.True(catalogue.TryGetValue(key, out string? value), $"Missing localization key '{key}'.");

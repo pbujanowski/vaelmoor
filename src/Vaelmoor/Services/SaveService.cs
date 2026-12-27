@@ -259,6 +259,8 @@ public sealed class SaveService : IDisposable
 
         _worldProps?.CopyUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.CaptureKnowledge(data.BestiaryKnowledge);
+        _bestiary?.CaptureUnlockedBoons(data.UnlockedBestiaryBoonIds);
+        data.BestiaryRewardsMigrated = true;
 
         foreach (string flag in _quests.WorldFlags)
         {
@@ -751,6 +753,18 @@ public sealed class SaveService : IDisposable
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
+
+        if (data.BestiaryRewardsMigrated)
+        {
+            _bestiary?.RestoreUnlockedBoons(data.UnlockedBestiaryBoonIds);
+        }
+        else
+        {
+            // Old saves had the retired per-archetype tier bonuses and no boons: migrate once without retroactive rewards.
+            _bestiary?.RestoreUnlockedBoons(null);
+            data.BestiaryRewardsMigrated = true;
+        }
+
         if (!string.IsNullOrWhiteSpace(data.SlotId))
         {
             ActiveSlotId = NormalizeSlotId(data.SlotId);
@@ -834,6 +848,8 @@ public sealed class SaveService : IDisposable
             Gold = current.Gold,
             EquippedRelicId = current.EquippedRelicId,
             BestiaryKnowledge = current.BestiaryKnowledge,
+            UnlockedBestiaryBoonIds = new List<string>(current.UnlockedBestiaryBoonIds ?? new List<string>()),
+            BestiaryRewardsMigrated = true,
             NewGamePlusCycle = nextCycle,
             AscensionTier = ascensionTier,
             ActiveVowIds = CopyVowIds(ascensionVowIds),
