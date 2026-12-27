@@ -329,6 +329,122 @@ public sealed class AudioServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(-10f, 0f)]
+    [InlineData(0f, 0f)]
+    [InlineData(49.9f, 0f)]
+    [InlineData(50f, 0f)]
+    [InlineData(75f, 0.325f)]
+    [InlineData(100f, 0.65f)]
+    [InlineData(150f, 0.65f)]
+    public void DreadPulseVolumeCurveRisesFrom50To65At100(float dread, float expected)
+    {
+        Assert.Equal(expected, AudioService.GetDreadPulseVolume(dread), precision: 3);
+    }
+
+    [Fact]
+    public void DreadPulseStartsAbove50AndScalesToTheCurveAndSettings()
+    {
+        int player = CreateDreadPlayer(100f, lanternLit: false, out StatsComponent stats);
+        _audio.MasterVolume = 0.5f;
+        _audio.SfxVolume = 0.5f;
+
+        _audio.Update(1f);
+
+        Assert.True(_audio.IsDreadPulseActive);
+        Assert.Equal(AudioService.DreadPulseCue, Assert.Single(_output.StartedLoops).key);
+        Assert.Equal(0.65f * 0.25f, _audio.DreadPulseVolume, precision: 3);
+        Assert.Equal(_audio.DreadPulseVolume, _output.LoopVolumes[^1].volume, precision: 3);
+    }
+
+    [Fact]
+    public void DreadPulseStaysSilentBelow50()
+    {
+        CreateDreadPlayer(49f, lanternLit: false, out StatsComponent stats);
+
+        _audio.Update(1f);
+
+        Assert.False(_audio.IsDreadPulseActive);
+        Assert.Equal(0f, _audio.DreadPulseVolume);
+        Assert.Empty(_output.StartedLoops);
+    }
+
+    [Fact]
+    public void LightingTheLanternCutsTheDreadPulseAtOnce()
+    {
+        CreateDreadPlayer(100f, lanternLit: false, out StatsComponent stats);
+        _audio.Update(1f);
+        Assert.True(_audio.IsDreadPulseActive);
+
+        _events.Publish(new DreadThresholdChangedEvent(0, Vector2.Zero, DreadThreshold.Terrified, DreadThreshold.Terrified));
+        SetLanternLit(lanternLit: true);
+        _audio.Update(0.01f);
+
+        Assert.False(_audio.IsDreadPulseActive);
+        Assert.Equal(0f, _audio.DreadPulseVolume);
+        Assert.Contains(AudioService.DreadPulseCue, _output.StoppedLoops);
+    }
+
+    [Fact]
+    public void RestingAtCampfireCutsAndSuppressesTheDreadPulse()
+    {
+        CreateDreadPlayer(100f, lanternLit: false, out StatsComponent stats);
+        _audio.Update(1f);
+        Assert.True(_audio.IsDreadPulseActive);
+
+        _events.Publish(new CampfireRestedEvent(0, 0, Vector2.Zero, false));
+
+        Assert.False(_audio.IsDreadPulseActive);
+        Assert.Equal(0f, _audio.DreadPulseVolume);
+        Assert.Contains(AudioService.DreadPulseCue, _output.StoppedLoops);
+
+        _audio.Update(0.01f);
+        Assert.False(_audio.IsDreadPulseActive);
+
+        SetDread(0f);
+        _audio.Update(0.01f);
+        SetDread(75f);
+        _audio.Update(1f);
+        Assert.True(_audio.IsDreadPulseActive);
+    }
+
+    [Fact]
+    public void DreadPulseTickAllocatesNothing()
+    {
+        CreateDreadPlayer(100f, lanternLit: false, out StatsComponent stats);
+        CountingAudioOutput output = new();
+        using AudioService audio = new(_entities, _events, output, crossfadeSeconds: 1f);
+        _audio.Dispose();
+
+        for (int i = 0; i < 10; i++)
+        {
+            audio.Update(0.016f);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 200; i++)
+        {
+            audio.Update(0.016f);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+        Assert.True(audio.DreadPulseVolume > 0f);
+    }
+
+    [Fact]
+    public void ManifestShipsTheDreadPulseLoop()
+    {
+        AssetManifest manifest = AssetManifest.LoadFromDirectory(Path.Combine(
+            AppContext.BaseDirectory,
+            DataLoader.DataDirectoryName,
+            AssetManifest.AssetsFolderName));
+
+        Assert.True(manifest.TryGet(AudioService.DreadPulseCue, out AssetEntry entry));
+        Assert.Equal("Audio/sfx_dread_pulse.wav", entry.Path.Replace('\\', '/'));
+    }
+
+    [Theory]
     [InlineData(0f, 900f, 1f)]
     [InlineData(450f, 900f, 0.5f)]
     [InlineData(900f, 900f, 0f)]
@@ -372,6 +488,39 @@ public sealed class AudioServiceTests : IDisposable
         int entity = _entities.CreateEntity();
         _entities.AddComponent(entity, new TransformComponent(position));
         return entity;
+    }
+
+    private int CreateDreadPlayer(float dread, bool lanternLit, out StatsComponent stats)
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        stats = new StatsComponent { CurrentDread = dread };
+        _entities.AddComponent(player, stats);
+        _entities.AddComponent(player, new StealthComponent(lanternLit));
+        return player;
+    }
+
+    private void SetDread(float dread)
+    {
+        ComponentPool<StatsComponent> stats = _entities.GetPool<StatsComponent>();
+        ReadOnlySpan<int> entities = stats.Entities;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            ref StatsComponent component = ref stats.Get(entities[i]);
+            component.CurrentDread = dread;
+        }
+    }
+
+    private void SetLanternLit(bool lanternLit)
+    {
+        ComponentPool<StealthComponent> stealths = _entities.GetPool<StealthComponent>();
+        ReadOnlySpan<int> entities = stealths.Entities;
+
+        for (int i = 0; i < entities.Length; i++)
+        {
+            ref StealthComponent stealth = ref stealths.Get(entities[i]);
+            stealth.IsLanternLit = lanternLit;
+        }
     }
 
     [Fact]
@@ -451,6 +600,8 @@ public sealed class AudioServiceTests : IDisposable
 
         public List<string> StoppedLoops { get; } = new();
 
+        public List<(string key, float volume)> LoopVolumes { get; } = new();
+
         public bool Disposed { get; private set; }
 
         public void Play(string key, float volume, float pitch)
@@ -465,6 +616,7 @@ public sealed class AudioServiceTests : IDisposable
 
         public void SetLoopVolume(string key, float volume)
         {
+            LoopVolumes.Add((key, volume));
         }
 
         public void StopLoop(string key)

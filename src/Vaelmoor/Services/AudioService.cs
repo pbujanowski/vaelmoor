@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
 
 using Vaelmoor.Components;
+using Vaelmoor.Systems;
 
 namespace Vaelmoor.Services;
 
@@ -90,6 +91,18 @@ public sealed class AudioService : IDisposable
     /// <summary>Cue played when Dread enters the Terrified band; a whisper-like warning (T6.4).</summary>
     public const string DreadTerrifiedCue = "sfx_dread_terrified";
 
+    /// <summary>Seamless heartbeat and whisper loop layered under high Dread (T21.2).</summary>
+    public const string DreadPulseCue = "sfx_dread_pulse";
+
+    /// <summary>Dread at which the dread pulse starts; same threshold as the Rattled band (T21.2).</summary>
+    public const float DreadPulseMinDread = StealthSystem.RattledDreadThreshold;
+
+    /// <summary>Pulse volume at maximum Dread before the master and SFX gains (T21.2): 0.65.</summary>
+    public const float DreadPulseMaxVolume = 0.65f;
+
+    /// <summary>Volume change per second while the pulse follows a changing Dread value (T21.2).</summary>
+    public const float DreadPulseFadePerSecond = 1f;
+
     /// <summary>Phantom whisper of a high-Dread hallucination; nothing is actually there (T7.4).</summary>
     public const string PhantomWhisperCue = "sfx_phantom_whisper";
 
@@ -116,6 +129,8 @@ public sealed class AudioService : IDisposable
 
     private readonly ComponentPool<TransformComponent> _transforms;
     private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<StealthComponent> _stealths;
     private readonly EventBus _events;
     private readonly IAudioOutput _output;
     private readonly Action<DamageDealtEvent> _damageHandler;
@@ -133,6 +148,7 @@ public sealed class AudioService : IDisposable
     private readonly Action<DreadThresholdChangedEvent> _dreadThresholdHandler;
     private readonly Action<PhantomSoundEvent> _phantomSoundHandler;
     private readonly Action<WorldPropMessageEvent> _worldPropMessageHandler;
+    private readonly Action<CampfireRestedEvent> _campfireRestedHandler;
     private readonly float _crossfadeSeconds;
     private readonly Random _random = new();
 
@@ -144,6 +160,8 @@ public sealed class AudioService : IDisposable
     private float _ambientVolumeGain = 1f;
     private Vector2 _listener;
     private bool _disposed;
+    private bool _dreadPulseStarted;
+    private bool _dreadPulseSuppressed;
 
     public AudioService(EntityManager entities, EventBus events, IAudioOutput output, float crossfadeSeconds = DefaultCrossfadeSeconds)
     {
@@ -153,6 +171,8 @@ public sealed class AudioService : IDisposable
 
         _transforms = entities.GetPool<TransformComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
+        _stats = entities.GetPool<StatsComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
         _events = events;
         _output = output;
         _crossfadeSeconds = MathF.Max(crossfadeSeconds, 0f);
@@ -175,6 +195,7 @@ public sealed class AudioService : IDisposable
         _dreadThresholdHandler = OnDreadThresholdChanged;
         _phantomSoundHandler = OnPhantomSound;
         _worldPropMessageHandler = OnWorldPropMessage;
+        _campfireRestedHandler = OnCampfireRested;
 
         events.Subscribe(_damageHandler);
         events.Subscribe(_deathHandler);
@@ -191,6 +212,7 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_dreadThresholdHandler);
         events.Subscribe(_phantomSoundHandler);
         events.Subscribe(_worldPropMessageHandler);
+        events.Subscribe(_campfireRestedHandler);
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
@@ -245,6 +267,28 @@ public sealed class AudioService : IDisposable
 
     /// <summary>Player position that positional cues are measured from.</summary>
     public Vector2 ListenerPosition => _listener;
+
+    /// <summary>Current volume of the high-Dread heartbeat loop, already scaled by the volume settings (T21.2).</summary>
+    public float DreadPulseVolume { get; private set; }
+
+    /// <summary>True while the high-Dread heartbeat loop is running (T21.2).</summary>
+    public bool IsDreadPulseActive => _dreadPulseStarted;
+
+    /// <summary>
+    /// Volume curve of the high-Dread pulse for <paramref name="dread"/>: 0 below 50, then a linear rise to
+    /// <see cref="DreadPulseMaxVolume"/> at 100 Dread (T21.2).
+    /// </summary>
+    public static float GetDreadPulseVolume(float dread)
+    {
+        if (!float.IsFinite(dread) || dread <= DreadPulseMinDread)
+        {
+            return 0f;
+        }
+
+        float span = StatsComponent.MaxDread - DreadPulseMinDread;
+        float t = span <= 0f ? 1f : Math.Clamp((dread - DreadPulseMinDread) / span, 0f, 1f);
+        return t * DreadPulseMaxVolume;
+    }
 
     /// <summary>
     /// Volume factor of a cue at <paramref name="distance"/> pixels: 1 at the listener, straight falloff to 0 at
@@ -304,6 +348,7 @@ public sealed class AudioService : IDisposable
 
         float step = MathF.Max(dt, 0f);
         UpdateListener();
+        UpdateDreadPulse(step);
 
         if (_fadeElapsed >= _crossfadeSeconds)
         {
@@ -382,6 +427,7 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_dreadThresholdHandler);
         _events.Unsubscribe(_phantomSoundHandler);
         _events.Unsubscribe(_worldPropMessageHandler);
+        _events.Unsubscribe(_campfireRestedHandler);
 
         _output.StopAll();
         _output.Dispose();
@@ -515,6 +561,89 @@ public sealed class AudioService : IDisposable
         {
             PlayCue(LoreDiscoverCue, evt.Position, 0f);
         }
+    }
+
+    /// <summary>
+    /// Rests at a campfire clear Dread and cut the pulse at once (T21.2). The pulse stays silent until Dread
+    /// falls below the start threshold again.
+    /// </summary>
+    private void OnCampfireRested(CampfireRestedEvent evt)
+    {
+        _dreadPulseSuppressed = true;
+        CutDreadPulse();
+    }
+
+    /// <summary>
+    /// Scales the high-Dread heartbeat loop each tick (T21.2). The target follows the player Dread curve and the
+    /// volume settings; a lit lantern or a campfire rest cuts the loop to zero at once. Reads pools and spans only.
+    /// </summary>
+    private void UpdateDreadPulse(float dt)
+    {
+        float dread = 0f;
+        bool lit = false;
+
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            int player = players[i];
+
+            if (_stats.TryGet(player, out StatsComponent stats))
+            {
+                dread = stats.CurrentDread;
+
+                if (_stealths.TryGet(player, out StealthComponent stealth))
+                {
+                    lit = stealth.IsLanternLit;
+                }
+
+                break;
+            }
+        }
+
+        if (dread < DreadPulseMinDread)
+        {
+            _dreadPulseSuppressed = false;
+        }
+
+        float target = lit || _dreadPulseSuppressed
+            ? 0f
+            : GetDreadPulseVolume(dread) * _sfxVolume * _masterVolume;
+
+        if (target <= 0f)
+        {
+            CutDreadPulse();
+            return;
+        }
+
+        if (!_dreadPulseStarted)
+        {
+            _dreadPulseStarted = true;
+            DreadPulseVolume = 0f;
+            _output.StartLoop(DreadPulseCue, 0f);
+        }
+
+        float delta = target - DreadPulseVolume;
+        float maxStep = DreadPulseFadePerSecond * dt;
+
+        DreadPulseVolume = MathF.Abs(delta) <= maxStep
+            ? target
+            : DreadPulseVolume + (MathF.Sign(delta) * maxStep);
+        DreadPulseVolume = Math.Clamp(DreadPulseVolume, 0f, 1f);
+        _output.SetLoopVolume(DreadPulseCue, DreadPulseVolume);
+    }
+
+    private void CutDreadPulse()
+    {
+        DreadPulseVolume = 0f;
+
+        if (!_dreadPulseStarted)
+        {
+            return;
+        }
+
+        _dreadPulseStarted = false;
+        _output.StopLoop(DreadPulseCue);
     }
 
     /// <summary>Plays a positional cue: volume falls off with distance, pitch drops with distance and cue pitch.</summary>

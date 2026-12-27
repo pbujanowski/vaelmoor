@@ -147,7 +147,7 @@
 
 ## Phase 21: Atmosphere, Reactive Audio & Boss Rush
 - [x] **T21.1:** Zero-Allocation Biome Weather Particle System (Ash, Rain, Embers, Spores)
-- [ ] **T21.2:** Dread-Reactive Heartbeat & Whisper Audio Layer
+- [x] **T21.2:** Dread-Reactive Heartbeat & Whisper Audio Layer
 - [ ] **T21.3:** Camp Trial of Ash (Boss Rush Arena)
 - [ ] **V6:** Phase 19–21 Finale, Perchance Art Overhaul & Atmosphere Audit
 
