@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T22.2 — Relic Archetype Expansion (4 Authored Relics, Total 8)
+- **Task/PR:** T22.2
+- **What the player should feel or remember:** Each cursed relic should now ask a different question at the campfire. *Warden's Caged Ember* hits harder only while the lantern burns and leaves the hands weak when the oil runs dry; *Mirebound Whisper-Stone* turns rising Dread into real damage at the cost of faster Dread and heavier hits; *Duelist's Broken Oath* makes parries refund stamina and shatter guard, but backstep costs more; *Hollow Tithe Chalice* makes catalysts hit and burn harder while the sword arm weakens.
+- **Player decision it changes (or lantern/dread link):** Three of the four sit directly on the lantern↔dread axis. The Ember makes oil economy a damage decision, the Whisper-Stone makes staying unlit and afraid a deliberate build choice (and makes resting at camp cut your output), and the Chalice lets a catalyst player trade melee strength for ritual power. The Oath deliberately ignores lantern/dread and instead forces standing ground against guard-heavy enemies.
+- **Evidence (manual run / test name / telemetry):** `ShippedRelicCatalogShipsEightRelicsWithUniqueIdsNamesAndEffects`, `NewRelicsAreReferencedByRareValidDropTableEntries`, `RelicLocalizationKeysMatchBetweenEnglishAndPolish`, `NewRelicFlavorResolvesWithAtLeastTwoSentencesInBothLocales`, `NewRelicEffectsStayWithinSanityBoundsAndCarryTheirArchetypeTwist`, `NewRelicLanternAndDreadMultipliersFollowTheRules`, `NewRelicsRollDeterministicallyFromSeededLootTables`, `CatalystRelicEmpowersCatalystDamage`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual run with the Ember and Whisper-Stone to check the damage swing is readable in the HUD and that the rare drop chance (1.5%–2%) feels earned rather than grindy.
+
 ### T22.1 — Run Vows (4 Handcrafted Risk/Reward Modifiers) & Ascension Tiers
 - **Task/PR:** T22.1
 - **What the player should feel or remember:** The run starts with a spoken promise, not a slider. *Unlit Pilgrim* trades sight for coin and relic luck; *Dreadbound* keeps the whisper close for relic drops; *Bloodprice* buys faster growth with harder blows; *Ashen Oath* turns every campfire rest into a toll paid by a doubled boss purse.

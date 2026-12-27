@@ -137,6 +137,7 @@ public static class RelicLoader
             SpriteKey = dto.SpriteKey?.Trim() ?? string.Empty,
             BlessingKey = dto.BlessingKey?.Trim() ?? string.Empty,
             CurseKey = dto.CurseKey?.Trim() ?? string.Empty,
+            FlavorKey = dto.FlavorKey?.Trim() ?? string.Empty,
             MovementSpeedMultiplier = dto.MovementSpeedMultiplier > 0f ? dto.MovementSpeedMultiplier : 1f,
             BackstepStaminaCostMultiplier = dto.BackstepStaminaCostMultiplier > 0f ? dto.BackstepStaminaCostMultiplier : 1f,
             TrapsVisibleInDarkness = dto.TrapsVisibleInDarkness,
@@ -151,6 +152,10 @@ public static class RelicLoader
             MeleeDamageMultiplier = dto.MeleeDamageMultiplier > 0f ? dto.MeleeDamageMultiplier : 1f,
             InstantGuardBreakOnStaggered = dto.InstantGuardBreakOnStaggered,
             WindupDurationMultiplier = dto.WindupDurationMultiplier > 0f ? dto.WindupDurationMultiplier : 1f,
+            LanternLitDamageMultiplier = dto.LanternLitDamageMultiplier > 0f ? dto.LanternLitDamageMultiplier : 1f,
+            LanternUnlitDamageMultiplier = dto.LanternUnlitDamageMultiplier > 0f ? dto.LanternUnlitDamageMultiplier : 1f,
+            DreadDamageMultiplierBonus = MathF.Max(dto.DreadDamageMultiplierBonus, 0f),
+            CatalystPowerMultiplier = dto.CatalystPowerMultiplier > 0f ? dto.CatalystPowerMultiplier : 1f,
         };
 
         return true;
@@ -182,6 +187,8 @@ public static class RelicLoader
 
         public string? CurseKey { get; set; }
 
+        public string? FlavorKey { get; set; }
+
         public float MovementSpeedMultiplier { get; set; }
 
         public float BackstepStaminaCostMultiplier { get; set; }
@@ -209,5 +216,13 @@ public static class RelicLoader
         public bool InstantGuardBreakOnStaggered { get; set; }
 
         public float WindupDurationMultiplier { get; set; }
+
+        public float LanternLitDamageMultiplier { get; set; }
+
+        public float LanternUnlitDamageMultiplier { get; set; }
+
+        public float DreadDamageMultiplierBonus { get; set; }
+
+        public float CatalystPowerMultiplier { get; set; }
     }
 }

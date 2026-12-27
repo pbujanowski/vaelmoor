@@ -359,6 +359,22 @@
       "path": "Sprites/icon_wolf_pelt.png"
     },
     {
+      "key": "icon_wardens_caged_ember",
+      "path": "Sprites/icon_wardens_caged_ember.png"
+    },
+    {
+      "key": "icon_mirebound_whisper_stone",
+      "path": "Sprites/icon_mirebound_whisper_stone.png"
+    },
+    {
+      "key": "icon_duelists_broken_oath",
+      "path": "Sprites/icon_duelists_broken_oath.png"
+    },
+    {
+      "key": "icon_hollow_tithe_chalice",
+      "path": "Sprites/icon_hollow_tithe_chalice.png"
+    },
+    {
       "key": "loot_drop",
       "path": "Sprites/loot_drop.png"
     },

@@ -54,6 +54,7 @@ public sealed class ItemLoaderTests : IDisposable
     public void ShippedItemsCoverEveryDropTableItem()
     {
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
+        IReadOnlyDictionary<string, RelicDefinition> relics = RelicLoader.LoadRelics();
         IReadOnlyDictionary<string, DropTableDefinition> tables = DropTableLoader.LoadDropTables();
 
         foreach (DropTableDefinition table in tables.Values)
@@ -61,8 +62,8 @@ public sealed class ItemLoaderTests : IDisposable
             foreach (DropEntry entry in table.Drops)
             {
                 Assert.True(
-                    items.ContainsKey(entry.ItemId),
-                    $"Drop table '{table.Id}' references unknown item '{entry.ItemId}'.");
+                    items.ContainsKey(entry.ItemId) || relics.ContainsKey(entry.ItemId),
+                    $"Drop table '{table.Id}' references unknown item or relic '{entry.ItemId}'.");
             }
         }
     }

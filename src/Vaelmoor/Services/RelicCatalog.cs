@@ -31,6 +31,28 @@ public static class RelicCatalog
         return catalog.TryGetValue(relicId.Trim(), out definition!);
     }
 
+    /// <summary>
+    /// Lantern/dread damage multiplier of an equipped relic (T22.2): the lit or unlit multiplier, plus a linear
+    /// Dread bonus from <see cref="RelicDefinition.DreadDamageMultiplierBonus"/> at full Dread. Pure math, no allocation.
+    /// </summary>
+    public static float GetLanternDreadDamageMultiplier(in RelicDefinition relic, bool lanternLit, float dread)
+    {
+        float multiplier = lanternLit ? relic.LanternLitDamageMultiplier : relic.LanternUnlitDamageMultiplier;
+
+        if (multiplier <= 0f)
+        {
+            multiplier = 1f;
+        }
+
+        if (relic.DreadDamageMultiplierBonus > 0f)
+        {
+            float clamped = MathF.Min(MathF.Max(dread, 0f), StatsComponent.MaxDread);
+            multiplier *= 1f + (relic.DreadDamageMultiplierBonus * (clamped / StatsComponent.MaxDread));
+        }
+
+        return MathF.Max(multiplier, 0f);
+    }
+
     /// <summary>Resolves the relic equipped on <paramref name="entityId"/>, or <see langword="false"/> when none.</summary>
     public static bool TryGetEquipped(
         IReadOnlyDictionary<string, RelicDefinition>? source,

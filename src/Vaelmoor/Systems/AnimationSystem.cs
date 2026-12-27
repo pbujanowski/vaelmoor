@@ -1037,6 +1037,10 @@ public static class EquipmentVisualRules
             "BlackwoodWolfFang" => "icon_blackwood_wolf_fang",
             "JarOfMireWilloTheWisp" => "icon_jar_of_mire_willo_the_wisp",
             "ExecutionersIronBrand" => "icon_executioners_iron_brand",
+            "WardensCagedEmber" => "icon_wardens_caged_ember",
+            "MireboundWhisperStone" => "icon_mirebound_whisper_stone",
+            "DuelistsBrokenOath" => "icon_duelists_broken_oath",
+            "HollowTitheChalice" => "icon_hollow_tithe_chalice",
             _ when itemId.StartsWith("icon_", StringComparison.OrdinalIgnoreCase)
                 || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase)
                 || itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
