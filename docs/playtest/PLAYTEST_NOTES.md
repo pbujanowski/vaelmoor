@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T23.1 — Zone Faction Ecology Shifts (One Authored Shift per Zone)
+- **Task/PR:** T23.1
+- **What the player should feel or remember:** Each dark zone has one authored second face. CursedWoods' bandits are overrun into wolf country after Human kills; AshSwamp's surviving cultists take the causeway after a bad ambush; SunkenCatacombs floods with slow drowned dead once the Crypt Warden falls; CharredAbbey's own pyre gives back ash-wrapped horrors after Monster kills; BlackmireBastion's mortal scavengers strip the empty bastion once the Void Shepherd falls; some pilgrimages wake the Ash Ring's fallen memory. The journal map names the change in two sentences, and corpse clues with bestiary tags mark the aftermath.
+- **Player decision it changes (or lantern/dread link):** Shifts recolor enemy composition and place readable corpse traces, so the lantern budget changes with the zone's new dominant faction: wolf-heavy CursedWoods punishes dark travel, monster-heavy CharredAbbey hides ash horrors until the lantern lifts, and human scavengers in BlackmireBastion spot a lit lantern first. The Ash Ring's omen deliberately warns that Dread climbs in the unlit arena before the first wave. The decision is whether to trust the old route's lantern rhythm or re-scout a known zone whose faction balance has flipped.
+- **Evidence (manual run / test name / telemetry):** `ShippedZonesDefineSixAuthoredEcologyShiftsWithValidTracesAndOmenKeys`, `UnknownEcologyFactionEntriesAreIgnoredWithWarnings`, `EcologyShiftDeltaAppliesAndSpawnsTracePropsThroughWorldPropSpawner`, `EcologyTransitionRulesUseKillsBossFlagsAndDeterministicRunSeed`, `EcologyStateSurvivesSaveRoundTripAndResetsForNewRun`, `MapOmenAppearsOnlyWhileTheZoneEcologyShiftIsActive`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual run through two zones to confirm the corpse traces read as authored aftermath and the omen text fits the journal map panel without crowding the legend.
+
 ### T22.4 — Bestiary & Journal Completion Rewards (Per-Zone Boons + Epilogue)
 - **Task/PR:** T22.4
 - **What the player should feel or remember:** Mastering a zone's bestiary stops being a completion checkbox and changes how that zone is played: dry-lantern patience in CursedWoods, harder hits on AshSwamp monsters, longer oil in the Sunken Catacombs, faster lit-lantern calm in Charred Abbey, and slower Dread in Blackmire Bastion. Finishing the whole ledger closes the Journal with an authored epilogue that names the change: the dark is no longer terror, only a grammar you have learned.

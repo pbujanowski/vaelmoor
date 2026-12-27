@@ -65,6 +65,19 @@
         "Beast": 45,
         "Human": 55
       },
+      "ecology": {
+        "baseline": { "dominantFaction": "Human" },
+        "shift": {
+          "dominantFaction": "Beast",
+          "spawnTableDelta": { "Beast": 35, "Human": -20 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 10, "y": 11, "archetypeId": "DeserterBandit" },
+            { "kind": "CorpseClue", "x": 20, "y": 17, "archetypeId": "DireWolf" }
+          ],
+          "omenKey": "ecology.cursedWoods.omen",
+          "transitionRule": { "type": "killFaction", "faction": "Human", "count": 4 }
+        }
+      },
       "ambientDarkness": 0.45,
       "lanternLightRadius": 260,
       "unlitLightRadius": 90,
@@ -117,6 +130,19 @@
         "Beast": 20,
         "Human": 30
       },
+      "ecology": {
+        "baseline": { "dominantFaction": "Monster" },
+        "shift": {
+          "dominantFaction": "Human",
+          "spawnTableDelta": { "Human": 45, "Monster": -30, "Beast": -5 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 16, "y": 10, "archetypeId": "Cultist" },
+            { "kind": "CorpseClue", "x": 28, "y": 10, "archetypeId": "MireGhoul" }
+          ],
+          "omenKey": "ecology.ashSwamp.omen",
+          "transitionRule": { "type": "runSeedRoll", "chancePercent": 50 }
+        }
+      },
       "ambientDarkness": 0.75,
       "lanternLightRadius": 240,
       "unlitLightRadius": 90,
@@ -164,6 +190,19 @@
         "Monster": 50,
         "Human": 35,
         "Beast": 15
+      },
+      "ecology": {
+        "baseline": { "dominantFaction": "Monster" },
+        "shift": {
+          "dominantFaction": "Monster",
+          "spawnTableDelta": { "Monster": 30, "Human": -20, "Beast": -5 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 7, "y": 12, "archetypeId": "BoneShieldbearer" },
+            { "kind": "CorpseClue", "x": 20, "y": 14, "archetypeId": "CryptWarden" }
+          ],
+          "omenKey": "ecology.sunkenCatacombs.omen",
+          "transitionRule": { "type": "clearZone" }
+        }
       },
       "ambientDarkness": 0.8,
       "isSubterranean": true,
@@ -215,6 +254,19 @@
         "Human": 65,
         "Monster": 35
       },
+      "ecology": {
+        "baseline": { "dominantFaction": "Human" },
+        "shift": {
+          "dominantFaction": "Monster",
+          "spawnTableDelta": { "Monster": 40, "Human": -25 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 10, "y": 9, "archetypeId": "AshenInquisitor" },
+            { "kind": "CorpseClue", "x": 22, "y": 12, "archetypeId": "BoneShieldbearer" }
+          ],
+          "omenKey": "ecology.charredAbbey.omen",
+          "transitionRule": { "type": "killFaction", "faction": "Monster", "count": 4 }
+        }
+      },
       "ambientDarkness": 0.25,
       "lanternLightRadius": 260,
       "unlitLightRadius": 90,
@@ -257,6 +309,19 @@
         "Human": 25,
         "Beast": 15
       },
+      "ecology": {
+        "baseline": { "dominantFaction": "Monster" },
+        "shift": {
+          "dominantFaction": "Human",
+          "spawnTableDelta": { "Human": 40, "Monster": -30, "Beast": -5 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 10, "y": 11, "archetypeId": "VoidShepherd" },
+            { "kind": "CorpseClue", "x": 20, "y": 19, "archetypeId": "MireGhoul" }
+          ],
+          "omenKey": "ecology.blackmireBastion.omen",
+          "transitionRule": { "type": "clearZone" }
+        }
+      },
       "ambientDarkness": 0.85,
       "lanternLightRadius": 250,
       "unlitLightRadius": 80,
@@ -289,6 +354,20 @@
       "ambientAudioKey": "ambient_camp",
       "biomeTags": [ "Camp" ],
       "enemyWeights": {},
+      "ecology": {
+        "baseline": { "dominantFaction": "None" },
+        "shift": {
+          "dominantFaction": "Monster",
+          "spawnTableDelta": { "Monster": 20 },
+          "traceProps": [
+            { "kind": "CorpseClue", "x": 9, "y": 6, "archetypeId": "CryptWarden" },
+            { "kind": "CorpseClue", "x": 12, "y": 10, "archetypeId": "AshenInquisitor" },
+            { "kind": "CorpseClue", "x": 14, "y": 5, "archetypeId": "VoidShepherd" }
+          ],
+          "omenKey": "ecology.trialArena.omen",
+          "transitionRule": { "type": "runSeedRoll", "chancePercent": 35 }
+        }
+      },
       "ambientDarkness": 0.35,
       "lanternLightRadius": 260,
       "unlitLightRadius": 90,

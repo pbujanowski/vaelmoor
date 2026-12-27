@@ -126,6 +126,12 @@ public sealed class SaveData
     /// <summary>Permanent world flags set by branching quest resolutions (T8.2); old saves load it as empty.</summary>
     public HashSet<string> WorldFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Active authored ecology state per zone id, "baseline" or "shift" (T23.1); old saves load it as empty.</summary>
+    public Dictionary<string, string> ZoneEcologyStates { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Deterministic run seed for zone ecology run-seed rolls (T23.1); old saves load it as zero.</summary>
+    public int EcologyRunSeed { get; set; }
+
     /// <summary>Resolved branch ids keyed by quest id (T8.2); old saves load it as empty.</summary>
     public Dictionary<string, string> ResolvedBranches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

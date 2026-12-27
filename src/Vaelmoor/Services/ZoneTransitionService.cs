@@ -72,6 +72,7 @@ public sealed class ZoneTransitionService
     private readonly Func<ZoneDefinition, ZoneMapLayout?>? _layoutLoader;
     private readonly Action<string> _warn;
     private readonly QuestService? _quests;
+    private readonly ZoneEcologyService? _ecology;
     private readonly List<int> _scratch = new();
 
     public ZoneTransitionService(
@@ -81,7 +82,8 @@ public sealed class ZoneTransitionService
         IReadOnlyDictionary<string, EnemyDefinition> enemies,
         Func<ZoneDefinition, ZoneMapLayout?>? layoutLoader = null,
         Action<string>? warningSink = null,
-        QuestService? quests = null)
+        QuestService? quests = null,
+        ZoneEcologyService? ecology = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -95,6 +97,7 @@ public sealed class ZoneTransitionService
         _layoutLoader = layoutLoader;
         _warn = warningSink ?? DefaultWarningSink;
         _quests = quests;
+        _ecology = ecology;
     }
 
     /// <summary>Zone that is currently loaded, or <see langword="null"/> before the first load.</summary>
@@ -180,6 +183,9 @@ public sealed class ZoneTransitionService
             || _quests is null
             || _quests.GetState(zone.BossRequiredQuestId) == QuestState.Completed;
 
+        _ecology?.EvaluateZone(zone);
+        bool ecologyShiftActive = _ecology?.IsShiftActive(zone.Id) == true;
+
         ZoneSpawnResult result = ZoneLoaderService.SpawnZone(
             _entities,
             zone,
@@ -189,7 +195,8 @@ public sealed class ZoneTransitionService
             warningSink: _warn,
             newGamePlusCycle: NewGamePlusCycle,
             allowBoss: allowBoss,
-            vowEffects: VowEffects);
+            vowEffects: VowEffects,
+            ecologyShiftActive: ecologyShiftActive);
 
         Vector2 spawn = spawnOverride ?? ResolveSpawn(zone, layout, result, entryTag);
 
