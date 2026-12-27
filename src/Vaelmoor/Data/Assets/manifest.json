@@ -1335,6 +1335,10 @@
       "path": "Audio/sfx_dodge.wav"
     },
     {
+      "key": "sfx_dread_pulse",
+      "path": "Audio/sfx_dread_pulse.wav"
+    },
+    {
       "key": "sfx_dread_rattled",
       "path": "Audio/sfx_dread_rattled.wav"
     },

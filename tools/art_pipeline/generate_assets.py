@@ -5658,6 +5658,45 @@ def _sfx_dread_rattled() -> list[float]:
     return samples
 
 
+def _sfx_dread_pulse() -> list[float]:
+    """Seamless 0.95 s heartbeat + whisper loop layered under high Dread (T21.2).
+
+    Every layer repeats exactly once per loop (or uses whole cycles over the loop), so the
+    wrap from the last sample back to the first is continuous with no click. The first
+    thump starts at sample 0 so the loop begins with sound.
+    """
+    duration = 0.95
+    length = int(duration * AUDIO_RATE)
+    samples = []
+
+    for index in range(length):
+        time = index / AUDIO_RATE
+        beat = time % duration
+        thump = 0.0
+
+        for center, freq, amp, decay in (
+            (0.0, 64.0, 0.80, 16.0),
+            (0.19, 51.0, 0.55, 18.0),
+        ):
+            dt = beat - center
+
+            if dt >= 0.0:
+                thump += (
+                    math.sin(TAU * freq * dt) * math.exp(-decay * dt) * amp
+                    + math.sin(TAU * freq * 2.0 * dt) * math.exp(-decay * 1.6 * dt) * amp * 0.2
+                )
+
+        whisper_env = 0.5 - (0.5 * math.cos(TAU * time / duration))
+        whisper = (
+            math.sin(TAU * (108.0 / duration) * time) * 0.05
+            + math.sin(TAU * (161.0 / duration) * time + 0.7) * 0.035
+            + math.sin(TAU * (216.0 / duration) * time) * 0.02
+        ) * whisper_env
+        samples.append(thump + whisper)
+
+    return samples
+
+
 def _sfx_dread_terrified() -> list[float]:
     length = int(0.85 * AUDIO_RATE)
     samples = []
@@ -5820,6 +5859,7 @@ def build_audio() -> None:
         "sfx_bow_shoot": _sfx_bow_shoot,
         "sfx_lantern_toggle": _sfx_lantern_toggle,
         "sfx_portal_enter": _sfx_portal_enter,
+        "sfx_dread_pulse": _sfx_dread_pulse,
         "sfx_dread_rattled": _sfx_dread_rattled,
         "sfx_dread_terrified": _sfx_dread_terrified,
         "sfx_phantom_whisper": _sfx_phantom_whisper,
@@ -5831,7 +5871,7 @@ def build_audio() -> None:
     for name, factory in effects.items():
         # Footsteps sit subtly beneath ambience at -14 dBFS instead of competing with combat cues (T10.3).
         # _write_wav normalizes its reference peak to 0.89 (about -1 dBFS), so -13 dB of extra gain lands at -14 dBFS.
-        gain_db = -13.0 if name.startswith("sfx_step_") else 0.0
+        gain_db = -13.0 if name.startswith("sfx_step_") else (-6.0 if name == "sfx_dread_pulse" else 0.0)
         _write_wav(AUDIO_DIR / f"{name}.wav", factory(), AUDIO_RATE, gain_db=gain_db)
 
     length = int(AMBIENT_SECONDS * AMBIENT_RATE)

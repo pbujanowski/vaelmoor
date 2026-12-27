@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T21.2 — Dread-Reactive Heartbeat & Whisper Layer
+- **Task/PR:** T21.2
+- **What the player should feel or remember:** Above 50 Dread a low double-thump heartbeat and faint breathy whisper swell into the mix, growing toward a dull roar at 100 Dread; lighting the lantern or resting at a campfire cuts it dead, so safety has an audible exhale.
+- **Player decision it changes (or lantern/dread link):** Direct lantern↔dread link: the pulse only exists while the player stays unlit and Dread is high, pushing the player to spend oil or rest. Capped at 0.65 volume and kept 6 dB under one-shots so combat hit, parry and telegraph cues stay readable.
+- **Evidence (manual run / test name / telemetry):** `DreadPulseVolumeCurveRisesFrom50To65At100`, `DreadPulseStartsAbove50AndScalesToTheCurveAndSettings`, `LightingTheLanternCutsTheDreadPulseAtOnce`, `RestingAtCampfireCutsAndSuppressesTheDreadPulse`, `DreadPulseTickAllocatesNothing`, `ManifestShipsTheDreadPulseLoop`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual mix pass in CursedWoods combat to confirm the whisper layer does not mask enemy windup cues over long fights.
+
 ### T21.1 — Zero-Allocation Biome Weather Particles
 - **Task/PR:** T21.1
 - **What the player should feel or remember:** Each dark zone has its own air — grey ash drifting in AshSwamp, slanted rain in CursedWoods, rising orange embers in CharredAbbey, pale drifting spores in SunkenCatacombs — so stepping through a portal reads as a change of place before any enemy appears.
