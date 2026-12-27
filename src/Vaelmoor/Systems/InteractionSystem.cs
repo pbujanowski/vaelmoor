@@ -34,6 +34,12 @@ public sealed class InteractionSystem : ISystem
 
     public const string GenericIdleChatterKey = "dialogue.idle.generic";
 
+    /// <summary>Localization key of the tier-5 capstone prompt header (T22.3).</summary>
+    public const string SkillBranchTitleKey = "skill.branch.title";
+
+    /// <summary>Localization key of the tier-5 capstone prompt rule line (T22.3).</summary>
+    public const string SkillBranchPromptKey = "skill.branch.prompt";
+
     private static readonly DialogueOption[] _introOptions =
     {
         new(DialogueOverlay.AcceptOptionId, DialogueOverlay.AcceptLabelKey),
@@ -70,6 +76,7 @@ public sealed class InteractionSystem : ISystem
     private readonly ComponentPool<WorldPropComponent> _props;
     private readonly InputService _input;
     private readonly QuestService _quests;
+    private readonly ProgressionSystem _progression;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly DialogueOverlay _dialogue;
@@ -77,6 +84,7 @@ public sealed class InteractionSystem : ISystem
     private int _dialoguePlayer = EntityManager.InvalidEntity;
     private int _dialogueNpc = EntityManager.InvalidEntity;
     private bool _dialogueBrazier;
+    private bool _dialogueSkillBranch;
 
     public InteractionSystem(
         EntityManager entities,
@@ -97,6 +105,7 @@ public sealed class InteractionSystem : ISystem
         _events = events;
         _input = input;
         _quests = quests;
+        _progression = progression;
         _items = items;
         _dialogue = dialogue ?? new DialogueOverlay();
         _trial = trial;
@@ -124,6 +133,9 @@ public sealed class InteractionSystem : ISystem
     /// <summary>True when the open conversation belongs to a Trial of Ash brazier (T21.3).</summary>
     public bool IsTrialDialogueOpen => _dialogueBrazier;
 
+    /// <summary>True when the open conversation is the tier-5 either/or capstone choice prompt (T22.3).</summary>
+    public bool IsSkillBranchDialogueOpen => _dialogueSkillBranch;
+
     /// <summary>Dialogue overlay currently driven by the interaction system (T10.8).</summary>
     public DialogueOverlay Dialogue => _dialogue;
 
@@ -142,6 +154,7 @@ public sealed class InteractionSystem : ISystem
                 _dialoguePlayer = EntityManager.InvalidEntity;
                 _dialogueNpc = EntityManager.InvalidEntity;
                 _dialogueBrazier = false;
+                _dialogueSkillBranch = false;
                 return;
             }
 
@@ -211,6 +224,18 @@ public sealed class InteractionSystem : ISystem
         string branchId = _dialogue.ConfirmedBranchId;
         int npcEntity = _dialogueNpc;
         bool changed = false;
+
+        if (_dialogueSkillBranch)
+        {
+            bool chosen = !string.IsNullOrWhiteSpace(branchId)
+                && _progression.ChooseSkillBranch(player, branchId);
+            _dialogue.Hide();
+            _dialoguePlayer = EntityManager.InvalidEntity;
+            _dialogueNpc = EntityManager.InvalidEntity;
+            _dialogueBrazier = false;
+            _dialogueSkillBranch = false;
+            return chosen;
+        }
 
         if (_dialogueBrazier)
         {
@@ -283,7 +308,55 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = EntityManager.InvalidEntity;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = false;
+        _dialogueSkillBranch = false;
         return changed;
+    }
+
+    /// <summary>
+    /// Offers the class tier-5 either/or capstone choice through the existing branch choice prompt (T22.3). Each
+    /// option maps to one skill of the group; confirming unlocks the chosen skill via
+    /// <see cref="ProgressionSystem.ChooseSkillBranch"/> and locks the sibling for the run.
+    /// </summary>
+    public bool ShowSkillBranchPrompt(int player, SkillExclusiveGroup group)
+    {
+        if (group is null || group.Options.Count != 2 || !_stats.Contains(player) || IsDead(player))
+        {
+            return false;
+        }
+
+        LastInteractedNpc = EntityManager.InvalidEntity;
+        LastTransitionedQuestId = string.Empty;
+        LastRequestedShopId = string.Empty;
+        _dialoguePlayer = player;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
+        _dialogueSkillBranch = true;
+
+        QuestBranchDefinition[] choices =
+        {
+            CreateSkillChoice(group.Options[0]),
+            CreateSkillChoice(group.Options[1]),
+        };
+
+        _dialogue.ShowBranchDialogue(
+            string.Empty,
+            SkillBranchTitleKey,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            SkillBranchPromptKey,
+            choices);
+        return true;
+    }
+
+    private static QuestBranchDefinition CreateSkillChoice(SkillDefinition skill)
+    {
+        return new QuestBranchDefinition
+        {
+            BranchId = skill.Id,
+            TitleKey = string.IsNullOrWhiteSpace(skill.ChoiceKey) ? skill.NameKey : skill.ChoiceKey,
+            ChoicePromptKey = skill.DescriptionKey,
+        };
     }
 
     /// <summary>
@@ -299,6 +372,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = player;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = true;
+        _dialogueSkillBranch = false;
 
         _dialogue.ShowDialogue(
             DialogueKind.IdleChatter,
@@ -363,6 +437,8 @@ public sealed class InteractionSystem : ISystem
         LastRequestedShopId = string.Empty;
         _dialoguePlayer = player;
         _dialogueNpc = npcEntity;
+        _dialogueBrazier = false;
+        _dialogueSkillBranch = false;
 
         // The game listens for this event to open the shop overlay of a merchant NPC (T7.5).
         _events.Publish(new NpcInteractedEvent(player, npcEntity, npc.NpcId));

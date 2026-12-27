@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T22.3 — Skill Branch Choice (One Either/Or Tier-5 Capstone per Class)
+- **Task/PR:** T22.3
+- **What the player should feel or remember:** Reaching the tier-5 milestone is a commitment, not another point spend. Each class gets two mutually exclusive capstones offered in one branch prompt: Vanguard chooses *Bulwark* (stand ground, more health and stamina regen, slower step) or *Riposte* (stronger, faster strikes with a thinner health pool); Stalker chooses *Long Shadow* (faster feet and deeper stamina, frailer body) or *Bleeding Strikes* (brutal committed damage, slower step); WitchHunter chooses *Snap-Shot Combo* (dexterity and stamina regen, shallow health) or *Hunter's Kit* (deep stamina and sturdier health, weaker melee arm). The unchosen option stays locked for the run, so the choice reads as an identity.
+- **Player decision it changes (or lantern/dread link):** Each pair sets a distinct combat posture through tradeoffs in existing stats, so the player commits to a movement/durability or damage rhythm instead of accumulating generic bonuses. The capstones deliberately do not touch the lantern↔dread axis: lantern oil, stealth and Dread keep their own economy, so the tier-5 choice deepens class role without adding a second reward layer to the same axis.
+- **Evidence (manual run / test name / telemetry):** `ShippedCapstonesFormOneTierFivePairPerClass`, `CapstoneIsRefusedBelowTierFiveAndOfferedAtTheMilestone`, `EveryCapstoneBranchIsFunctionalAndLocksItsSiblingForEveryClass`, `CapstoneChoicePersistsThroughSaveAndLoadAndUnchosenStaysLocked`, `CapstonePromptReusesTheChoiceDialogueAndConfirmsTheSelectedSkill`, `CapstoneProseIsLocalizedInEnglishAndPolishWithAuthoredSentences`, `CapstoneOfferLeavesLevelingPlacementMathUnchanged`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual run with one class at level 5 to check that the branch prompt shows both options clearly mid-combat and that the slower-step capstones do not feel like a straight downgrade.
+
 ### T22.2 — Relic Archetype Expansion (4 Authored Relics, Total 8)
 - **Task/PR:** T22.2
 - **What the player should feel or remember:** Each cursed relic should now ask a different question at the campfire. *Warden's Caged Ember* hits harder only while the lantern burns and leaves the hands weak when the oil runs dry; *Mirebound Whisper-Stone* turns rising Dread into real damage at the cost of faster Dread and heavier hits; *Duelist's Broken Oath* makes parries refund stamina and shatter guard, but backstep costs more; *Hollow Tithe Chalice* makes catalysts hit and burn harder while the sword arm weakens.

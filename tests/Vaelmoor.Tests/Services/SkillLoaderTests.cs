@@ -24,7 +24,7 @@ public sealed class SkillLoaderTests : IDisposable
     {
         SkillCatalog catalog = SkillLoader.LoadSkills();
 
-        Assert.Equal(9, catalog.Skills.Count);
+        Assert.Equal(15, catalog.Skills.Count);
         Assert.True(catalog.Skills.ContainsKey("ShieldBash"));
         Assert.True(catalog.Skills.ContainsKey("LanternWard"));
         Assert.True(catalog.Skills.ContainsKey("IronResolve"));
@@ -34,6 +34,13 @@ public sealed class SkillLoaderTests : IDisposable
         Assert.True(catalog.Skills.ContainsKey("PinnedDown"));
         Assert.True(catalog.Skills.ContainsKey("LanternFlare"));
         Assert.True(catalog.Skills.ContainsKey("SilveredTips"));
+        Assert.True(catalog.Skills.ContainsKey("VanguardBulwark"));
+        Assert.True(catalog.Skills.ContainsKey("VanguardRiposte"));
+        Assert.True(catalog.Skills.ContainsKey("StalkerLongShadow"));
+        Assert.True(catalog.Skills.ContainsKey("StalkerBleedingStrikes"));
+        Assert.True(catalog.Skills.ContainsKey("WitchHunterSnapCombo"));
+        Assert.True(catalog.Skills.ContainsKey("WitchHunterRangedUtility"));
+        Assert.Equal(3, catalog.ExclusiveGroups.Count);
     }
 
     [Fact]

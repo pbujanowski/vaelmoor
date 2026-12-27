@@ -65,6 +65,15 @@ public sealed class SkillDefinition
     /// <summary>Highest rank the skill can reach.</summary>
     public int MaxRank { get; init; }
 
+    /// <summary>Progression tier; the skill can only be unlocked once the character reached this level (T22.3).</summary>
+    public int Tier { get; init; } = 1;
+
+    /// <summary>Shared id of an either/or capstone pair (T22.3); empty for normally unlocked skills.</summary>
+    public string ExclusiveGroup { get; init; } = string.Empty;
+
+    /// <summary>Localization key of the compact choice label shown in the capstone prompt; defaults to <see cref="NameKey"/>.</summary>
+    public string ChoiceKey { get; init; } = string.Empty;
+
     /// <summary>Ability unlocked by an active skill, for example <c>PiercingBolt</c>; empty for passive skills.</summary>
     public string ActiveAbilityId { get; init; } = string.Empty;
 
@@ -73,6 +82,24 @@ public sealed class SkillDefinition
 
     /// <summary>True for a skill that unlocks an active ability.</summary>
     public bool IsActive => Kind == SkillKind.Active;
+}
+
+/// <summary>
+/// One either/or capstone group of a class (T22.3): exactly two tier-matched options that share an
+/// <c>exclusiveGroup</c> in <c>skills.json</c>. Choosing one option locks the other for the run.
+/// </summary>
+public sealed class SkillExclusiveGroup
+{
+    public string GroupId { get; init; } = string.Empty;
+
+    /// <summary>Class allowed to choose this capstone.</summary>
+    public string ClassId { get; init; } = string.Empty;
+
+    /// <summary>Character level at which the pair is offered.</summary>
+    public int Tier { get; init; }
+
+    /// <summary>The two mutually exclusive options, ordered by id.</summary>
+    public IReadOnlyList<SkillDefinition> Options { get; init; } = Array.Empty<SkillDefinition>();
 }
 
 /// <summary>
@@ -143,12 +170,77 @@ public sealed class SkillCatalog
 
         Skills = skills;
         Leveling = leveling;
+        ExclusiveGroups = BuildExclusiveGroups(skills);
     }
 
     /// <summary>Skills keyed by id with a case-insensitive comparer.</summary>
     public IReadOnlyDictionary<string, SkillDefinition> Skills { get; }
 
     public LevelingDefinition Leveling { get; }
+
+    /// <summary>Either/or capstone groups built from skills that share an <c>exclusiveGroup</c>, ordered by group id (T22.3).</summary>
+    public IReadOnlyList<SkillExclusiveGroup> ExclusiveGroups { get; }
+
+    private static List<SkillExclusiveGroup> BuildExclusiveGroups(IReadOnlyDictionary<string, SkillDefinition> skills)
+    {
+        Dictionary<string, List<SkillDefinition>> buckets = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (KeyValuePair<string, SkillDefinition> pair in skills)
+        {
+            SkillDefinition skill = pair.Value;
+
+            if (skill is null || string.IsNullOrWhiteSpace(skill.ExclusiveGroup))
+            {
+                continue;
+            }
+
+            if (!buckets.TryGetValue(skill.ExclusiveGroup, out List<SkillDefinition>? bucket))
+            {
+                bucket = new List<SkillDefinition>(2);
+                buckets[skill.ExclusiveGroup] = bucket;
+            }
+
+            bucket.Add(skill);
+        }
+
+        List<SkillExclusiveGroup> groups = new(buckets.Count);
+
+        foreach (KeyValuePair<string, List<SkillDefinition>> pair in buckets)
+        {
+            List<SkillDefinition> options = pair.Value;
+
+            if (!IsValidExclusiveGroup(options))
+            {
+                continue;
+            }
+
+            options.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.Id, right.Id));
+            groups.Add(new SkillExclusiveGroup
+            {
+                GroupId = pair.Key,
+                ClassId = options[0].ClassId,
+                Tier = options[0].Tier,
+                Options = options,
+            });
+        }
+
+        groups.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.GroupId, right.GroupId));
+        return groups;
+    }
+
+    private static bool IsValidExclusiveGroup(List<SkillDefinition> options)
+    {
+        if (options.Count != 2)
+        {
+            return false;
+        }
+
+        SkillDefinition first = options[0];
+        SkillDefinition second = options[1];
+
+        return string.Equals(first.ClassId, second.ClassId, StringComparison.OrdinalIgnoreCase)
+            && first.Tier == second.Tier;
+    }
 }
 
 /// <summary>
@@ -232,6 +324,7 @@ public static class SkillLoader
             }
         }
 
+        WarnInvalidExclusiveGroups(skills, path, warn);
         return new SkillCatalog(skills, leveling);
     }
 
@@ -403,6 +496,14 @@ public static class SkillLoader
             return false;
         }
 
+        int tier = dto.Tier ?? 1;
+
+        if (tier < 1)
+        {
+            warn($"Skipping skill '{id}' in {path}: 'tier' must be positive.");
+            return false;
+        }
+
         if (kind == SkillKind.Active && string.IsNullOrWhiteSpace(dto.ActiveAbilityId))
         {
             warn($"Skipping skill '{id}' in {path}: an active skill needs an 'activeAbilityId'.");
@@ -414,19 +515,63 @@ public static class SkillLoader
             return false;
         }
 
+        string nameKey = dto.NameKey.Trim();
+
         definition = new SkillDefinition
         {
             Id = id,
-            NameKey = dto.NameKey.Trim(),
+            NameKey = nameKey,
             DescriptionKey = dto.DescriptionKey.Trim(),
             ClassId = dto.ClassId.Trim(),
             Kind = kind,
             MaxRank = dto.MaxRank,
+            Tier = tier,
+            ExclusiveGroup = dto.ExclusiveGroup?.Trim() ?? string.Empty,
+            ChoiceKey = string.IsNullOrWhiteSpace(dto.ChoiceKey) ? nameKey : dto.ChoiceKey.Trim(),
             ActiveAbilityId = dto.ActiveAbilityId?.Trim() ?? string.Empty,
             Modifiers = modifiers,
         };
 
         return true;
+    }
+
+    private static void WarnInvalidExclusiveGroups(
+        IReadOnlyDictionary<string, SkillDefinition> skills,
+        string path,
+        Action<string> warn)
+    {
+        Dictionary<string, List<SkillDefinition>> buckets = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (KeyValuePair<string, SkillDefinition> pair in skills)
+        {
+            SkillDefinition skill = pair.Value;
+
+            if (string.IsNullOrWhiteSpace(skill.ExclusiveGroup))
+            {
+                continue;
+            }
+
+            if (!buckets.TryGetValue(skill.ExclusiveGroup, out List<SkillDefinition>? bucket))
+            {
+                bucket = new List<SkillDefinition>(2);
+                buckets[skill.ExclusiveGroup] = bucket;
+            }
+
+            bucket.Add(skill);
+        }
+
+        foreach (KeyValuePair<string, List<SkillDefinition>> pair in buckets)
+        {
+            List<SkillDefinition> options = pair.Value;
+            bool valid = options.Count == 2
+                && string.Equals(options[0].ClassId, options[1].ClassId, StringComparison.OrdinalIgnoreCase)
+                && options[0].Tier == options[1].Tier;
+
+            if (!valid)
+            {
+                warn($"Exclusive skill group '{pair.Key}' in {path} must have exactly two options of one class and tier; it is ignored.");
+            }
+        }
     }
 
     private static bool TryCreateModifiers(
@@ -534,6 +679,12 @@ public static class SkillLoader
         public string? Kind { get; set; }
 
         public int MaxRank { get; set; }
+
+        public int? Tier { get; set; }
+
+        public string? ExclusiveGroup { get; set; }
+
+        public string? ChoiceKey { get; set; }
 
         public string? ActiveAbilityId { get; set; }
 
