@@ -81,7 +81,10 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<BossComponent> _bosses;
     private readonly ComponentPool<PlayerTagComponent> _players;
+    private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly EventBus _events;
     private readonly Camera2D? _camera;
     private readonly CombatTuningConfig _tuning;
@@ -101,7 +104,8 @@ public sealed class ProjectileSystem : ISystem
         EventBus events,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         Camera2D? camera = null,
-        CombatTuningConfig? combatConfig = null)
+        CombatTuningConfig? combatConfig = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -120,7 +124,10 @@ public sealed class ProjectileSystem : ISystem
         _skills = entities.GetPool<SkillComponent>();
         _bosses = entities.GetPool<BossComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
+        _relics = relics ?? RelicCatalog.Default;
         _events = events;
         _camera = camera;
         _tuning = combatConfig ?? DataLoader.CombatDefaults;
@@ -462,6 +469,12 @@ public sealed class ProjectileSystem : ISystem
             if (_stats.TryGet(data.OwnerId, out StatsComponent ownerDamageStats))
             {
                 damage *= MathF.Max(ownerDamageStats.AllDamageMultiplier, 0f);
+
+                if (RelicCatalog.TryGetEquipped(_relics, _inventories, data.OwnerId, out RelicDefinition ownerRelic))
+                {
+                    bool ownerLit = _stealths.Contains(data.OwnerId) && _stealths.Get(data.OwnerId).IsLanternLit;
+                    damage *= RelicCatalog.GetLanternDreadDamageMultiplier(in ownerRelic, ownerLit, ownerDamageStats.CurrentDread);
+                }
             }
 
             // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).

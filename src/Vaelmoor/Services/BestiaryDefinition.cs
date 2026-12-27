@@ -40,6 +40,9 @@ public sealed class RelicDefinition
 
     public string CurseKey { get; init; } = string.Empty;
 
+    /// <summary>Localization key of the 2-3 sentence authored prose for the relic (T22.2).</summary>
+    public string FlavorKey { get; init; } = string.Empty;
+
     public float MovementSpeedMultiplier { get; init; } = 1f;
 
     public float BackstepStaminaCostMultiplier { get; init; } = 1f;
@@ -67,4 +70,16 @@ public sealed class RelicDefinition
     public bool InstantGuardBreakOnStaggered { get; init; }
 
     public float WindupDurationMultiplier { get; init; } = 1f;
+
+    /// <summary>Damage multiplier while the wearer's lantern is lit (T22.2).</summary>
+    public float LanternLitDamageMultiplier { get; init; } = 1f;
+
+    /// <summary>Damage multiplier while the wearer's lantern is dark or dry (T22.2).</summary>
+    public float LanternUnlitDamageMultiplier { get; init; } = 1f;
+
+    /// <summary>Extra damage multiplier at full Dread, scaling linearly from zero Dread (T22.2).</summary>
+    public float DreadDamageMultiplierBonus { get; init; }
+
+    /// <summary>Scales off-hand catalyst damage, burn damage per second and guard damage (T22.2).</summary>
+    public float CatalystPowerMultiplier { get; init; } = 1f;
 }

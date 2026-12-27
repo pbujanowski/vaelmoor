@@ -91,6 +91,7 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<BossComponent> _bosses;
     private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly ComponentPool<StealthComponent> _stealths;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
@@ -129,6 +130,7 @@ public sealed class MeleeCombatSystem : ISystem
         _skills = entities.GetPool<SkillComponent>();
         _bosses = entities.GetPool<BossComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
+        _stealths = entities.GetPool<StealthComponent>();
         _entities = entities;
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
@@ -439,6 +441,8 @@ public sealed class MeleeCombatSystem : ISystem
         if (RelicCatalog.TryGetEquipped(_relics, _inventories, attacker, out RelicDefinition relic))
         {
             damage *= MathF.Max(relic.MeleeDamageMultiplier, 0f);
+            bool lanternLit = _stealths.Contains(attacker) && _stealths.Get(attacker).IsLanternLit;
+            damage *= RelicCatalog.GetLanternDreadDamageMultiplier(in relic, lanternLit, stats.CurrentDread);
         }
 
         return MathF.Max(damage, 0f);

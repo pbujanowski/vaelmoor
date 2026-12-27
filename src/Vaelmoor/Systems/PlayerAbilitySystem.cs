@@ -30,7 +30,9 @@ public sealed class PlayerAbilitySystem : ISystem
     private readonly ComponentPool<SlowComponent> _slows;
     private readonly ComponentPool<BurnComponent> _burns;
     private readonly ComponentPool<DefenseComponent> _defenses;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
+    private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly InputService _input;
     private readonly EventBus _events;
     private readonly WorldPropSystem? _worldProps;
@@ -42,7 +44,8 @@ public sealed class PlayerAbilitySystem : ISystem
         IReadOnlyDictionary<string, ItemDefinition>? items,
         EventBus events,
         WorldPropSystem? worldProps = null,
-        CombatTuningConfig? combatConfig = null)
+        CombatTuningConfig? combatConfig = null,
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -58,7 +61,9 @@ public sealed class PlayerAbilitySystem : ISystem
         _slows = entities.GetPool<SlowComponent>();
         _burns = entities.GetPool<BurnComponent>();
         _defenses = entities.GetPool<DefenseComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
+        _relics = relics ?? RelicCatalog.Default;
         _input = input;
         _events = events;
         _worldProps = worldProps;
@@ -131,6 +136,7 @@ public sealed class PlayerAbilitySystem : ISystem
         float coneDot = item.CatalystConeDot;
         bool radial = coneDot <= 0f;
         FactionComponent playerFaction = _factions.Get(player);
+        float catalystPower = GetCatalystPowerMultiplier(player);
 
         if (item.CatalystResource == CatalystResource.LanternFuel)
         {
@@ -175,7 +181,7 @@ public sealed class PlayerAbilitySystem : ISystem
                 continue;
             }
 
-            ApplyEffects(player, target, item, hitDirection, ref targetStats);
+            ApplyEffects(player, target, item, catalystPower, hitDirection, ref targetStats);
         }
 
         return true;
@@ -215,10 +221,23 @@ public sealed class PlayerAbilitySystem : ISystem
         }
     }
 
+    /// <summary>Relic catalyst power multiplier of the caster, or 1 when no catalyst relic is equipped (T22.2).</summary>
+    private float GetCatalystPowerMultiplier(int player)
+    {
+        if (!RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition relic)
+            || relic.CatalystPowerMultiplier <= 0f)
+        {
+            return 1f;
+        }
+
+        return relic.CatalystPowerMultiplier;
+    }
+
     private void ApplyEffects(
         int source,
         int target,
         ItemDefinition item,
+        float catalystPower,
         Vector2 hitDirection,
         ref StatsComponent targetStats)
     {
@@ -226,8 +245,9 @@ public sealed class PlayerAbilitySystem : ISystem
 
         if (item.CatalystDamage > 0f)
         {
-            float actual = MathF.Min(item.CatalystDamage, targetStats.CurrentHealth);
-            targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - item.CatalystDamage, 0f);
+            float damage = item.CatalystDamage * catalystPower;
+            float actual = MathF.Min(damage, targetStats.CurrentHealth);
+            targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
             died = targetStats.CurrentHealth <= 0f;
 
             if (actual > 0f)
@@ -244,7 +264,7 @@ public sealed class PlayerAbilitySystem : ISystem
         if (item.CatalystIgniteDuration > 0f && item.CatalystIgniteDamagePerSecond > 0f)
         {
             float remaining = item.CatalystIgniteDuration;
-            float damagePerSecond = item.CatalystIgniteDamagePerSecond;
+            float damagePerSecond = item.CatalystIgniteDamagePerSecond * catalystPower;
             float pending = 0f;
 
             if (_burns.TryGet(target, out BurnComponent existing))
@@ -270,7 +290,7 @@ public sealed class PlayerAbilitySystem : ISystem
 
         if (item.CatalystGuardDamage > 0f && _defenses.Contains(target) && !died)
         {
-            ApplyGuardDamage(target, item.CatalystGuardDamage);
+            ApplyGuardDamage(target, item.CatalystGuardDamage * catalystPower);
         }
     }
 

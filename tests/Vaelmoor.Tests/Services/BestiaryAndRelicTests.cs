@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
@@ -18,6 +22,12 @@ public sealed class BestiaryAndRelicTests : IDisposable
     private const float BaseSpeed = 200f;
     private const string Compass = "ShatteredNavigatorsCompass";
     private const string IronBrand = "ExecutionersIronBrand";
+    private const string LanternRelic = "WardensCagedEmber";
+    private const string DreadRelic = "MireboundWhisperStone";
+    private const string ParryRelic = "DuelistsBrokenOath";
+    private const string CatalystRelic = "HollowTitheChalice";
+
+    private static readonly string[] _newRelicIds = { LanternRelic, DreadRelic, ParryRelic, CatalystRelic };
 
     private readonly EntityManager _entities = new();
     private readonly EventBus _events = new();
@@ -285,6 +295,273 @@ public sealed class BestiaryAndRelicTests : IDisposable
         _input.Update();
         overlay.Update(FrameTime, _input);
         Assert.False(overlay.IsOpen);
+    }
+
+    [Fact]
+    public void ShippedRelicCatalogShipsEightRelicsWithUniqueIdsNamesAndEffects()
+    {
+        IReadOnlyDictionary<string, RelicDefinition> relics = RelicCatalog.Default;
+        Assert.Equal(8, relics.Count);
+        Assert.Equal(relics.Count, relics.Values.Select(relic => relic.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(relics.Count, relics.Values.Select(relic => relic.NameKey).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        HashSet<string> signatures = new(StringComparer.Ordinal);
+
+        foreach (RelicDefinition relic in relics.Values)
+        {
+            string signature = string.Join(
+                '|',
+                relic.MovementSpeedMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.BackstepStaminaCostMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.TrapsVisibleInDarkness,
+                relic.CanBlock,
+                relic.CanParry,
+                relic.ParryStaminaRestore.ToString("R", CultureInfo.InvariantCulture),
+                relic.ParryHeal.ToString("R", CultureInfo.InvariantCulture),
+                relic.IncomingDamageMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.LanternFuelConsumptionMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.LanternBurnsNearby,
+                relic.DreadGainMultiplierWhenExtinguished.ToString("R", CultureInfo.InvariantCulture),
+                relic.MeleeDamageMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.InstantGuardBreakOnStaggered,
+                relic.WindupDurationMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.LanternLitDamageMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.LanternUnlitDamageMultiplier.ToString("R", CultureInfo.InvariantCulture),
+                relic.DreadDamageMultiplierBonus.ToString("R", CultureInfo.InvariantCulture),
+                relic.CatalystPowerMultiplier.ToString("R", CultureInfo.InvariantCulture));
+
+            Assert.True(signatures.Add(signature), $"Relic '{relic.Id}' duplicates the effects of another relic.");
+        }
+    }
+
+    [Fact]
+    public void NewRelicsAreReferencedByRareValidDropTableEntries()
+    {
+        IReadOnlyDictionary<string, RelicDefinition> relics = RelicLoader.LoadRelics();
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
+        IReadOnlyDictionary<string, DropTableDefinition> tables = DropTableLoader.LoadDropTables();
+
+        foreach (DropTableDefinition table in tables.Values)
+        {
+            foreach (DropEntry entry in table.Drops)
+            {
+                Assert.True(
+                    items.ContainsKey(entry.ItemId) || relics.ContainsKey(entry.ItemId),
+                    $"Drop table '{table.Id}' references unknown item or relic '{entry.ItemId}'.");
+            }
+        }
+
+        foreach (string relicId in _newRelicIds)
+        {
+            Assert.True(relics.ContainsKey(relicId), $"Missing relic '{relicId}'.");
+            List<DropEntry> entries = new();
+
+            foreach (DropTableDefinition table in tables.Values)
+            {
+                foreach (DropEntry entry in table.Drops)
+                {
+                    if (string.Equals(entry.ItemId, relicId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entries.Add(entry);
+                    }
+                }
+            }
+
+            Assert.NotEmpty(entries);
+
+            foreach (DropEntry entry in entries)
+            {
+                Assert.Equal(1, entry.MinQuantity);
+                Assert.Equal(1, entry.MaxQuantity);
+                Assert.InRange(entry.Chance, 0.005f, 0.03f);
+            }
+        }
+    }
+
+    [Fact]
+    public void RelicLocalizationKeysMatchBetweenEnglishAndPolish()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadLocalization(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadLocalization(Path.Combine(localizationDirectory, "pl.json"));
+
+        Assert.Equal(english.Keys.OrderBy(key => key, StringComparer.Ordinal), polish.Keys.OrderBy(key => key, StringComparer.Ordinal));
+
+        foreach (RelicDefinition relic in RelicCatalog.Default.Values)
+        {
+            AssertRelicKey(english, relic.NameKey);
+            AssertRelicKey(polish, relic.NameKey);
+            AssertRelicKey(english, relic.DescriptionKey);
+            AssertRelicKey(polish, relic.DescriptionKey);
+            AssertRelicKey(english, relic.BlessingKey);
+            AssertRelicKey(polish, relic.BlessingKey);
+            AssertRelicKey(english, relic.CurseKey);
+            AssertRelicKey(polish, relic.CurseKey);
+        }
+
+        foreach (string relicId in _newRelicIds)
+        {
+            RelicDefinition relic = RelicCatalog.Default[relicId];
+            Assert.False(string.IsNullOrWhiteSpace(relic.FlavorKey));
+            AssertRelicKey(english, relic.FlavorKey);
+            AssertRelicKey(polish, relic.FlavorKey);
+            Assert.NotEqual(english[relic.FlavorKey], polish[relic.FlavorKey]);
+            Assert.NotEqual(english[relic.DescriptionKey], polish[relic.DescriptionKey]);
+            Assert.DoesNotContain('—', polish[relic.FlavorKey]);
+        }
+    }
+
+    [Fact]
+    public void NewRelicFlavorResolvesWithAtLeastTwoSentencesInBothLocales()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadLocalization(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadLocalization(Path.Combine(localizationDirectory, "pl.json"));
+
+        foreach (string relicId in _newRelicIds)
+        {
+            RelicDefinition relic = RelicCatalog.Default[relicId];
+            Assert.True(english.TryGetValue(relic.FlavorKey, out string? enFlavor), $"Missing English flavor '{relic.FlavorKey}'.");
+            Assert.True(polish.TryGetValue(relic.FlavorKey, out string? plFlavor), $"Missing Polish flavor '{relic.FlavorKey}'.");
+            Assert.True(Regex.Count(enFlavor!, @"[.!?]") >= 2, $"English flavor for '{relic.Id}' needs at least 2 sentences.");
+            Assert.True(Regex.Count(plFlavor!, @"[.!?]") >= 2, $"Polish flavor for '{relic.Id}' needs at least 2 sentences.");
+            Assert.True(Regex.Count(english[relic.DescriptionKey], @"[.!?]") >= 2, $"English description for '{relic.Id}' needs at least 2 sentences.");
+            Assert.True(Regex.Count(polish[relic.DescriptionKey], @"[.!?]") >= 2, $"Polish description for '{relic.Id}' needs at least 2 sentences.");
+        }
+    }
+
+    [Fact]
+    public void NewRelicEffectsStayWithinSanityBoundsAndCarryTheirArchetypeTwist()
+    {
+        foreach (RelicDefinition relic in RelicCatalog.Default.Values)
+        {
+            Assert.InRange(relic.MovementSpeedMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.BackstepStaminaCostMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.ParryStaminaRestore, 0f, 40f);
+            Assert.InRange(relic.ParryHeal, 0f, 20f);
+            Assert.InRange(relic.IncomingDamageMultiplier, 1f, 2f);
+            Assert.InRange(relic.LanternFuelConsumptionMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.DreadGainMultiplierWhenExtinguished, 1f, 2f);
+            Assert.InRange(relic.MeleeDamageMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.WindupDurationMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.LanternLitDamageMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.LanternUnlitDamageMultiplier, 0.5f, 2f);
+            Assert.InRange(relic.DreadDamageMultiplierBonus, 0f, 1f);
+            Assert.InRange(relic.CatalystPowerMultiplier, 0.5f, 2f);
+        }
+
+        RelicDefinition lantern = RelicCatalog.Default[LanternRelic];
+        Assert.True(lantern.LanternLitDamageMultiplier > 1f);
+        Assert.True(lantern.LanternUnlitDamageMultiplier < 1f);
+        Assert.True(lantern.LanternFuelConsumptionMultiplier > 1f);
+
+        RelicDefinition dread = RelicCatalog.Default[DreadRelic];
+        Assert.True(dread.DreadDamageMultiplierBonus > 0f);
+        Assert.True(dread.DreadGainMultiplierWhenExtinguished > 1f);
+        Assert.True(dread.IncomingDamageMultiplier > 1f);
+
+        RelicDefinition parry = RelicCatalog.Default[ParryRelic];
+        Assert.True(parry.InstantGuardBreakOnStaggered);
+        Assert.True(parry.ParryStaminaRestore > 0f);
+        Assert.True(parry.BackstepStaminaCostMultiplier > 1f);
+
+        RelicDefinition catalyst = RelicCatalog.Default[CatalystRelic];
+        Assert.True(catalyst.CatalystPowerMultiplier > 1f);
+        Assert.True(catalyst.MeleeDamageMultiplier < 1f);
+    }
+
+    [Fact]
+    public void NewRelicLanternAndDreadMultipliersFollowTheRules()
+    {
+        Assert.True(RelicCatalog.TryGet(null, LanternRelic, out RelicDefinition lantern));
+        Assert.Equal(lantern.LanternLitDamageMultiplier, RelicCatalog.GetLanternDreadDamageMultiplier(in lantern, lanternLit: true, dread: 0f), 4);
+        Assert.Equal(lantern.LanternUnlitDamageMultiplier, RelicCatalog.GetLanternDreadDamageMultiplier(in lantern, lanternLit: false, dread: 100f), 4);
+
+        Assert.True(RelicCatalog.TryGet(null, DreadRelic, out RelicDefinition dread));
+        Assert.Equal(1f, RelicCatalog.GetLanternDreadDamageMultiplier(in dread, lanternLit: false, dread: 0f), 4);
+        Assert.Equal(1f + (dread.DreadDamageMultiplierBonus * 0.5f), RelicCatalog.GetLanternDreadDamageMultiplier(in dread, lanternLit: false, dread: 50f), 4);
+        Assert.Equal(1f + dread.DreadDamageMultiplierBonus, RelicCatalog.GetLanternDreadDamageMultiplier(in dread, lanternLit: false, dread: 100f), 4);
+        Assert.Equal(1f + dread.DreadDamageMultiplierBonus, RelicCatalog.GetLanternDreadDamageMultiplier(in dread, lanternLit: true, dread: 250f), 4);
+        Assert.Equal(1f, RelicCatalog.GetLanternDreadDamageMultiplier(in dread, lanternLit: false, dread: -25f), 4);
+    }
+
+    [Fact]
+    public void NewRelicsRollDeterministicallyFromSeededLootTables()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        InputService input = new(new FakeInputSource());
+        Dictionary<string, EnemyDefinition> enemies = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["RelicCarrier"] = new EnemyDefinition { Id = "RelicCarrier", DropTableId = "RelicDrops" },
+        };
+        DropEntry[] entries = _newRelicIds
+            .Select(id => new DropEntry { ItemId = id, MinQuantity = 1, MaxQuantity = 1, Chance = 1f })
+            .ToArray();
+        Dictionary<string, DropTableDefinition> tables = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["RelicDrops"] = new DropTableDefinition { Id = "RelicDrops", Drops = entries },
+        };
+        using LootSystem loot = new(entities, events, enemies, tables, input, new Random(2026));
+
+        int enemy = entities.CreateEntity();
+        entities.AddComponent(enemy, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(enemy, new StatsComponent("RelicCarrier", DefensiveStyle.ParryBlock) { MaxHealth = 10f });
+
+        events.Publish(new EntityDiedEvent(enemy, EntityManager.InvalidEntity));
+
+        ComponentPool<WorldDropComponent> drops = entities.GetPool<WorldDropComponent>();
+        Assert.Equal(_newRelicIds.Length, drops.Entities.Length);
+        HashSet<string> dropped = new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < drops.Entities.Length; i++)
+        {
+            dropped.Add(drops.Get(drops.Entities[i]).ItemId);
+        }
+
+        foreach (string relicId in _newRelicIds)
+        {
+            Assert.Contains(relicId, dropped);
+        }
+    }
+
+    [Fact]
+    public void CatalystRelicEmpowersCatalystDamage()
+    {
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
+        ItemDefinition chalice = items["BloodChalice"];
+
+        int caster = CreatePlayer();
+        _entities.AddComponent(caster, new FactionComponent(Faction.Player));
+        _entities.AddComponent(caster, new EquipmentComponent { OffHandItemId = "BloodChalice" });
+        _entities.GetPool<InventoryComponent>().Get(caster).EquippedRelicId = CatalystRelic;
+
+        int target = _entities.CreateEntity();
+        _entities.AddComponent(target, new TransformComponent(new Vector2(40f, 0f)));
+        _entities.AddComponent(target, new StatsComponent("MireGhoul", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+        });
+        _entities.AddComponent(target, new FactionComponent(Faction.HostileMonster));
+
+        PlayerAbilitySystem ability = new(_entities, _input, items, _events);
+        Assert.True(ability.TryCast(caster, chalice));
+
+        float expected = 100f - (chalice.CatalystDamage * RelicCatalog.Default[CatalystRelic].CatalystPowerMultiplier);
+        Assert.Equal(expected, _entities.GetPool<StatsComponent>().Get(target).CurrentHealth, 3);
+    }
+
+    private static void AssertRelicKey(Dictionary<string, string> catalogue, string key)
+    {
+        Assert.True(catalogue.TryGetValue(key, out string? value), $"Missing localization key '{key}'.");
+        Assert.False(string.IsNullOrWhiteSpace(value));
+    }
+
+    private static Dictionary<string, string> ReadLocalization(string path)
+    {
+        Dictionary<string, string>? data = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
+        return data ?? throw new InvalidOperationException($"Could not parse '{path}'.");
     }
 
     private void Step(ActionStateSystem system, Keys keys)

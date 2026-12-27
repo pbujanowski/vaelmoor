@@ -49,6 +49,57 @@
       "meleeDamageMultiplier": 1.35,
       "instantGuardBreakOnStaggered": true,
       "windupDurationMultiplier": 1.25
+    },
+    {
+      "id": "WardensCagedEmber",
+      "nameKey": "relic.wardensCagedEmber.name",
+      "descriptionKey": "relic.wardensCagedEmber.description",
+      "flavorKey": "relic.wardensCagedEmber.flavor",
+      "iconKey": "icon_wardens_caged_ember",
+      "spriteKey": "icon_wardens_caged_ember",
+      "blessingKey": "relic.wardensCagedEmber.blessing",
+      "curseKey": "relic.wardensCagedEmber.curse",
+      "lanternFuelConsumptionMultiplier": 1.5,
+      "lanternLitDamageMultiplier": 1.4,
+      "lanternUnlitDamageMultiplier": 0.75
+    },
+    {
+      "id": "MireboundWhisperStone",
+      "nameKey": "relic.mireboundWhisperStone.name",
+      "descriptionKey": "relic.mireboundWhisperStone.description",
+      "flavorKey": "relic.mireboundWhisperStone.flavor",
+      "iconKey": "icon_mirebound_whisper_stone",
+      "spriteKey": "icon_mirebound_whisper_stone",
+      "blessingKey": "relic.mireboundWhisperStone.blessing",
+      "curseKey": "relic.mireboundWhisperStone.curse",
+      "dreadDamageMultiplierBonus": 0.6,
+      "dreadGainMultiplierWhenExtinguished": 1.4,
+      "incomingDamageMultiplier": 1.25
+    },
+    {
+      "id": "DuelistsBrokenOath",
+      "nameKey": "relic.duelistsBrokenOath.name",
+      "descriptionKey": "relic.duelistsBrokenOath.description",
+      "flavorKey": "relic.duelistsBrokenOath.flavor",
+      "iconKey": "icon_duelists_broken_oath",
+      "spriteKey": "icon_duelists_broken_oath",
+      "blessingKey": "relic.duelistsBrokenOath.blessing",
+      "curseKey": "relic.duelistsBrokenOath.curse",
+      "parryStaminaRestore": 20,
+      "instantGuardBreakOnStaggered": true,
+      "backstepStaminaCostMultiplier": 1.6
+    },
+    {
+      "id": "HollowTitheChalice",
+      "nameKey": "relic.hollowTitheChalice.name",
+      "descriptionKey": "relic.hollowTitheChalice.description",
+      "flavorKey": "relic.hollowTitheChalice.flavor",
+      "iconKey": "icon_hollow_tithe_chalice",
+      "spriteKey": "icon_hollow_tithe_chalice",
+      "blessingKey": "relic.hollowTitheChalice.blessing",
+      "curseKey": "relic.hollowTitheChalice.curse",
+      "catalystPowerMultiplier": 1.5,
+      "meleeDamageMultiplier": 0.75
     }
   ]
 }

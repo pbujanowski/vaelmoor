@@ -65,8 +65,8 @@ public sealed class DataIntegrityTests
             foreach (DropEntry entry in table.Drops)
             {
                 Assert.True(
-                    Data.Items.ContainsKey(entry.ItemId),
-                    $"Drop table '{table.Id}' points at unknown item '{entry.ItemId}'.");
+                    Data.Items.ContainsKey(entry.ItemId) || Data.Relics.ContainsKey(entry.ItemId),
+                    $"Drop table '{table.Id}' points at unknown item or relic '{entry.ItemId}'.");
             }
         }
     }
