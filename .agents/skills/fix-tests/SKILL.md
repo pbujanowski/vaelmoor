@@ -1,24 +1,9 @@
 ---
 name: fix-tests
-description: Diagnose and fix failing xUnit tests in Vaelmoor with minimal token usage and zero collateral edits.
+description: Diagnoses and fixes failing xUnit tests with minimal context and zero collateral edits.
 ---
 
-# Fix Failing Tests Workflow
-
-Follow these steps strictly to isolate and fix test failures without burning context on unrelated files:
-
-1. **Isolate the Failure:**
-   - Run `dotnet test Vaelmoor.sln --nologo -v q` (or `dotnet test --filter FullyQualifiedName~<TestName> --nologo -v q` if a test name was provided).
-   - Capture ONLY the failing test name, assertion message, and exact file/line number from the stack trace.
-
-2. **Read Minimal Context:**
-   - Check `docs/CODEBASE_MAP.md` if the target production file exceeds 150 lines.
-   - Read ONLY the failing test method (`offset`/`limit`) and the specific production method referenced in the failure. Do NOT scan the whole repository.
-
-3. **Apply Surgical Fix:**
-   - Fix the root cause (never weaken or delete a valid assertion unless a task specification explicitly changed the requirement).
-   - Preserve `AGENTS.md` invariants: zero heap allocations in `Update()`/`Draw()`, no LINQ in hot paths, strict `VAELMOOR_BIBLE.md` palette/anchor rules.
-
-4. **Verify:**
-   - Re-run `dotnet test --filter FullyQualifiedName~<TestName> --nologo -v q` until green.
-   - Run `dotnet test Vaelmoor.sln --nologo -v q` once to confirm zero regressions.
+1. **Isolate:** run `dotnet test Vaelmoor.sln --nologo -v q` (or `--filter FullyQualifiedName~<TestName> --nologo -v q`) piped to `| tail -40`; capture ONLY failing test name, assertion message, file/line.
+2. **Minimal Context:** do NOT re-read `AGENTS.md` (auto-loaded). `rg -n` failing test method in its test file and referenced production symbol; read only those <=80-line slices. Check `docs/CODEBASE_MAP.md` via `rg -n` only if file >150 lines. Never scan unrelated files.
+3. **Surgical Fix:** fix root cause (never weaken/delete valid assertion unless task spec changed requirement). Preserve zero-alloc `Update`/`Draw`, no LINQ in hot paths, `VAELMOOR_BIBLE.md` palette/anchor rules.
+4. **Verify:** rerun filtered test until green, then full `dotnet test Vaelmoor.sln --nologo -v q` once (pipe to `| tail -25`).

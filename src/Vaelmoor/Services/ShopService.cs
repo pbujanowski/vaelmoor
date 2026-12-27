@@ -19,8 +19,31 @@ public sealed class ShopStockEntry
 }
 
 /// <summary>
-/// Immutable merchant definition loaded from <c>Data/Shops/shops.json</c> (T7.5). The stock list doubles as the
-/// buy catalogue and the sell-price table, so every item a shop handles has exactly one price pair.
+/// One world-flag-gated merchant variant loaded from <c>Data/Shops/shops.json</c> (T23.2). Active variants are
+/// merged in data order: removals apply first, then <see cref="Stock"/> replaces or adds entries, and the first
+/// active variant with a line supplies <see cref="KeeperLineKey"/>. <see cref="BuyPriceMultiplier"/> scales the
+/// base catalogue's buy prices before variant overrides are applied.
+/// </summary>
+public sealed class ShopVariantDefinition
+{
+    public string Flag { get; init; } = string.Empty;
+
+    /// <summary>Localization key of the shopkeeper line shown while this variant is active.</summary>
+    public string KeeperLineKey { get; init; } = string.Empty;
+
+    /// <summary>Multiplier applied to the base stock's buy prices; <c>1.0</c> means no discount or markup.</summary>
+    public float BuyPriceMultiplier { get; init; } = 1f;
+
+    /// <summary>Item ids removed from the base catalogue while this variant is active.</summary>
+    public IReadOnlyList<string> RemovedItemIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>Stock entries that replace (by item id) or add to the base catalogue.</summary>
+    public IReadOnlyList<ShopStockEntry> Stock { get; init; } = Array.Empty<ShopStockEntry>();
+}
+
+/// <summary>
+/// Immutable merchant definition loaded from <c>Data/Shops/shops.json</c> (T7.5, T23.2). The stock list doubles as
+/// the buy catalogue and the sell-price table, so every item a shop handles has exactly one price pair.
 /// </summary>
 public sealed class ShopDefinition
 {
@@ -32,7 +55,13 @@ public sealed class ShopDefinition
     /// <summary>NPC that opens this shop, for example <c>Quartermaster</c>; empty when no NPC hosts it.</summary>
     public string NpcId { get; init; } = string.Empty;
 
+    /// <summary>Localization key of the active shopkeeper line; empty means no line is shown (T23.2).</summary>
+    public string KeeperLineKey { get; init; } = string.Empty;
+
     public IReadOnlyList<ShopStockEntry> Stock { get; init; } = Array.Empty<ShopStockEntry>();
+
+    /// <summary>World-flag-gated merchant variants in data order (T23.2).</summary>
+    public IReadOnlyList<ShopVariantDefinition> Variants { get; init; } = Array.Empty<ShopVariantDefinition>();
 
     /// <summary>First stock entry of <paramref name="itemId"/>, matched case-insensitively.</summary>
     public bool TryGetEntry(string itemId, out ShopStockEntry entry)
@@ -386,6 +415,8 @@ public sealed class ShopService
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ShopDefinition> _shops;
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
+    private readonly QuestService? _quests;
+    private readonly Dictionary<string, ResolvedShopCache> _resolvedShops = new(StringComparer.OrdinalIgnoreCase);
     private readonly ComponentPool<InventoryComponent> _inventories;
 
     public ShopService(
@@ -393,7 +424,8 @@ public sealed class ShopService
         EventBus events,
         IReadOnlyDictionary<string, ShopDefinition> shops,
         IReadOnlyDictionary<string, ItemDefinition> items,
-        UpgradeCatalog? upgrades = null)
+        UpgradeCatalog? upgrades = null,
+        QuestService? quests = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -404,6 +436,7 @@ public sealed class ShopService
         _events = events;
         _shops = shops;
         _items = items;
+        _quests = quests;
         _ = upgrades;
         _inventories = entities.GetPool<InventoryComponent>();
     }
@@ -499,7 +532,7 @@ public sealed class ShopService
 
         if (_shops.TryGetValue(shopId, out ShopDefinition? found))
         {
-            shop = found;
+            shop = ResolveShop(found);
             return true;
         }
 
@@ -507,7 +540,7 @@ public sealed class ShopService
         return false;
     }
 
-    /// <summary>Highest sell price any shop pays for the item; <c>0</c> when nobody buys it.</summary>
+    /// <summary>Highest sell price any active shop pays for the item; <c>0</c> when nobody buys it.</summary>
     public int GetSellPrice(string itemId)
     {
         if (string.IsNullOrWhiteSpace(itemId))
@@ -519,7 +552,8 @@ public sealed class ShopService
 
         foreach (KeyValuePair<string, ShopDefinition> pair in _shops)
         {
-            if (pair.Value.TryGetEntry(itemId, out ShopStockEntry entry))
+            if (TryGetShop(pair.Key, out ShopDefinition shop)
+                && shop.TryGetEntry(itemId, out ShopStockEntry entry))
             {
                 best = Math.Max(best, Math.Max(entry.SellPrice, 0));
             }
@@ -528,7 +562,7 @@ public sealed class ShopService
         return best;
     }
 
-    /// <summary>Whether any shop lists the item for sale.</summary>
+    /// <summary>Whether any active shop lists the item for sale.</summary>
     public bool CanBuy(string itemId)
     {
         if (string.IsNullOrWhiteSpace(itemId))
@@ -538,13 +572,169 @@ public sealed class ShopService
 
         foreach (KeyValuePair<string, ShopDefinition> pair in _shops)
         {
-            if (pair.Value.TryGetEntry(itemId, out ShopStockEntry entry) && entry.BuyPrice > 0)
+            if (TryGetShop(pair.Key, out ShopDefinition shop)
+                && shop.TryGetEntry(itemId, out ShopStockEntry entry)
+                && entry.BuyPrice > 0)
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns the base shop when no variant flag is set, otherwise the cached definition merged from every active
+    /// flag variant (T23.2). Recomputes only when the matching variant mask changes, so UI draw calls do not allocate
+    /// in steady state.
+    /// </summary>
+    private ShopDefinition ResolveShop(ShopDefinition source)
+    {
+        IReadOnlyList<ShopVariantDefinition> variants = source.Variants;
+
+        if (_quests is null || variants.Count == 0)
+        {
+            return source;
+        }
+
+        int bitCount = Math.Min(variants.Count, 62);
+        ulong activeMask = 0;
+
+        for (int i = 0; i < bitCount; i++)
+        {
+            if (_quests.HasWorldFlag(variants[i].Flag))
+            {
+                activeMask |= 1UL << i;
+            }
+        }
+
+        if (activeMask == 0)
+        {
+            return source;
+        }
+
+        if (_resolvedShops.TryGetValue(source.Id, out ResolvedShopCache cached)
+            && ReferenceEquals(cached.Source, source)
+            && cached.ActiveMask == activeMask)
+        {
+            return cached.Shop;
+        }
+
+        ShopDefinition resolved = BuildResolvedShop(source, activeMask);
+        _resolvedShops[source.Id] = new ResolvedShopCache(source, activeMask, resolved);
+        return resolved;
+    }
+
+    private static ShopDefinition BuildResolvedShop(ShopDefinition source, ulong activeMask)
+    {
+        IReadOnlyList<ShopVariantDefinition> variants = source.Variants;
+        float baseBuyMultiplier = 1f;
+
+        for (int i = 0; i < variants.Count && i < 62; i++)
+        {
+            if ((activeMask & (1UL << i)) != 0
+                && variants[i].BuyPriceMultiplier > 0f
+                && variants[i].BuyPriceMultiplier != 1f)
+            {
+                baseBuyMultiplier *= variants[i].BuyPriceMultiplier;
+            }
+        }
+
+        List<ShopStockEntry> stock = new(source.Stock.Count);
+        IReadOnlyList<ShopStockEntry> baseStock = source.Stock;
+
+        for (int i = 0; i < baseStock.Count; i++)
+        {
+            ShopStockEntry entry = baseStock[i];
+            int buyPrice = entry.BuyPrice;
+
+            if (buyPrice > 0 && baseBuyMultiplier != 1f)
+            {
+                buyPrice = Math.Max(1, (int)MathF.Round(buyPrice * baseBuyMultiplier));
+            }
+
+            stock.Add(new ShopStockEntry
+            {
+                ItemId = entry.ItemId,
+                BuyPrice = buyPrice,
+                SellPrice = entry.SellPrice,
+            });
+        }
+
+        string keeperLineKey = string.Empty;
+
+        for (int i = 0; i < variants.Count && i < 62; i++)
+        {
+            if ((activeMask & (1UL << i)) == 0)
+            {
+                continue;
+            }
+
+            ShopVariantDefinition variant = variants[i];
+
+            if (keeperLineKey.Length == 0 && !string.IsNullOrWhiteSpace(variant.KeeperLineKey))
+            {
+                keeperLineKey = variant.KeeperLineKey;
+            }
+
+            IReadOnlyList<string> removed = variant.RemovedItemIds;
+
+            for (int r = 0; r < removed.Count; r++)
+            {
+                string removedId = removed[r];
+
+                for (int s = stock.Count - 1; s >= 0; s--)
+                {
+                    if (string.Equals(stock[s].ItemId, removedId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        stock.RemoveAt(s);
+                    }
+                }
+            }
+
+            IReadOnlyList<ShopStockEntry> overrides = variant.Stock;
+
+            for (int s = 0; s < overrides.Count; s++)
+            {
+                ShopStockEntry entry = overrides[s];
+                int existing = -1;
+
+                for (int t = 0; t < stock.Count; t++)
+                {
+                    if (string.Equals(stock[t].ItemId, entry.ItemId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing = t;
+                        break;
+                    }
+                }
+
+                ShopStockEntry replacement = new()
+                {
+                    ItemId = entry.ItemId,
+                    BuyPrice = entry.BuyPrice,
+                    SellPrice = entry.SellPrice,
+                };
+
+                if (existing >= 0)
+                {
+                    stock[existing] = replacement;
+                }
+                else
+                {
+                    stock.Add(replacement);
+                }
+            }
+        }
+
+        return new ShopDefinition
+        {
+            Id = source.Id,
+            NameKey = source.NameKey,
+            NpcId = source.NpcId,
+            KeeperLineKey = keeperLineKey,
+            Stock = stock,
+            Variants = Array.Empty<ShopVariantDefinition>(),
+        };
     }
 
     /// <summary>Number of items of one id in the player's inventory, summed over every stack.</summary>
@@ -761,54 +951,85 @@ public sealed class ShopService
             return false;
         }
 
-        ShopStockDto?[]? stock = dto.Stock;
-        List<ShopStockEntry> entries = new(stock?.Length ?? 0);
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        ShopStockEntry[] entries = CopyStock(dto.Stock, $"shop '{id}'", path, warn);
 
-        if (stock is not null)
-        {
-            for (int i = 0; i < stock.Length; i++)
-            {
-                ShopStockDto? entry = stock[i];
-
-                if (entry is null || string.IsNullOrWhiteSpace(entry.ItemId))
-                {
-                    warn($"Skipping stock entry {i} of shop '{id}' in {path}: missing 'itemId'.");
-                    continue;
-                }
-
-                if (entry.BuyPrice < 0 || entry.SellPrice < 0)
-                {
-                    warn($"Skipping stock entry '{entry.ItemId}' of shop '{id}' in {path}: prices cannot be negative.");
-                    continue;
-                }
-
-                if (entry.BuyPrice == 0 && entry.SellPrice == 0)
-                {
-                    warn($"Skipping stock entry '{entry.ItemId}' of shop '{id}' in {path}: it has no buy or sell price.");
-                    continue;
-                }
-
-                string itemId = entry.ItemId.Trim();
-
-                if (!seen.Add(itemId))
-                {
-                    warn($"Skipping duplicate stock entry '{itemId}' of shop '{id}' in {path}.");
-                    continue;
-                }
-
-                entries.Add(new ShopStockEntry
-                {
-                    ItemId = itemId,
-                    BuyPrice = entry.BuyPrice,
-                    SellPrice = entry.SellPrice,
-                });
-            }
-        }
-
-        if (entries.Count == 0)
+        if (entries.Length == 0)
         {
             warn($"Shop '{id}' in {path} has no valid stock; it will trade nothing.");
+        }
+
+        List<ShopVariantDefinition> variantList = new();
+        ShopVariantDto?[]? variantDtos = dto.Variants;
+        HashSet<string> seenFlags = new(StringComparer.OrdinalIgnoreCase);
+
+        if (variantDtos is not null)
+        {
+            for (int i = 0; i < variantDtos.Length; i++)
+            {
+                ShopVariantDto? variantDto = variantDtos[i];
+
+                if (variantDto is null || string.IsNullOrWhiteSpace(variantDto.Flag))
+                {
+                    warn($"Skipping variant {i} of shop '{id}' in {path}: missing 'flag'.");
+                    continue;
+                }
+
+                string flag = variantDto.Flag.Trim();
+
+                if (!seenFlags.Add(flag))
+                {
+                    warn($"Skipping duplicate variant flag '{flag}' of shop '{id}' in {path}: the first definition wins.");
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(variantDto.KeeperLineKey))
+                {
+                    warn($"Skipping variant '{flag}' of shop '{id}' in {path}: missing 'keeperLineKey'.");
+                    continue;
+                }
+
+                float buyMultiplier = variantDto.BuyPriceMultiplier ?? 1f;
+
+                if (!float.IsFinite(buyMultiplier) || buyMultiplier <= 0f)
+                {
+                    warn($"Skipping variant '{flag}' of shop '{id}' in {path}: 'buyPriceMultiplier' must be positive.");
+                    continue;
+                }
+
+                ShopStockEntry[] variantStock = CopyStock(
+                    variantDto.Stock,
+                    $"shop '{id}' variant '{flag}'",
+                    path,
+                    warn);
+                List<string> removed = new();
+                string[]? removedDtos = variantDto.RemovedItemIds;
+
+                if (removedDtos is not null)
+                {
+                    for (int r = 0; r < removedDtos.Length; r++)
+                    {
+                        if (!string.IsNullOrWhiteSpace(removedDtos[r]))
+                        {
+                            removed.Add(removedDtos[r].Trim());
+                        }
+                    }
+                }
+
+                if (variantStock.Length == 0 && removed.Count == 0 && buyMultiplier == 1f)
+                {
+                    warn($"Skipping variant '{flag}' of shop '{id}' in {path}: it changes neither stock nor prices.");
+                    continue;
+                }
+
+                variantList.Add(new ShopVariantDefinition
+                {
+                    Flag = flag,
+                    KeeperLineKey = variantDto.KeeperLineKey.Trim(),
+                    BuyPriceMultiplier = buyMultiplier,
+                    RemovedItemIds = removed,
+                    Stock = variantStock,
+                });
+            }
         }
 
         shop = new ShopDefinition
@@ -816,10 +1037,67 @@ public sealed class ShopService
             Id = id,
             NameKey = dto.NameKey.Trim(),
             NpcId = dto.NpcId?.Trim() ?? string.Empty,
+            KeeperLineKey = dto.KeeperLineKey?.Trim() ?? string.Empty,
             Stock = entries,
+            Variants = variantList,
         };
 
         return true;
+    }
+
+    private static ShopStockEntry[] CopyStock(
+        ShopStockDto?[]? stock,
+        string ownerLabel,
+        string path,
+        Action<string> warn)
+    {
+        List<ShopStockEntry> entries = new(stock?.Length ?? 0);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        if (stock is null)
+        {
+            return Array.Empty<ShopStockEntry>();
+        }
+
+        for (int i = 0; i < stock.Length; i++)
+        {
+            ShopStockDto? entry = stock[i];
+
+            if (entry is null || string.IsNullOrWhiteSpace(entry.ItemId))
+            {
+                warn($"Skipping stock entry {i} of {ownerLabel} in {path}: missing 'itemId'.");
+                continue;
+            }
+
+            if (entry.BuyPrice < 0 || entry.SellPrice < 0)
+            {
+                warn($"Skipping stock entry '{entry.ItemId}' of {ownerLabel} in {path}: prices cannot be negative.");
+                continue;
+            }
+
+            if (entry.BuyPrice == 0 && entry.SellPrice == 0)
+            {
+                warn($"Skipping stock entry '{entry.ItemId}' of {ownerLabel} in {path}: it has no buy or sell price.");
+                continue;
+            }
+
+            string itemId = entry.ItemId.Trim();
+
+            if (!seen.Add(itemId))
+            {
+                warn($"Skipping duplicate stock entry '{itemId}' of {ownerLabel} in {path}.");
+                continue;
+            }
+
+            entries.Add(new ShopStockEntry
+            {
+                ItemId = itemId,
+                BuyPrice = entry.BuyPrice,
+                SellPrice = entry.SellPrice,
+            });
+        }
+
+        return entries.ToArray();
     }
 
     private static ShopFileDto? ReadShopFile(string path, Action<string> warn, out bool readFailed)
@@ -876,6 +1154,23 @@ public sealed class ShopService
 
         public string? NpcId { get; set; }
 
+        public string? KeeperLineKey { get; set; }
+
+        public ShopStockDto?[]? Stock { get; set; }
+
+        public ShopVariantDto?[]? Variants { get; set; }
+    }
+
+    private sealed class ShopVariantDto
+    {
+        public string? Flag { get; set; }
+
+        public string? KeeperLineKey { get; set; }
+
+        public float? BuyPriceMultiplier { get; set; }
+
+        public string[]? RemovedItemIds { get; set; }
+
         public ShopStockDto?[]? Stock { get; set; }
     }
 
@@ -887,4 +1182,9 @@ public sealed class ShopService
 
         public int SellPrice { get; set; }
     }
+
+    private readonly record struct ResolvedShopCache(
+        ShopDefinition Source,
+        ulong ActiveMask,
+        ShopDefinition Shop);
 }

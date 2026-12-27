@@ -41,11 +41,11 @@
         { "kind": "RuinedPillar", "x": 4, "y": 6 }
       ],
       "npcs": [
-        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "x": 9, "y": 2, "secondaryX": 7, "secondaryY": 3, "workFacingX": 1, "workFacingY": 0, "pauseDuration": 6 },
+        { "id": "Warden", "nameKey": "npc.warden.name", "questId": "HuntTheDireWolves", "idleChatterKey": "npc.warden.greeting", "flagDialogue": [ { "flag": "quartermaster_loyal", "dialogueKey": "npc.warden.dialogue.quartermaster_loyal" }, { "flag": "warden_trusted", "dialogueKey": "npc.warden.dialogue.warden_trusted" } ], "x": 9, "y": 2, "secondaryX": 7, "secondaryY": 3, "workFacingX": 1, "workFacingY": 0, "pauseDuration": 6 },
         { "id": "Quartermaster", "nameKey": "npc.quartermaster.name", "questId": "BreakTheBandits", "idleChatterKey": "npc.quartermaster.greeting", "shopId": "quartermaster_shop", "x": 13, "y": 9, "secondaryX": 15, "secondaryY": 8, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 5 },
-        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "idleChatterKey": "npc.mossWitch.greeting", "x": 15, "y": 13, "secondaryX": 14, "secondaryY": 14, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 7 },
-        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "idleChatterKey": "npc.campScout.greeting", "x": 7, "y": 7, "secondaryX": 5, "secondaryY": 8, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 4 },
-        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "x": 12, "y": 5, "secondaryX": 11, "secondaryY": 6, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 5 }
+        { "id": "MossWitch", "nameKey": "npc.mossWitch.name", "questId": "GatherGraveMoss", "idleChatterKey": "npc.mossWitch.greeting", "flagDialogue": [ { "flag": "heart_purified", "dialogueKey": "npc.mossWitch.dialogue.heart_purified" }, { "flag": "heart_consumed", "dialogueKey": "npc.mossWitch.dialogue.heart_consumed" } ], "x": 15, "y": 13, "secondaryX": 14, "secondaryY": 14, "workFacingX": 0, "workFacingY": -1, "pauseDuration": 7 },
+        { "id": "CampScout", "nameKey": "npc.campScout.name", "questId": "", "idleChatterKey": "npc.campScout.greeting", "flagDialogue": [ { "flag": "quartermaster_loyal", "dialogueKey": "npc.campScout.dialogue.quartermaster_loyal" }, { "flag": "warden_trusted", "dialogueKey": "npc.campScout.dialogue.warden_trusted" } ], "x": 7, "y": 7, "secondaryX": 5, "secondaryY": 8, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 4 },
+        { "id": "CampHealer", "nameKey": "npc.campHealer.name", "questId": "", "idleChatterKey": "npc.campHealer.greeting", "flagDialogue": [ { "flag": "heart_purified", "dialogueKey": "npc.campHealer.dialogue.heart_purified" }, { "flag": "heart_consumed", "dialogueKey": "npc.campHealer.dialogue.heart_consumed" } ], "x": 12, "y": 5, "secondaryX": 11, "secondaryY": 6, "workFacingX": 0, "workFacingY": 1, "pauseDuration": 5 }
       ],
       "portals": [
         { "x": 19, "y": 8, "targetZoneId": "CursedWoods", "targetEntryTag": "from_camp", "requiresInteract": false },
@@ -107,6 +107,26 @@
         { "kind": "GnarledTree", "x": 24, "y": 17 },
         { "kind": "SupplyCrates", "x": 15, "y": 9 },
         { "kind": "RuinedPillar", "x": 30, "y": 14 }
+      ],
+      "flagVariants": [
+        {
+          "flag": "quartermaster_loyal",
+          "props": [
+            { "kind": "CorpseClue", "x": 11, "y": 10, "archetypeId": "DeserterBandit" }
+          ],
+          "coverProps": [
+            { "kind": "SupplyCrates", "x": 14, "y": 10 }
+          ]
+        },
+        {
+          "flag": "warden_trusted",
+          "props": [
+            { "kind": "GuardPost", "x": 17, "y": 10 }
+          ],
+          "coverProps": [
+            { "kind": "SupplyCrates", "x": 19, "y": 10 }
+          ]
+        }
       ],
       "npcs": [],
       "portals": [

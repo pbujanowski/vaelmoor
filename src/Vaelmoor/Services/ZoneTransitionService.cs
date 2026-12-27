@@ -196,7 +196,8 @@ public sealed class ZoneTransitionService
             newGamePlusCycle: NewGamePlusCycle,
             allowBoss: allowBoss,
             vowEffects: VowEffects,
-            ecologyShiftActive: ecologyShiftActive);
+            ecologyShiftActive: ecologyShiftActive,
+            quests: _quests);
 
         Vector2 spawn = spawnOverride ?? ResolveSpawn(zone, layout, result, entryTag);
 

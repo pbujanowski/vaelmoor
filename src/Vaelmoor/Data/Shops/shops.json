@@ -31,6 +31,46 @@
         { "itemId": "GhoulEssence", "buyPrice": 0, "sellPrice": 14 },
         { "itemId": "SwampHeart", "buyPrice": 0, "sellPrice": 60 },
         { "itemId": "MireheartRelic", "buyPrice": 0, "sellPrice": 100 }
+      ],
+      "variants": [
+        {
+          "flag": "quartermaster_loyal",
+          "keeperLineKey": "shop.quartermaster.line.quartermasterLoyal",
+          "removedItemIds": [ "SilverBolt" ],
+          "stock": [
+            { "itemId": "HealingDraught", "buyPrice": 28, "sellPrice": 15 },
+            { "itemId": "LanternOil", "buyPrice": 20, "sellPrice": 10 },
+            { "itemId": "SedativeTincture", "buyPrice": 24, "sellPrice": 12 },
+            { "itemId": "CinderCenser", "buyPrice": 180, "sellPrice": 70 }
+          ]
+        },
+        {
+          "flag": "warden_trusted",
+          "keeperLineKey": "shop.quartermaster.line.wardenTrusted",
+          "buyPriceMultiplier": 0.8,
+          "removedItemIds": [ "RaggedCloak" ],
+          "stock": [
+            { "itemId": "Lantern", "buyPrice": 90, "sellPrice": 35 }
+          ]
+        },
+        {
+          "flag": "heart_purified",
+          "keeperLineKey": "shop.quartermaster.line.heartPurified",
+          "removedItemIds": [ "GhoulEssence" ],
+          "stock": [
+            { "itemId": "SedativeTincture", "buyPrice": 22, "sellPrice": 12 },
+            { "itemId": "GraveMoss", "buyPrice": 0, "sellPrice": 9 }
+          ]
+        },
+        {
+          "flag": "heart_consumed",
+          "keeperLineKey": "shop.quartermaster.line.heartConsumed",
+          "removedItemIds": [ "SedativeTincture" ],
+          "stock": [
+            { "itemId": "HealingDraught", "buyPrice": 40, "sellPrice": 15 },
+            { "itemId": "BloodChalice", "buyPrice": 190, "sellPrice": 75 }
+          ]
+        }
       ]
     }
   ]
