@@ -62,6 +62,7 @@ public sealed class SaveService : IDisposable
     private readonly BestiaryService? _bestiary;
     private readonly RunTelemetry? _telemetry;
     private readonly EventBus? _events;
+    private readonly ZoneEcologyService? _ecology;
     private readonly Action<string> _warn;
     private bool _disposed;
 
@@ -78,7 +79,8 @@ public sealed class SaveService : IDisposable
         WorldPropSystem? worldProps = null,
         BestiaryService? bestiary = null,
         RunTelemetry? telemetry = null,
-        EventBus? events = null)
+        EventBus? events = null,
+        ZoneEcologyService? ecology = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(quests);
@@ -97,6 +99,7 @@ public sealed class SaveService : IDisposable
         _bestiary = bestiary;
         _telemetry = telemetry;
         _events = events;
+        _ecology = ecology;
         _warn = warningSink ?? DefaultWarningSink;
 
         SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
@@ -270,6 +273,12 @@ public sealed class SaveService : IDisposable
         foreach (KeyValuePair<string, string> branch in _quests.ResolvedBranches)
         {
             data.ResolvedBranches[branch.Key] = branch.Value;
+        }
+
+        if (_ecology is not null)
+        {
+            _ecology.CaptureStates(data.ZoneEcologyStates);
+            data.EcologyRunSeed = _ecology.RunSeed;
         }
 
         data.CampUpgradeCostMultiplier = _quests.CampUpgradeCostMultiplier;
@@ -753,6 +762,7 @@ public sealed class SaveService : IDisposable
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
+        _ecology?.RestoreStates(data.ZoneEcologyStates, data.EcologyRunSeed);
 
         if (data.BestiaryRewardsMigrated)
         {
@@ -865,6 +875,8 @@ public sealed class SaveService : IDisposable
             EnemiesSlain = 0,
             ParriesLanded = 0,
             PlayTimeSeconds = 0f,
+            ZoneEcologyStates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            EcologyRunSeed = unchecked(current.EcologyRunSeed + 1),
         };
 
         NewGamePlusCycle = nextCycle;

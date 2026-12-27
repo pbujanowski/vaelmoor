@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 
 using Xunit;
@@ -576,6 +577,378 @@ public sealed class ZoneLoaderServiceTests : IDisposable
         Assert.Equal(definition.WallTextureKey, component.WallTextureKey);
         Assert.Equal(definition.AmbientAudioKey, component.AmbientAudioKey);
         Assert.Equal(_expectedMireTags, component.BiomeTags);
+    }
+
+    [Fact]
+    public void ShippedZonesDefineSixAuthoredEcologyShiftsWithValidTracesAndOmenKeys()
+    {
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        IReadOnlyDictionary<string, BestiaryDefinition> bestiary = BestiaryLoader.LoadBestiary();
+        string localizationDirectory = Path.Combine(
+            AppContext.BaseDirectory,
+            DataLoader.DataDirectoryName,
+            "Localization");
+        List<string> warnings = new();
+        LocalizationService english = LocalizationService.Load(localizationDirectory, "en", warnings.Add);
+        LocalizationService polish = LocalizationService.Load(localizationDirectory, "pl", warnings.Add);
+
+        Assert.Equal(6, zones.Values.Count(zone => zone.Ecology is not null));
+        Assert.Null(zones["VaelmoorCamp"].Ecology);
+
+        string[] ecologyZones =
+        {
+            "CursedWoods", "AshSwamp", "SunkenCatacombs", "CharredAbbey", "BlackmireBastion", "TrialArena",
+        };
+        HashSet<string> omenKeys = new(StringComparer.Ordinal);
+
+        foreach (string zoneId in ecologyZones)
+        {
+            ZoneDefinition zone = zones[zoneId];
+            Assert.NotNull(zone.Ecology);
+            ZoneEcologyShiftDefinition shift = zone.Ecology!.Shift;
+
+            Assert.NotNull(shift.TransitionRule);
+            Assert.NotEmpty(shift.SpawnTableDelta);
+            Assert.Contains(shift.SpawnTableDelta, pair => pair.Value != 0);
+            Assert.NotEmpty(shift.TraceProps);
+            Assert.True(omenKeys.Add(shift.OmenKey), $"Duplicate ecology omen key '{shift.OmenKey}'.");
+
+            string enOmen = english.Get(shift.OmenKey);
+            string plOmen = polish.Get(shift.OmenKey);
+
+            Assert.NotEqual(shift.OmenKey, enOmen);
+            Assert.NotEqual(shift.OmenKey, plOmen);
+            Assert.NotEqual(enOmen, plOmen);
+            Assert.True(enOmen.Length >= 80);
+            Assert.True(plOmen.Length >= 80);
+            Assert.True(CountSentenceEndings(enOmen) >= 2);
+            Assert.True(CountSentenceEndings(plOmen) >= 2);
+
+            foreach (ZonePropDefinition trace in shift.TraceProps)
+            {
+                Assert.True(Enum.IsDefined(trace.Kind), $"Zone '{zoneId}' ecology trace has invalid prop kind.");
+                Assert.False(string.IsNullOrWhiteSpace(trace.ArchetypeId));
+                Assert.True(
+                    bestiary.ContainsKey(trace.ArchetypeId),
+                    $"Zone '{zoneId}' ecology trace teaches unknown bestiary archetype '{trace.ArchetypeId}'.");
+                Assert.True(trace.TileX >= 0 && trace.TileY >= 0);
+            }
+        }
+
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public void UnknownEcologyFactionEntriesAreIgnoredWithWarnings()
+    {
+        WriteZonesFile(
+            """
+            {
+              "zones": [
+                {
+                  "id": "CursedWoods",
+                  "kind": "Dark",
+                  "mapPath": "Data/Maps/cursed_woods.png",
+                  "groundTextureKey": "zone/woods/ground",
+                  "wallTextureKey": "world/wall",
+                  "ambientAudioKey": "ambient/woods",
+                  "biomeTags": [ "Forest" ],
+                  "enemyWeights": { "Beast": 2 },
+                  "ecology": {
+                    "baseline": { "dominantFaction": "Moonwalk" },
+                    "shift": {
+                      "dominantFaction": "Moonwalk",
+                      "spawnTableDelta": { "Moonwalk": 10, "beast": 5 },
+                      "traceProps": [
+                        { "kind": "CorpseClue", "x": 1, "y": 1, "archetypeId": "DireWolf" }
+                      ],
+                      "omenKey": "ecology.cursedWoods.omen",
+                      "transitionRule": { "type": "runSeedRoll", "chancePercent": 100 }
+                    }
+                  }
+                }
+              ]
+            }
+            """);
+        List<string> warnings = new();
+
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones(_directory, warnings.Add);
+        ZoneDefinition zone = zones["CursedWoods"];
+
+        Assert.NotNull(zone.Ecology);
+        Assert.Null(zone.Ecology!.BaselineDominantFaction);
+        Assert.Null(zone.Ecology.Shift.DominantFaction);
+        Assert.False(zone.Ecology.Shift.SpawnTableDelta.ContainsKey(EnemyArchetype.Monster));
+        Assert.Equal(5, zone.Ecology.Shift.SpawnTableDelta[EnemyArchetype.Beast]);
+        Assert.Single(zone.Ecology.Shift.TraceProps);
+        Assert.Contains(warnings, warning => warning.Contains("unknown ecology faction 'Moonwalk'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EcologyShiftDeltaAppliesAndSpawnsTracePropsThroughWorldPropSpawner()
+    {
+        ZoneDefinition zone = WithEcology(
+            CreateZone("CursedWoods", ZoneKind.Dark, "Forest", new[] { (EnemyArchetype.Beast, 100), (EnemyArchetype.Human, 0) }),
+            new EnemyArchetype?[] { EnemyArchetype.Beast },
+            new Dictionary<EnemyArchetype, int>
+            {
+                [EnemyArchetype.Beast] = -100,
+                [EnemyArchetype.Human] = 100,
+            },
+            new[] { new ZonePropDefinition(WorldPropKind.CorpseClue, 0, 0, archetypeId: "DeserterBandit") },
+            new ZoneEcologyTransitionRule { Kind = ZoneEcologyTransitionKind.KillFaction, Faction = EnemyArchetype.Human, Count = 1 });
+
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        Dictionary<EnemyArchetype, int> baselineWeights = ZoneLoaderService.BuildSpawnWeights(zone, ecologyShiftActive: false);
+        Dictionary<EnemyArchetype, int> shiftedWeights = ZoneLoaderService.BuildSpawnWeights(zone, ecologyShiftActive: true);
+
+        Assert.Equal(100, baselineWeights[EnemyArchetype.Beast]);
+        Assert.Equal(0, baselineWeights[EnemyArchetype.Human]);
+        Assert.Equal(0, shiftedWeights[EnemyArchetype.Beast]);
+        Assert.Equal(100, shiftedWeights[EnemyArchetype.Human]);
+
+        List<EnemyDefinition> baselineCandidates = ZoneLoaderService.BuildSpawnCandidates(zone, enemies, ecologyShiftActive: false);
+        List<EnemyDefinition> shiftedCandidates = ZoneLoaderService.BuildSpawnCandidates(zone, enemies, ecologyShiftActive: true);
+        Assert.Contains(baselineCandidates, enemy => enemy.Archetype == EnemyArchetype.Beast);
+        Assert.DoesNotContain(baselineCandidates, enemy => enemy.Archetype == EnemyArchetype.Human);
+        Assert.Contains(shiftedCandidates, enemy => enemy.Archetype == EnemyArchetype.Human);
+        Assert.DoesNotContain(shiftedCandidates, enemy => enemy.Archetype == EnemyArchetype.Beast);
+
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(
+            new[] { new Color(120, 80, 120), new Color(120, 80, 120), new Color(220, 32, 32), new Color(40, 80, 255) },
+            4,
+            1);
+        EntityManager baselineEntities = new();
+        ZoneSpawnResult baselineResult = ZoneLoaderService.SpawnZone(
+            baselineEntities, zone, layout, enemies, new Random(3));
+
+        Assert.Equal(1, baselineResult.EnemyCount);
+        Assert.Equal(0, baselineResult.PropCount);
+        Assert.DoesNotContain(
+            ReadSpriteKeys(baselineEntities),
+            key => key == DataLoader.GetEnemyTextureKey("DeserterBandit") || key == DataLoader.GetEnemyTextureKey("BanditArcher"));
+
+        EntityManager shiftedEntities = new();
+        ZoneSpawnResult shiftedResult = ZoneLoaderService.SpawnZone(
+            shiftedEntities, zone, layout, enemies, new Random(3), ecologyShiftActive: true);
+
+        Assert.Equal(1, shiftedResult.EnemyCount);
+        Assert.Equal(1, shiftedResult.PropCount);
+        Assert.Contains(
+            ReadSpriteKeys(shiftedEntities),
+            key => key == DataLoader.GetEnemyTextureKey("DeserterBandit")
+                || key == DataLoader.GetEnemyTextureKey("BanditArcher")
+                || key == DataLoader.GetEnemyTextureKey("CultistAcolyte"));
+        ReadOnlySpan<int> propEntities = shiftedEntities.GetPool<WorldPropComponent>().Entities;
+        Assert.Equal(1, propEntities.Length);
+        WorldPropComponent trace = shiftedEntities.GetPool<WorldPropComponent>().Get(propEntities[0]);
+        Assert.Equal(WorldPropKind.CorpseClue, trace.Kind);
+        Assert.Equal("DeserterBandit", trace.ArchetypeId);
+    }
+
+    [Fact]
+    public void EcologyTransitionRulesUseKillsBossFlagsAndDeterministicRunSeed()
+    {
+        ZoneDefinition rollZone = WithEcology(
+            CreateZone("RollZone", ZoneKind.Dark, "Forest", new[] { (EnemyArchetype.Beast, 1) }),
+            new EnemyArchetype?[] { EnemyArchetype.Beast },
+            new Dictionary<EnemyArchetype, int> { [EnemyArchetype.Beast] = 10 },
+            Array.Empty<ZonePropDefinition>(),
+            new ZoneEcologyTransitionRule { Kind = ZoneEcologyTransitionKind.RunSeedRoll, ChancePercent = 50 });
+        ZoneDefinition killZone = WithEcology(
+            CreateZone("KillZone", ZoneKind.Dark, "Forest", new[] { (EnemyArchetype.Beast, 1) }),
+            new EnemyArchetype?[] { EnemyArchetype.Beast },
+            new Dictionary<EnemyArchetype, int> { [EnemyArchetype.Beast] = 10 },
+            Array.Empty<ZonePropDefinition>(),
+            new ZoneEcologyTransitionRule
+            {
+                Kind = ZoneEcologyTransitionKind.KillFaction,
+                Faction = EnemyArchetype.Human,
+                Count = 2,
+            });
+        ZoneDefinition clearZone = WithEcology(
+            CreateZone("ClearZone", ZoneKind.Dark, "Forest", new[] { (EnemyArchetype.Beast, 1) }),
+            new EnemyArchetype?[] { EnemyArchetype.Monster },
+            new Dictionary<EnemyArchetype, int> { [EnemyArchetype.Monster] = 10 },
+            Array.Empty<ZonePropDefinition>(),
+            new ZoneEcologyTransitionRule { Kind = ZoneEcologyTransitionKind.ClearZone });
+        clearZone = new ZoneDefinition
+        {
+            Id = clearZone.Id,
+            Kind = clearZone.Kind,
+            MapPath = clearZone.MapPath,
+            GroundTextureKey = clearZone.GroundTextureKey,
+            WallTextureKey = clearZone.WallTextureKey,
+            AmbientAudioKey = clearZone.AmbientAudioKey,
+            BiomeTags = clearZone.BiomeTags,
+            EnemyWeights = clearZone.EnemyWeights,
+            BossEnemyId = "CryptWarden",
+            Ecology = clearZone.Ecology,
+        };
+
+        int passingSeed = Enumerable.Range(0, 500).First(seed => ZoneEcologyService.GetRunSeedRoll(rollZone.Id, seed) < 50);
+        int failingSeed = Enumerable.Range(0, 500).First(seed => ZoneEcologyService.GetRunSeedRoll(rollZone.Id, seed) >= 50);
+        Assert.Equal(ZoneEcologyService.GetRunSeedRoll(rollZone.Id, passingSeed), ZoneEcologyService.GetRunSeedRoll(rollZone.Id, passingSeed));
+        Assert.NotEqual(passingSeed, failingSeed);
+
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(
+            entities,
+            events,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, EnemyDefinition>(StringComparer.OrdinalIgnoreCase));
+        using ZoneEcologyService ecology = new(entities, new Dictionary<string, ZoneDefinition>(StringComparer.OrdinalIgnoreCase)
+        {
+            [rollZone.Id] = rollZone,
+            [killZone.Id] = killZone,
+            [clearZone.Id] = clearZone,
+        }, events, quests);
+        using QuestService questLifetime = quests;
+
+        ecology.ResetRun(passingSeed);
+        ecology.EvaluateZone(rollZone);
+        Assert.True(ecology.IsShiftActive(rollZone.Id));
+        ecology.ResetRun(failingSeed);
+        ecology.EvaluateZone(rollZone);
+        Assert.False(ecology.IsShiftActive(rollZone.Id));
+        ecology.EvaluateZone(rollZone);
+        Assert.False(ecology.IsShiftActive(rollZone.Id));
+
+        int firstBandit = entities.CreateEntity();
+        entities.AddComponent(firstBandit, new FactionComponent(Faction.HostileBandit));
+        events.Publish(new EntityDiedEvent(firstBandit, EntityManager.InvalidEntity));
+        ecology.EvaluateZone(killZone);
+        Assert.False(ecology.IsShiftActive(killZone.Id));
+        int secondBandit = entities.CreateEntity();
+        entities.AddComponent(secondBandit, new FactionComponent(Faction.HostileBandit));
+        events.Publish(new EntityDiedEvent(secondBandit, EntityManager.InvalidEntity));
+        ecology.EvaluateZone(killZone);
+        Assert.True(ecology.IsShiftActive(killZone.Id));
+
+        ecology.EvaluateZone(clearZone);
+        Assert.False(ecology.IsShiftActive(clearZone.Id));
+        quests.SetWorldFlag(TrialOfAshService.BossDefeatedFlag("CryptWarden"));
+        ecology.EvaluateZone(clearZone);
+        Assert.True(ecology.IsShiftActive(clearZone.Id));
+    }
+
+    [Fact]
+    public void EcologyStateSurvivesSaveRoundTripAndResetsForNewRun()
+    {
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        string saveDirectory = Path.Combine(_directory, "ecology-saves");
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(
+            entities,
+            events,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, EnemyDefinition>(StringComparer.OrdinalIgnoreCase));
+        InventoryService inventory = new(entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        using ZoneEcologyService ecology = new(entities, zones, events, quests);
+        using SaveService save = new(entities, quests, inventory, saveDirectory, ecology: ecology);
+
+        ecology.RunSeed = 12345;
+        ecology.SetShiftActive("CursedWoods", active: true);
+        int player = CreatePlayer(entities);
+        Assert.True(save.Save(player, "VaelmoorCamp"));
+
+        EntityManager loadedEntities = new();
+        EventBus loadedEvents = new();
+        QuestService loadedQuests = new(
+            loadedEntities,
+            loadedEvents,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, EnemyDefinition>(StringComparer.OrdinalIgnoreCase));
+        InventoryService loadedInventory = new(
+            loadedEntities,
+            new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        using ZoneEcologyService loadedEcology = new(loadedEntities, zones, loadedEvents, loadedQuests);
+        using SaveService loadedSave = new(loadedEntities, loadedQuests, loadedInventory, saveDirectory, ecology: loadedEcology);
+        SaveData? data = loadedSave.Load();
+        Assert.NotNull(data);
+        int loadedPlayer = CreatePlayer(loadedEntities);
+
+        Assert.True(loadedSave.Apply(loadedPlayer, data!));
+        Assert.Equal(12345, loadedEcology.RunSeed);
+        Assert.True(loadedEcology.IsShiftActive("CursedWoods"));
+        Assert.False(loadedEcology.IsShiftActive("AshSwamp"));
+        Assert.Equal("shift", data.ZoneEcologyStates["CursedWoods"]);
+
+        loadedEcology.ResetRun(777);
+        Assert.False(loadedEcology.IsShiftActive("CursedWoods"));
+        Assert.Equal(777, loadedEcology.RunSeed);
+
+        SaveData nextCycle = Assert.IsType<SaveData>(loadedSave.CreateNewGamePlusSave(data));
+        Assert.Empty(nextCycle.ZoneEcologyStates);
+        Assert.NotEqual(data.EcologyRunSeed, nextCycle.EcologyRunSeed);
+    }
+
+    private static int CreatePlayer(EntityManager entities)
+    {
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            Level = 1,
+            NextLevelXP = 100,
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentStamina = 80f,
+            MaxStamina = 80f,
+            StaminaRegenRate = 16f,
+        });
+        entities.AddComponent(player, new SkillComponent());
+        return player;
+    }
+
+    private static ZoneDefinition WithEcology(
+        ZoneDefinition zone,
+        EnemyArchetype?[] baselineFactions,
+        Dictionary<EnemyArchetype, int> delta,
+        IReadOnlyList<ZonePropDefinition> traces,
+        ZoneEcologyTransitionRule rule)
+    {
+        return new ZoneDefinition
+        {
+            Id = zone.Id,
+            Kind = zone.Kind,
+            MapPath = zone.MapPath,
+            GroundTextureKey = zone.GroundTextureKey,
+            WallTextureKey = zone.WallTextureKey,
+            AmbientAudioKey = zone.AmbientAudioKey,
+            BiomeTags = zone.BiomeTags,
+            EnemyWeights = zone.EnemyWeights,
+            Ecology = new ZoneEcologyDefinition
+            {
+                BaselineDominantFaction = baselineFactions.Length > 0 ? baselineFactions[0] : null,
+                Shift = new ZoneEcologyShiftDefinition
+                {
+                    DominantFaction = baselineFactions.Length > 1 ? baselineFactions[1] : baselineFactions.Length > 0 ? baselineFactions[0] : null,
+                    SpawnTableDelta = delta,
+                    TraceProps = traces,
+                    OmenKey = "ecology." + zone.Id + ".omen",
+                    TransitionRule = rule,
+                },
+            },
+        };
+    }
+
+    private static int CountSentenceEndings(string text)
+    {
+        int count = 0;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '.' || text[i] == '!' || text[i] == '?')
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     private static ZoneDefinition CreateZone(

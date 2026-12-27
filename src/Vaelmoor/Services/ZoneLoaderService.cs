@@ -84,8 +84,63 @@ public sealed class ZoneDefinition
     /// <summary>Solid tactical cover props placed on open floor tiles (T15.5).</summary>
     public IReadOnlyList<ZoneCoverPropDefinition> CoverProps { get; init; } = Array.Empty<ZoneCoverPropDefinition>();
 
+    /// <summary>Authored baseline plus one ecology shift (T23.1), or <see langword="null"/> for zones without one.</summary>
+    public ZoneEcologyDefinition? Ecology { get; init; }
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
+}
+
+/// <summary>Signal that flips a zone from its baseline ecology to its authored shift (T23.1).</summary>
+public enum ZoneEcologyTransitionKind
+{
+    /// <summary>The player has killed enough enemies of the rule's faction (archetype).</summary>
+    KillFaction,
+
+    /// <summary>The zone boss has been defeated in this run.</summary>
+    ClearZone,
+
+    /// <summary>Deterministic roll derived from the run seed and the zone id.</summary>
+    RunSeedRoll,
+}
+
+/// <summary>Condition that activates the authored ecology shift of one zone (T23.1).</summary>
+public sealed class ZoneEcologyTransitionRule
+{
+    public ZoneEcologyTransitionKind Kind { get; init; } = ZoneEcologyTransitionKind.RunSeedRoll;
+
+    /// <summary>Faction archetype counted by <see cref="ZoneEcologyTransitionKind.KillFaction"/>.</summary>
+    public EnemyArchetype? Faction { get; init; }
+
+    /// <summary>Required kill count for <see cref="ZoneEcologyTransitionKind.KillFaction"/>.</summary>
+    public int Count { get; init; }
+
+    /// <summary>Chance in the <c>0..100</c> range for <see cref="ZoneEcologyTransitionKind.RunSeedRoll"/>.</summary>
+    public int ChancePercent { get; init; }
+}
+
+/// <summary>One authored ecology shift of a zone: composition delta, prop traces, omen and trigger (T23.1).</summary>
+public sealed class ZoneEcologyShiftDefinition
+{
+    public EnemyArchetype? DominantFaction { get; init; }
+
+    public IReadOnlyDictionary<EnemyArchetype, int> SpawnTableDelta { get; init; } =
+        new Dictionary<EnemyArchetype, int>();
+
+    public IReadOnlyList<ZonePropDefinition> TraceProps { get; init; } = Array.Empty<ZonePropDefinition>();
+
+    /// <summary>Localization key of the omen surfaced on the journal map when the shift is active.</summary>
+    public string OmenKey { get; init; } = string.Empty;
+
+    public ZoneEcologyTransitionRule TransitionRule { get; init; } = new();
+}
+
+/// <summary>Baseline ecology state and the single authored shift of a zone (T23.1).</summary>
+public sealed class ZoneEcologyDefinition
+{
+    public EnemyArchetype? BaselineDominantFaction { get; init; }
+
+    public ZoneEcologyShiftDefinition Shift { get; init; } = new();
 }
 
 /// <summary>One portal of a zone: its map tile and the zone and entry tag the player arrives at.</summary>
@@ -884,7 +939,8 @@ public static class ZoneLoaderService
         Action<string>? warningSink = null,
         int newGamePlusCycle = 0,
         bool allowBoss = true,
-        VowEffects vowEffects = default)
+        VowEffects vowEffects = default,
+        bool ecologyShiftActive = false)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -915,10 +971,11 @@ public static class ZoneLoaderService
         }
 
         List<EnemyDefinition>? candidates = null;
+        IReadOnlyDictionary<EnemyArchetype, int> spawnWeights = BuildSpawnWeights(zone, ecologyShiftActive);
 
         if (!zone.IsSafe && layout.CountSpawns(ZoneSpawnKind.Enemy) > 0)
         {
-            candidates = BuildSpawnCandidates(zone, enemies);
+            candidates = BuildSpawnCandidates(zone, enemies, spawnWeights);
 
             if (candidates.Count == 0)
             {
@@ -929,6 +986,7 @@ public static class ZoneLoaderService
         int portalCount = SpawnPortals(entities, zone, layout, warn);
         int campfireCount = SpawnCampfires(entities, zone, layout, warn);
         int propCount = SpawnWorldProps(entities, zone, layout, warn);
+        propCount += SpawnEcologyTraces(entities, zone, layout, warn, ecologyShiftActive);
         int coverPropCount = SpawnCoverProps(entities, zone, layout, warn);
         npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
 
@@ -972,7 +1030,7 @@ public static class ZoneLoaderService
                         break;
                     }
 
-                    EnemyDefinition definition = PickWeighted(candidates, zone, rng);
+                    EnemyDefinition definition = PickWeighted(candidates, spawnWeights, rng);
                     spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position, newGamePlusCycle, vowEffects: vowEffects));
                     enemyCount++;
                     break;
@@ -1027,6 +1085,53 @@ public static class ZoneLoaderService
         IReadOnlyDictionary<string, EnemyDefinition> enemies)
     {
         ArgumentNullException.ThrowIfNull(zone);
+        return BuildSpawnCandidates(zone, enemies, zone.EnemyWeights);
+    }
+
+    /// <summary>Enemy definitions eligible after applying or ignoring the authored zone ecology shift (T23.1).</summary>
+    public static List<EnemyDefinition> BuildSpawnCandidates(
+        ZoneDefinition zone,
+        IReadOnlyDictionary<string, EnemyDefinition> enemies,
+        bool ecologyShiftActive)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        return BuildSpawnCandidates(zone, enemies, BuildSpawnWeights(zone, ecologyShiftActive));
+    }
+
+    /// <summary>
+    /// Effective archetype weights of a zone: its baseline <c>enemyWeights</c>, optionally adjusted by the active
+    /// ecology shift delta and clamped to zero. Allocates only for the spawn path (T23.1).
+    /// </summary>
+    public static Dictionary<EnemyArchetype, int> BuildSpawnWeights(ZoneDefinition zone, bool ecologyShiftActive)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+
+        Dictionary<EnemyArchetype, int> weights = new(zone.EnemyWeights.Count + 3);
+
+        foreach (KeyValuePair<EnemyArchetype, int> pair in zone.EnemyWeights)
+        {
+            weights[pair.Key] = pair.Value;
+        }
+
+        if (!ecologyShiftActive || zone.Ecology is null)
+        {
+            return weights;
+        }
+
+        foreach (KeyValuePair<EnemyArchetype, int> pair in zone.Ecology.Shift.SpawnTableDelta)
+        {
+            int current = weights.TryGetValue(pair.Key, out int existing) ? existing : 0;
+            weights[pair.Key] = Math.Max(0, current + pair.Value);
+        }
+
+        return weights;
+    }
+
+    private static List<EnemyDefinition> BuildSpawnCandidates(
+        ZoneDefinition zone,
+        IReadOnlyDictionary<string, EnemyDefinition> enemies,
+        IReadOnlyDictionary<EnemyArchetype, int> weights)
+    {
         ArgumentNullException.ThrowIfNull(enemies);
 
         List<EnemyDefinition> candidates = new();
@@ -1036,7 +1141,7 @@ public static class ZoneLoaderService
             EnemyDefinition definition = pair.Value;
 
             if (definition is not null
-                && IsEligibleForZone(zone, definition)
+                && IsEligibleForZone(zone, definition, weights)
                 && !string.Equals(definition.Id, zone.BossEnemyId, StringComparison.OrdinalIgnoreCase))
             {
                 candidates.Add(definition);
@@ -1111,9 +1216,18 @@ public static class ZoneLoaderService
     public static bool IsEligibleForZone(ZoneDefinition zone, EnemyDefinition enemy)
     {
         ArgumentNullException.ThrowIfNull(zone);
+        return IsEligibleForZone(zone, enemy, zone.EnemyWeights);
+    }
+
+    private static bool IsEligibleForZone(
+        ZoneDefinition zone,
+        EnemyDefinition enemy,
+        IReadOnlyDictionary<EnemyArchetype, int> weights)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(enemy);
 
-        if (!zone.EnemyWeights.TryGetValue(enemy.Archetype, out int weight) || weight <= 0)
+        if (!weights.TryGetValue(enemy.Archetype, out int weight) || weight <= 0)
         {
             return false;
         }
@@ -1142,20 +1256,23 @@ public static class ZoneLoaderService
         return false;
     }
 
-    private static EnemyDefinition PickWeighted(List<EnemyDefinition> candidates, ZoneDefinition zone, Random random)
+    private static EnemyDefinition PickWeighted(
+        List<EnemyDefinition> candidates,
+        IReadOnlyDictionary<EnemyArchetype, int> weights,
+        Random random)
     {
         int totalWeight = 0;
 
         for (int i = 0; i < candidates.Count; i++)
         {
-            totalWeight += zone.EnemyWeights[candidates[i].Archetype];
+            totalWeight += weights[candidates[i].Archetype];
         }
 
         int roll = random.Next(totalWeight);
 
         for (int i = 0; i < candidates.Count; i++)
         {
-            roll -= zone.EnemyWeights[candidates[i].Archetype];
+            roll -= weights[candidates[i].Archetype];
 
             if (roll < 0)
             {
@@ -1299,6 +1416,107 @@ public static class ZoneLoaderService
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Spawns the trace props of the active authored ecology shift through the regular world-prop spawner (T23.1).
+    /// Invalid, duplicate or reserved tiles are skipped with a warning so a bad data edit never blocks a spawn.
+    /// </summary>
+    private static int SpawnEcologyTraces(
+        EntityManager entities,
+        ZoneDefinition zone,
+        ZoneMapLayout layout,
+        Action<string> warn,
+        bool ecologyShiftActive)
+    {
+        if (!ecologyShiftActive || zone.Ecology is null)
+        {
+            return 0;
+        }
+
+        IReadOnlyList<ZonePropDefinition> traces = zone.Ecology.Shift.TraceProps;
+
+        if (traces.Count == 0)
+        {
+            return 0;
+        }
+
+        int count = 0;
+
+        for (int i = 0; i < traces.Count; i++)
+        {
+            ZonePropDefinition prop = traces[i];
+
+            if (layout.GetTile(prop.TileX, prop.TileY) != ZoneTile.Floor)
+            {
+                warn($"Zone '{zone.Id}' ecology trace prop at ({prop.TileX}, {prop.TileY}) is not on a floor tile; it is skipped.");
+                continue;
+            }
+
+            if (HasDefinedProp(zone, prop.TileX, prop.TileY)
+                || HasTracePropAt(traces, i, prop.TileX, prop.TileY)
+                || IsReservedTraceTile(zone, prop.TileX, prop.TileY))
+            {
+                warn($"Zone '{zone.Id}' ecology trace prop at ({prop.TileX}, {prop.TileY}) overlaps another prop or marker; it is skipped.");
+                continue;
+            }
+
+            Vector2 center = GetSpawnCenter(layout, prop.TileX, prop.TileY);
+            CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, prop.ArchetypeId, zone.Id, prop.TileX, prop.TileY);
+            count++;
+        }
+
+        return count;
+    }
+
+    private static bool HasTracePropAt(IReadOnlyList<ZonePropDefinition> traces, int beforeIndex, int tileX, int tileY)
+    {
+        for (int i = 0; i < beforeIndex; i++)
+        {
+            if (traces[i].TileX == tileX && traces[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsReservedTraceTile(ZoneDefinition zone, int tileX, int tileY)
+    {
+        for (int i = 0; i < zone.Portals.Count; i++)
+        {
+            if (zone.Portals[i].TileX == tileX && zone.Portals[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < zone.Campfires.Count; i++)
+        {
+            if (zone.Campfires[i].TileX == tileX && zone.Campfires[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        for (int i = 0; i < zone.Npcs.Count; i++)
+        {
+            if (zone.Npcs[i].TileX == tileX && zone.Npcs[i].TileY == tileY)
+            {
+                return true;
+            }
+        }
+
+        foreach (KeyValuePair<string, Point> entry in zone.EntryPoints)
+        {
+            if (entry.Value.X == tileX && entry.Value.Y == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1912,6 +2130,7 @@ public static class ZoneLoaderService
             Props = CopyProps(dto.Props, id, path, warn),
             Decor = CopyDecor(dto.Decor, id, path, warn),
             CoverProps = CopyCoverProps(dto.CoverProps, id, path, warn),
+            Ecology = CopyEcology(dto.Ecology, id, path, warn),
         };
 
         return true;
@@ -2056,6 +2275,169 @@ public static class ZoneLoaderService
         }
 
         return campfires.ToArray();
+    }
+
+    private static ZoneEcologyDefinition? CopyEcology(
+        EcologyDto? dto,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (dto?.Shift is null)
+        {
+            return null;
+        }
+
+        EcologyShiftDto shift = dto.Shift;
+        EnemyArchetype? baselineFaction = ParseEcologyFaction(
+            dto.Baseline?.DominantFaction,
+            zoneId,
+            path,
+            warn,
+            "baseline.dominantFaction");
+        EnemyArchetype? shiftFaction = ParseEcologyFaction(
+            shift.DominantFaction,
+            zoneId,
+            path,
+            warn,
+            "shift.dominantFaction");
+        Dictionary<EnemyArchetype, int> delta = CopyEcologyDelta(shift.SpawnTableDelta, zoneId, path, warn);
+        ZonePropDefinition[] traceProps = CopyProps(shift.TraceProps, zoneId, path, warn);
+        string omenKey = shift.OmenKey?.Trim() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(omenKey))
+        {
+            warn($"Zone '{zoneId}' in {path}: ecology shift has no 'omenKey'.");
+        }
+
+        ZoneEcologyTransitionRule? rule = CopyEcologyRule(shift.TransitionRule, zoneId, path, warn);
+
+        if (rule is null)
+        {
+            return null;
+        }
+
+        return new ZoneEcologyDefinition
+        {
+            BaselineDominantFaction = baselineFaction,
+            Shift = new ZoneEcologyShiftDefinition
+            {
+                DominantFaction = shiftFaction,
+                SpawnTableDelta = delta,
+                TraceProps = traceProps,
+                OmenKey = omenKey,
+                TransitionRule = rule,
+            },
+        };
+    }
+
+    private static EnemyArchetype? ParseEcologyFaction(
+        string? value,
+        string zoneId,
+        string path,
+        Action<string> warn,
+        string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)
+            || string.Equals(value.Trim(), "None", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (Enum.TryParse(value.Trim(), ignoreCase: true, out EnemyArchetype archetype)
+            && Enum.IsDefined(archetype))
+        {
+            return archetype;
+        }
+
+        warn($"Zone '{zoneId}' in {path}: unknown ecology faction '{value}' in '{field}'; it is ignored.");
+        return null;
+    }
+
+    private static Dictionary<EnemyArchetype, int> CopyEcologyDelta(
+        Dictionary<string, int>? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        Dictionary<EnemyArchetype, int> delta = new();
+
+        if (source is null)
+        {
+            return delta;
+        }
+
+        foreach (KeyValuePair<string, int> pair in source)
+        {
+            if (!Enum.TryParse(pair.Key, ignoreCase: true, out EnemyArchetype archetype)
+                || !Enum.IsDefined(archetype))
+            {
+                warn($"Zone '{zoneId}' in {path}: unknown ecology faction '{pair.Key}' in 'spawnTableDelta'; it is ignored.");
+                continue;
+            }
+
+            if (!delta.TryAdd(archetype, pair.Value))
+            {
+                warn($"Zone '{zoneId}' in {path}: duplicate ecology faction '{pair.Key}' in 'spawnTableDelta'; the first one wins.");
+            }
+        }
+
+        return delta;
+    }
+
+    private static ZoneEcologyTransitionRule? CopyEcologyRule(
+        EcologyRuleDto? dto,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (dto is null || string.IsNullOrWhiteSpace(dto.Type))
+        {
+            warn($"Zone '{zoneId}' in {path}: ecology shift has no 'transitionRule'; the shift is skipped.");
+            return null;
+        }
+
+        string type = dto.Type.Trim();
+
+        if (string.Equals(type, "killFaction", StringComparison.OrdinalIgnoreCase))
+        {
+            if (dto.Count <= 0)
+            {
+                warn($"Zone '{zoneId}' in {path}: ecology 'killFaction' rule needs a positive 'count'; the shift is skipped.");
+                return null;
+            }
+
+            EnemyArchetype? faction = ParseEcologyFaction(
+                dto.Faction,
+                zoneId,
+                path,
+                warn,
+                "transitionRule.faction");
+
+            return new ZoneEcologyTransitionRule
+            {
+                Kind = ZoneEcologyTransitionKind.KillFaction,
+                Faction = faction,
+                Count = dto.Count,
+            };
+        }
+
+        if (string.Equals(type, "clearZone", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ZoneEcologyTransitionRule { Kind = ZoneEcologyTransitionKind.ClearZone };
+        }
+
+        if (string.Equals(type, "runSeedRoll", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ZoneEcologyTransitionRule
+            {
+                Kind = ZoneEcologyTransitionKind.RunSeedRoll,
+                ChancePercent = Math.Clamp(dto.ChancePercent, 0, 100),
+            };
+        }
+
+        warn($"Zone '{zoneId}' in {path}: unknown ecology transition rule '{dto.Type}'; the shift is skipped.");
+        return null;
     }
 
     private static ZonePropDefinition[] CopyProps(
@@ -2313,6 +2695,44 @@ public static class ZoneLoaderService
         public DecorDto?[]? Decor { get; set; }
 
         public CoverPropDto?[]? CoverProps { get; set; }
+
+        public EcologyDto? Ecology { get; set; }
+    }
+
+    private sealed class EcologyDto
+    {
+        public EcologyBaselineDto? Baseline { get; set; }
+
+        public EcologyShiftDto? Shift { get; set; }
+    }
+
+    private sealed class EcologyBaselineDto
+    {
+        public string? DominantFaction { get; set; }
+    }
+
+    private sealed class EcologyShiftDto
+    {
+        public string? DominantFaction { get; set; }
+
+        public Dictionary<string, int>? SpawnTableDelta { get; set; }
+
+        public PropDto?[]? TraceProps { get; set; }
+
+        public string? OmenKey { get; set; }
+
+        public EcologyRuleDto? TransitionRule { get; set; }
+    }
+
+    private sealed class EcologyRuleDto
+    {
+        public string? Type { get; set; }
+
+        public string? Faction { get; set; }
+
+        public int Count { get; set; }
+
+        public int ChancePercent { get; set; }
     }
 
     private sealed class TileDto

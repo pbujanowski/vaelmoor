@@ -92,6 +92,7 @@ public sealed class JournalOverlay : IDisposable
     private readonly WorldPropSystem? _props;
     private readonly BestiaryService? _bestiary;
     private readonly VowRunState? _vows;
+    private readonly ZoneEcologyService? _ecology;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly ComponentPool<TransformComponent>? _transforms;
     private readonly ComponentPool<PlayerTagComponent>? _players;
@@ -127,6 +128,7 @@ public sealed class JournalOverlay : IDisposable
     private string[][] _questDetailLines = Array.Empty<string[]>();
     private MapSnapshot? _currentMap;
     private string _builtZoneId = string.Empty;
+    private bool _builtEcologyShift;
 
     private string[] _loreKeys = Array.Empty<string>();
     private string[] _loreTitles = Array.Empty<string>();
@@ -148,7 +150,8 @@ public sealed class JournalOverlay : IDisposable
         EntityManager? entities = null,
         GraphicsDevice? graphicsDevice = null,
         ViewportManager? viewportManager = null,
-        VowRunState? vows = null)
+        VowRunState? vows = null,
+        ZoneEcologyService? ecology = null)
     {
         _quests = quests;
         _localization = localization;
@@ -156,6 +159,7 @@ public sealed class JournalOverlay : IDisposable
         _props = props;
         _bestiary = bestiary;
         _vows = vows;
+        _ecology = ecology;
         _items = items;
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
@@ -261,6 +265,9 @@ public sealed class JournalOverlay : IDisposable
     /// <summary>Localized zone name of the cached map.</summary>
     public string MapZoneName => _currentMap?.ZoneName ?? string.Empty;
 
+    /// <summary>Localized ecology omen shown on the cached map when a zone shift is active (T23.1).</summary>
+    public string MapOmenText => _currentMap?.OmenText ?? string.Empty;
+
     /// <summary>Localization key of the readable quest state label.</summary>
     public static string GetStateLocalizationKey(QuestState state)
     {
@@ -285,6 +292,7 @@ public sealed class JournalOverlay : IDisposable
         _navigation.Reset();
         _mapCache.Clear();
         _builtZoneId = string.Empty;
+        _builtEcologyShift = false;
         _currentMap = null;
         RebuildQuestCache();
         RebuildLoreCache();
@@ -440,18 +448,22 @@ public sealed class JournalOverlay : IDisposable
         }
 
         string zoneId = _transitions.ActiveZoneId;
+        bool shiftActive = _ecology?.IsShiftActive(zoneId) == true;
+        string cacheKey = shiftActive ? zoneId + "|shift" : zoneId + "|baseline";
 
-        if (_mapCache.TryGetValue(zoneId, out MapSnapshot? cached))
+        if (_mapCache.TryGetValue(cacheKey, out MapSnapshot? cached))
         {
             _currentMap = cached;
             _builtZoneId = zoneId;
+            _builtEcologyShift = shiftActive;
             return;
         }
 
-        MapSnapshot snapshot = BuildMapSnapshot(_transitions.ActiveZone, _transitions.ActiveLayout);
-        _mapCache[zoneId] = snapshot;
+        MapSnapshot snapshot = BuildMapSnapshot(_transitions.ActiveZone, _transitions.ActiveLayout, shiftActive);
+        _mapCache[cacheKey] = snapshot;
         _currentMap = snapshot;
         _builtZoneId = zoneId;
+        _builtEcologyShift = shiftActive;
     }
 
     /// <summary>Marker of the cached map by index, clamped to the valid range.</summary>
@@ -690,8 +702,10 @@ public sealed class JournalOverlay : IDisposable
 
         ZoneMapLayout layout = _currentMap.Layout;
         int legendHeight = lineHeight * 2;
+        bool hasOmen = !string.IsNullOrWhiteSpace(_currentMap.OmenText);
+        int omenHeight = hasOmen ? lineHeight * 2 : 0;
         int mapTop = y + lineHeight;
-        int mapHeight = Math.Max(1, bottom - mapTop - legendHeight - HudRenderer.ScaleUi(4));
+        int mapHeight = Math.Max(1, bottom - mapTop - legendHeight - omenHeight - HudRenderer.ScaleUi(4));
         int mapWidth = panel.Width - (PanelPadding * 2);
         int cell = Math.Max(1, Math.Min(mapWidth / Math.Max(layout.Width, 1), mapHeight / Math.Max(layout.Height, 1)));
         int drawWidth = layout.Width * cell;
@@ -700,6 +714,21 @@ public sealed class JournalOverlay : IDisposable
         int mapY = mapTop + ((mapHeight - drawHeight) / 2);
 
         HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, _currentMap.ZoneName, x, y, _titleColor);
+
+        if (hasOmen)
+        {
+            UiTextLayout.DrawWrapped(
+                _spriteBatch!,
+                _pixel!,
+                _currentMap.OmenText,
+                x,
+                mapTop + mapHeight + HudRenderer.ScaleUi(2),
+                mapWidth,
+                lineHeight,
+                2,
+                0,
+                _labelColor);
+        }
         ReadOnlySpan<ZoneTile> tiles = layout.Tiles;
 
         for (int tileY = 0; tileY < layout.Height; tileY++)
@@ -852,8 +881,11 @@ public sealed class JournalOverlay : IDisposable
     private void EnsureMapSnapshotIfZoneChanged()
     {
         string zoneId = _transitions?.ActiveZoneId ?? string.Empty;
+        bool shiftActive = _ecology?.IsShiftActive(zoneId) == true;
 
-        if (!string.Equals(zoneId, _builtZoneId, StringComparison.OrdinalIgnoreCase) || _currentMap is null)
+        if (!string.Equals(zoneId, _builtZoneId, StringComparison.OrdinalIgnoreCase)
+            || shiftActive != _builtEcologyShift
+            || _currentMap is null)
         {
             EnsureMapSnapshot();
         }
@@ -1160,7 +1192,7 @@ public sealed class JournalOverlay : IDisposable
         return string.Empty;
     }
 
-    private MapSnapshot BuildMapSnapshot(ZoneDefinition zone, ZoneMapLayout layout)
+    private MapSnapshot BuildMapSnapshot(ZoneDefinition zone, ZoneMapLayout layout, bool shiftActive)
     {
         List<JournalMapMarker> markers = new();
 
@@ -1233,12 +1265,19 @@ public sealed class JournalOverlay : IDisposable
         }
 
         string zoneNameKey = "zone." + zone.Id;
+        string omenText = shiftActive
+            && zone.Ecology is not null
+            && !string.IsNullOrWhiteSpace(zone.Ecology.Shift.OmenKey)
+                ? Resolve(zone.Ecology.Shift.OmenKey)
+                : string.Empty;
+
         return new MapSnapshot(
             zone.Id,
             Resolve(zoneNameKey),
             layout,
             GetFloorColor(zone),
-            markers.ToArray());
+            markers.ToArray(),
+            omenText);
     }
 
     private bool IsPropDiscovered(ZonePropDefinition prop)
@@ -1353,6 +1392,7 @@ public sealed class JournalOverlay : IDisposable
         {
             _mapCache.Clear();
             _builtZoneId = string.Empty;
+            _builtEcologyShift = false;
             _currentMap = null;
 
             if (ActiveTab == JournalTab.Map)
@@ -1377,13 +1417,20 @@ public sealed class JournalOverlay : IDisposable
 
     private sealed class MapSnapshot
     {
-        public MapSnapshot(string zoneId, string zoneName, ZoneMapLayout layout, Color floorColor, JournalMapMarker[] markers)
+        public MapSnapshot(
+            string zoneId,
+            string zoneName,
+            ZoneMapLayout layout,
+            Color floorColor,
+            JournalMapMarker[] markers,
+            string omenText)
         {
             ZoneId = zoneId;
             ZoneName = zoneName;
             Layout = layout;
             FloorColor = floorColor;
             Markers = markers;
+            OmenText = omenText;
         }
 
         public string ZoneId { get; }
@@ -1395,5 +1442,7 @@ public sealed class JournalOverlay : IDisposable
         public Color FloorColor { get; }
 
         public JournalMapMarker[] Markers { get; }
+
+        public string OmenText { get; }
     }
 }

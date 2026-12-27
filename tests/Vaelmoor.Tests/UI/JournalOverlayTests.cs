@@ -166,6 +166,79 @@ public sealed class JournalOverlayTests
     }
 
     [Fact]
+    public void MapOmenAppearsOnlyWhileTheZoneEcologyShiftIsActive()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        ZoneMapLayout layout = CreateLayout();
+        ZoneDefinition baseZone = CreateZone();
+        ZoneDefinition zone = new()
+        {
+            Id = baseZone.Id,
+            Kind = baseZone.Kind,
+            MapPath = baseZone.MapPath,
+            GroundTextureKey = baseZone.GroundTextureKey,
+            WallTextureKey = baseZone.WallTextureKey,
+            AmbientAudioKey = baseZone.AmbientAudioKey,
+            BiomeTags = baseZone.BiomeTags,
+            BossEnemyId = baseZone.BossEnemyId,
+            EntryPoints = baseZone.EntryPoints,
+            Campfires = baseZone.Campfires,
+            Npcs = baseZone.Npcs,
+            Portals = baseZone.Portals,
+            Props = baseZone.Props,
+            Ecology = new ZoneEcologyDefinition
+            {
+                BaselineDominantFaction = EnemyArchetype.Human,
+                Shift = new ZoneEcologyShiftDefinition
+                {
+                    DominantFaction = EnemyArchetype.Beast,
+                    SpawnTableDelta = new Dictionary<EnemyArchetype, int> { [EnemyArchetype.Beast] = 20 },
+                    OmenKey = "ecology.testZone.omen",
+                    TransitionRule = new ZoneEcologyTransitionRule
+                    {
+                        Kind = ZoneEcologyTransitionKind.RunSeedRoll,
+                        ChancePercent = 100,
+                    },
+                },
+            },
+        };
+        Dictionary<string, ZoneDefinition> zones = new(StringComparer.OrdinalIgnoreCase) { [zone.Id] = zone };
+        ZoneEcologyService ecology = new(entities, zones, events);
+        ZoneTransitionService transitions = new(entities, events, zones, new Dictionary<string, EnemyDefinition>(), _ => layout, _ => { }, ecology: ecology);
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(player, new PlayerTagComponent());
+        Assert.True(transitions.LoadZone(zone.Id, "default", player));
+
+        LocalizationService localization = new(new Dictionary<string, string>
+        {
+            ["zone.TestZone"] = "Test Zone",
+            ["ecology.testZone.omen"] = "The pack has crossed the treeline and the camp smells of wet fur.",
+        });
+        JournalOverlay journal = new(
+            quests: null,
+            localization: localization,
+            zones: zones,
+            transitions: transitions,
+            props: null,
+            bestiary: null,
+            items: null,
+            entities: entities,
+            ecology: ecology);
+
+        journal.Open();
+        journal.SetTab(JournalTab.Map);
+        Assert.Equal("The pack has crossed the treeline and the camp smells of wet fur.", journal.MapOmenText);
+
+        ecology.SetShiftActive(zone.Id, active: false);
+        journal.Open();
+        journal.SetTab(JournalTab.Map);
+        Assert.Equal(string.Empty, journal.MapOmenText);
+        ecology.Dispose();
+    }
+
+    [Fact]
     public void QuestTabShowsLockedChainsAndResolvedBranchOutcome()
     {
         EntityManager entities = new();

@@ -71,6 +71,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private PauseMenuOverlay _pauseMenu = null!;
     private GameState _lastRoutedState = GameState.MainMenu;
     private RunTelemetry _telemetry = null!;
+    private ZoneEcologyService _ecology = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private WorldPropSystem _worldProps = null!;
     private LocalizationService _localization = null!;
@@ -207,6 +208,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _assets = new AssetManager(manifest, AssetManager.GetDefaultRawContentDirectory(), GraphicsDevice, Warn);
 
         _quests = new QuestService(_world.Entities, _world.Events, _questDefinitions, _enemies);
+        _ecology = new ZoneEcologyService(_world.Entities, _zones, _world.Events, _quests);
 
         // The zone service owns every wall, enemy, NPC, campfire and portal; VaelmoorGame only starts the first zone.
         _zoneTransitions = new ZoneTransitionService(
@@ -216,7 +218,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _enemies,
             ZoneTransitionService.CreatePngLayoutLoader(GraphicsDevice, Warn),
             Warn,
-            _quests);
+            _quests,
+            _ecology);
 
         if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, EntityManager.InvalidEntity))
         {
@@ -243,7 +246,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             worldProps: _worldProps,
             bestiary: _bestiary,
             telemetry: _telemetry,
-            events: _world.Events);
+            events: _world.Events,
+            ecology: _ecology);
 
         // Deterministic order lives in one shared pipeline: Input (polled in Update) -> AI -> Boss -> Stealth ->
         // Hallucination -> ActionState -> Movement -> Collision -> WorldProp -> Combat -> Defense -> Projectiles ->
@@ -348,7 +352,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _world.Entities,
             GraphicsDevice,
             _viewportManager,
-            vows: _vows);
+            vows: _vows,
+            ecology: _ecology);
 
         base.LoadContent();
     }
@@ -379,6 +384,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Unsubscribe<QuestCompletedEvent>(OnQuestCompleted);
         _world.Events.Unsubscribe<ShopOpenRequestedEvent>(OnShopRequested);
         _world.Events.Unsubscribe<CampaignVictoryEvent>(OnCampaignVictory);
+        _ecology.Dispose();
         _telemetry.Dispose();
         _save.Dispose();
         _mainMenu.Dispose();
@@ -909,6 +915,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _trialOfAsh.Reset();
         _worldProps.RestoreUnlockedShortcuts(null);
         _bestiary.RestoreKnowledge(null);
+        _ecology.ResetRun(unchecked((int)DateTime.UtcNow.Ticks));
         _lastCampfireZoneId = StartZoneId;
     }
 
