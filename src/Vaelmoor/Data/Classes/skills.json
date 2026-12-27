@@ -84,6 +84,106 @@
       "classId": "WitchHunter",
       "kind": "Passive",
       "maxRank": 2
+    },
+    {
+      "id": "VanguardBulwark",
+      "nameKey": "skill.vanguardBulwark.name",
+      "descriptionKey": "skill.vanguardBulwark.description",
+      "choiceKey": "skill.vanguardBulwark.choice",
+      "classId": "Vanguard",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "VanguardTier5Capstone",
+      "modifiers": [
+        { "stat": "MaxHealth", "valuePerRank": 30 },
+        { "stat": "MaxStamina", "valuePerRank": 10 },
+        { "stat": "StaminaRegenRate", "valuePerRank": 3 },
+        { "stat": "MoveSpeedPercent", "valuePerRank": -0.12 }
+      ]
+    },
+    {
+      "id": "VanguardRiposte",
+      "nameKey": "skill.vanguardRiposte.name",
+      "descriptionKey": "skill.vanguardRiposte.description",
+      "choiceKey": "skill.vanguardRiposte.choice",
+      "classId": "Vanguard",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "VanguardTier5Capstone",
+      "modifiers": [
+        { "stat": "Strength", "valuePerRank": 4 },
+        { "stat": "Dexterity", "valuePerRank": 2 },
+        { "stat": "MoveSpeedPercent", "valuePerRank": 0.06 },
+        { "stat": "MaxHealth", "valuePerRank": -20 }
+      ]
+    },
+    {
+      "id": "StalkerLongShadow",
+      "nameKey": "skill.stalkerLongShadow.name",
+      "descriptionKey": "skill.stalkerLongShadow.description",
+      "choiceKey": "skill.stalkerLongShadow.choice",
+      "classId": "Stalker",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "StalkerTier5Capstone",
+      "modifiers": [
+        { "stat": "MoveSpeedPercent", "valuePerRank": 0.12 },
+        { "stat": "StaminaRegenRate", "valuePerRank": 6 },
+        { "stat": "MaxHealth", "valuePerRank": -15 }
+      ]
+    },
+    {
+      "id": "StalkerBleedingStrikes",
+      "nameKey": "skill.stalkerBleedingStrikes.name",
+      "descriptionKey": "skill.stalkerBleedingStrikes.description",
+      "choiceKey": "skill.stalkerBleedingStrikes.choice",
+      "classId": "Stalker",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "StalkerTier5Capstone",
+      "modifiers": [
+        { "stat": "Strength", "valuePerRank": 5 },
+        { "stat": "Dexterity", "valuePerRank": 3 },
+        { "stat": "MoveSpeedPercent", "valuePerRank": -0.08 }
+      ]
+    },
+    {
+      "id": "WitchHunterSnapCombo",
+      "nameKey": "skill.witchHunterSnapCombo.name",
+      "descriptionKey": "skill.witchHunterSnapCombo.description",
+      "choiceKey": "skill.witchHunterSnapCombo.choice",
+      "classId": "WitchHunter",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "WitchHunterTier5Capstone",
+      "modifiers": [
+        { "stat": "Dexterity", "valuePerRank": 4 },
+        { "stat": "StaminaRegenRate", "valuePerRank": 5 },
+        { "stat": "MoveSpeedPercent", "valuePerRank": 0.05 },
+        { "stat": "MaxHealth", "valuePerRank": -15 }
+      ]
+    },
+    {
+      "id": "WitchHunterRangedUtility",
+      "nameKey": "skill.witchHunterRangedUtility.name",
+      "descriptionKey": "skill.witchHunterRangedUtility.description",
+      "choiceKey": "skill.witchHunterRangedUtility.choice",
+      "classId": "WitchHunter",
+      "kind": "Passive",
+      "maxRank": 1,
+      "tier": 5,
+      "exclusiveGroup": "WitchHunterTier5Capstone",
+      "modifiers": [
+        { "stat": "MaxStamina", "valuePerRank": 20 },
+        { "stat": "MaxHealth", "valuePerRank": 15 },
+        { "stat": "StaminaRegenRate", "valuePerRank": 5 },
+        { "stat": "Strength", "valuePerRank": -4 }
+      ]
     }
   ]
 }

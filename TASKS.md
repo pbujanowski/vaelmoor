@@ -154,7 +154,7 @@
 ## Phase 22: Depth Over Width — Run Modifiers, Builds & Completion Rewards
 - [x] **T22.1:** Run Vows (Risk/Reward Modifiers) & Ascension Tiers (data-only, save-persisted)
 - [x] **T22.2:** Relic Archetype Expansion (4 -> 8 Relics, 4 Authored Additions, reusing `icon_*` sprites)
-- [ ] **T22.3:** Skill Branch Choice (One Either/Or Capstone per Class at Tier 5)
+- [x] **T22.3:** Skill Branch Choice (One Either/Or Capstone per Class at Tier 5)
 - [ ] **T22.4:** Bestiary & Journal Completion Rewards (Per-Zone Boons + Authored Epilogue)
 
 ## Phase 23: Reactive World — Ecology, Consequences, Set-Pieces & Editorial Pass

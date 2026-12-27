@@ -202,6 +202,17 @@ public sealed class ProgressionSystem : ISystem, IDisposable
             return false;
         }
 
+        if (stats.Level < definition.Tier)
+        {
+            return false;
+        }
+
+        // Exclusive capstones are chosen once through ChooseSkillBranch, never as a linear skill-point unlock (T22.3).
+        if (!string.IsNullOrEmpty(definition.ExclusiveGroup))
+        {
+            return false;
+        }
+
         if (skills.UnspentSkillPoints <= 0)
         {
             return false;
@@ -233,6 +244,109 @@ public sealed class ProgressionSystem : ISystem, IDisposable
         }
 
         return skills.UnlockedSkills.TryGetValue(skillId, out int rank) ? rank : 0;
+    }
+
+    /// <summary>
+    /// Pending either/or capstone group of the entity (T22.3): the class reached the group's tier and no option of
+    /// the group is unlocked yet. Returns false when nothing is pending; groups are checked in a deterministic order.
+    /// </summary>
+    public bool TryGetPendingSkillBranch(int entityId, out SkillExclusiveGroup group)
+    {
+        group = null!;
+
+        if (!_stats.TryGet(entityId, out StatsComponent stats) || !_skills.TryGet(entityId, out SkillComponent skills))
+        {
+            return false;
+        }
+
+        IReadOnlyList<SkillExclusiveGroup> groups = _catalog.ExclusiveGroups;
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            SkillExclusiveGroup candidate = groups[i];
+
+            if (!string.Equals(stats.ClassId, candidate.ClassId, StringComparison.OrdinalIgnoreCase)
+                || stats.Level < candidate.Tier
+                || HasUnlockedMember(skills, candidate))
+            {
+                continue;
+            }
+
+            group = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves an exclusive capstone choice at the tier milestone (T22.3): unlocks the chosen option at rank one for
+    /// free, applies its modifiers and permanently locks the sibling option for this run. Returns false when the
+    /// entity is missing, the skill is not an available exclusive option, the tier is not reached or the group was
+    /// already decided.
+    /// </summary>
+    public bool ChooseSkillBranch(int entityId, string skillId)
+    {
+        if (string.IsNullOrWhiteSpace(skillId)
+            || !_entities.IsAlive(entityId)
+            || !_stats.Contains(entityId)
+            || !_skills.Contains(entityId)
+            || !_catalog.Skills.TryGetValue(skillId, out SkillDefinition? definition)
+            || string.IsNullOrEmpty(definition.ExclusiveGroup))
+        {
+            return false;
+        }
+
+        ref SkillComponent skills = ref _skills.Get(entityId);
+        ref StatsComponent stats = ref _stats.Get(entityId);
+
+        if (!IsAllowedForClass(in stats, definition) || stats.Level < definition.Tier)
+        {
+            return false;
+        }
+
+        if (!TryFindExclusiveGroup(definition.ExclusiveGroup, out SkillExclusiveGroup? group)
+            || !string.Equals(group.ClassId, stats.ClassId, StringComparison.OrdinalIgnoreCase)
+            || HasUnlockedMember(skills, group))
+        {
+            return false;
+        }
+
+        skills.UnlockedSkills[definition.Id] = 1;
+        ApplySkillModifiers(entityId, ref stats, definition);
+        return true;
+    }
+
+    private bool TryFindExclusiveGroup(string groupId, out SkillExclusiveGroup group)
+    {
+        IReadOnlyList<SkillExclusiveGroup> groups = _catalog.ExclusiveGroups;
+
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (string.Equals(groups[i].GroupId, groupId, StringComparison.OrdinalIgnoreCase))
+            {
+                group = groups[i];
+                return true;
+            }
+        }
+
+        group = null!;
+        return false;
+    }
+
+    private static bool HasUnlockedMember(in SkillComponent skills, SkillExclusiveGroup group)
+    {
+        IReadOnlyList<SkillDefinition> options = group.Options;
+
+        for (int i = 0; i < options.Count; i++)
+        {
+            if (skills.UnlockedSkills.TryGetValue(options[i].Id, out int rank) && rank > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnEntityDied(EntityDiedEvent evt)

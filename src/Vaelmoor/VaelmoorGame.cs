@@ -655,9 +655,36 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _world.Update(dt);
+
+        if (TryOpenPendingSkillBranch())
+        {
+            _renderer.Update(dt);
+            return;
+        }
+
         _renderer.Update(dt);
         _hud.Update(dt, _input);
         _save.OnboardingStep = _hud.OnboardingStep;
+    }
+
+    /// <summary>Opens the tier-5 either/or capstone prompt when the player has an undecided exclusive group (T22.3).</summary>
+    private bool TryOpenPendingSkillBranch()
+    {
+        if (_interaction.Dialogue.IsVisible)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<int> players = _world.Entities.GetPool<PlayerTagComponent>().Entities;
+
+        if (players.Length == 0)
+        {
+            return false;
+        }
+
+        int player = players[0];
+        return _progression.TryGetPendingSkillBranch(player, out SkillExclusiveGroup group)
+            && _interaction.ShowSkillBranchPrompt(player, group);
     }
 
     /// <summary>Applies the main menu choice (T8.6) through the game state manager.</summary>
