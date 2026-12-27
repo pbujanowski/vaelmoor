@@ -119,6 +119,7 @@ public sealed class StealthSystem : ISystem
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly InputService _input;
     private readonly EventBus? _events;
+    private readonly BestiaryService? _bestiary;
     private float _lanternBurnAccumulator;
 
     /// <summary>
@@ -130,7 +131,8 @@ public sealed class StealthSystem : ISystem
         InputService input,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         EventBus? events = null,
-        IReadOnlyDictionary<string, RelicDefinition>? relics = null)
+        IReadOnlyDictionary<string, RelicDefinition>? relics = null,
+        BestiaryService? bestiary = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -153,6 +155,7 @@ public sealed class StealthSystem : ISystem
         _relics = relics ?? RelicCatalog.Default;
         _input = input;
         _events = events;
+        _bestiary = bestiary;
     }
 
     public void Update(float dt)
@@ -285,10 +288,16 @@ public sealed class StealthSystem : ISystem
 
         ref StatsComponent stats = ref _stats.Get(player);
         float drain = LanternFuelDrainPerSecond * dt;
+        float efficiency = stats.LanternFuelEfficiencyMultiplier;
 
-        if (stats.LanternFuelEfficiencyMultiplier > 0f)
+        if (_bestiary is not null && _zones.TryGet(player, out ZoneComponent fuelZone))
         {
-            drain /= stats.LanternFuelEfficiencyMultiplier;
+            efficiency *= _bestiary.GetZoneLanternFuelEfficiencyMultiplier(fuelZone.ZoneId);
+        }
+
+        if (efficiency > 0f)
+        {
+            drain /= efficiency;
         }
 
         if (RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition relic)
@@ -545,7 +554,14 @@ public sealed class StealthSystem : ISystem
 
         if (stealth.IsLanternLit)
         {
-            dread -= DreadDecayPerSecond * dt;
+            float decay = DreadDecayPerSecond;
+
+            if (_bestiary is not null && _zones.TryGet(player, out ZoneComponent litZone))
+            {
+                decay *= _bestiary.GetZoneLanternDreadDecayMultiplier(litZone.ZoneId);
+            }
+
+            dread -= decay * dt;
         }
         else if (IsDarkZone(player))
         {
@@ -564,6 +580,16 @@ public sealed class StealthSystem : ISystem
             if (_stats.Contains(player))
             {
                 rise *= MathF.Max(_stats.Get(player).DreadAccumulationMultiplier, 0f);
+            }
+
+            if (_bestiary is not null && _zones.TryGet(player, out ZoneComponent darkZone))
+            {
+                rise *= _bestiary.GetZoneDreadRiseMultiplier(darkZone.ZoneId);
+
+                if (stats.LanternFuel <= 0f)
+                {
+                    rise *= _bestiary.GetZoneDryLanternDreadMultiplier(darkZone.ZoneId);
+                }
             }
 
             if (RelicCatalog.TryGetEquipped(_relics, _inventories, player, out RelicDefinition dreadRelic)

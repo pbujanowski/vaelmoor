@@ -39,9 +39,11 @@ public sealed class BestiaryOverlay : IDisposable
     private string _hintLabel = string.Empty;
     private string _unknownLabel = string.Empty;
     private string _tierLabel = string.Empty;
-    private string _backstabLabel = string.Empty;
-    private string _guardBreakLabel = string.Empty;
-    private string _dreadLabel = string.Empty;
+    private string _boonLabel = string.Empty;
+    private string _boonLockedLabel = string.Empty;
+    private string _boonProgressLabel = string.Empty;
+    private string _boonCountLabel = string.Empty;
+    private string _epilogueLabel = string.Empty;
     private float _selectionRepeatTimer;
     private int _scrollOffset;
 
@@ -85,6 +87,21 @@ public sealed class BestiaryOverlay : IDisposable
 
     /// <summary>Largest valid pixel scroll offset of the detail pane, updated on draw (T14.5).</summary>
     public int MaxScrollOffset { get; private set; }
+
+    /// <summary>Number of zone completion boons unlocked in the tracked save (T22.4).</summary>
+    public int UnlockedZoneRewardCount => _bestiary?.UnlockedZoneRewardCount ?? 0;
+
+    /// <summary>Total number of zone completion boons defined in data (T22.4).</summary>
+    public int ZoneRewardCount => _bestiary?.ZoneRewards.Count ?? 0;
+
+    /// <summary>True once the global bestiary epilogue is unlocked (T22.4).</summary>
+    public bool IsEpilogueUnlocked => _bestiary?.IsEpilogueUnlocked ?? false;
+
+    /// <summary>Localized display name of the selected archetype's zone boon, or empty when unavailable.</summary>
+    public string SelectedZoneBoonName => GetSelectedZoneBoonName();
+
+    /// <summary>Localized description of the selected archetype's zone boon, or empty when unavailable.</summary>
+    public string SelectedZoneBoonDescription => GetSelectedZoneBoonDescription();
 
     /// <summary>Width of the wrapped detail pane for a panel of <paramref name="panelWidth"/> layout units.</summary>
     public static int GetDetailPaneWidth(int panelWidth)
@@ -295,33 +312,22 @@ public sealed class BestiaryOverlay : IDisposable
         string light = tier >= BestiaryService.Tier2Threshold
             ? _localization?.Get(entry.LightReactionKey) ?? entry.LightReactionKey
             : string.Empty;
-        string bonusLabel = string.Empty;
-        string bonusPrefix = string.Empty;
-
-        if (tier >= BestiaryService.Tier3Threshold)
-        {
-            if (entry.BackstabDamageBonus > 0f)
-            {
-                bonusPrefix = "+" + (int)MathF.Round(entry.BackstabDamageBonus * 100f) + "% ";
-                bonusLabel = _backstabLabel;
-            }
-            else if (entry.GuardBreakBonus > 0f)
-            {
-                bonusPrefix = "+" + (int)MathF.Round(entry.GuardBreakBonus * 100f) + "% ";
-                bonusLabel = _guardBreakLabel;
-            }
-            else if (entry.DreadGainMultiplier < 1f)
-            {
-                bonusPrefix = "-" + (int)MathF.Round((1f - entry.DreadGainMultiplier) * 100f) + "% ";
-                bonusLabel = _dreadLabel;
-            }
-        }
+        BestiaryZoneRewardDefinition? reward = _bestiary.GetZoneRewardForArchetype(archetypeId);
+        bool boonUnlocked = reward is not null && _bestiary.IsZoneRewardUnlocked(reward.ZoneId);
+        string boonName = reward is null ? string.Empty : _localization?.Get(reward.NameKey) ?? reward.NameKey;
+        string boonDesc = reward is null ? string.Empty : _localization?.Get(reward.DescriptionKey) ?? reward.DescriptionKey;
+        string boonHeader = boonUnlocked ? _boonLabel : _boonLockedLabel;
+        int mastered = reward is null ? 0 : _bestiary.GetZoneMasteredCount(reward.ZoneId);
+        int archetypeTotal = reward is null ? 0 : _bestiary.GetZoneArchetypeCount(reward.ZoneId);
 
         int width = detail.Width;
-        int prefixWidth = HudRenderer.MeasureTextWidth(bonusPrefix);
-        int lines = CountWrapped(lore, width) + CountWrapped(light, width);
-        int bonusWidth = Math.Max(1, width - prefixWidth);
-        lines += CountWrapped(bonusLabel, bonusWidth);
+        int lines = CountWrapped(lore, width)
+            + CountWrapped(light, width)
+            + CountWrapped(boonHeader, width)
+            + CountWrapped(boonName, width)
+            + CountWrapped(boonDesc, width)
+            + 1
+            + (_bestiary.IsEpilogueUnlocked ? 1 : 0);
         int contentHeight = lines * lineHeight;
         MaxScrollOffset = UiTextLayout.MaxScrollOffset(contentHeight, detail.Height);
         _scrollOffset = UiTextLayout.ClampScroll(_scrollOffset, contentHeight, detail.Height);
@@ -336,34 +342,32 @@ public sealed class BestiaryOverlay : IDisposable
             y = DrawWrappedText(light, detail.X, y, width, lineHeight, detail, _hintColor);
         }
 
-        if (bonusLabel.Length > 0)
+        if (reward is not null)
         {
-            TextLineSlice first = FirstSlice(bonusLabel, bonusWidth);
+            y += lineHeight;
+            y = DrawWrappedText(boonHeader, detail.X, y, width, lineHeight, detail, _hintColor);
+
+            if (boonUnlocked)
+            {
+                y = DrawWrappedText(boonName, detail.X, y, width, lineHeight, detail, _labelColor);
+            }
+
+            y = DrawWrappedText(boonDesc, detail.X, y, width, lineHeight, detail, _hintColor);
 
             if (y + lineHeight > detail.Y && y < detail.Bottom)
             {
-                DrawLabel(bonusPrefix, detail.X, y, _labelColor);
-
-                if (first.Length > 0)
-                {
-                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, bonusLabel, first.Start, first.Length, detail.X + prefixWidth, y, _labelColor);
-                }
+                int rowX = DrawLabel(_boonProgressLabel, detail.X, y, _hintColor);
+                rowX = DrawNumber(mastered, rowX + HudRenderer.ScaleUi(8), y, _labelColor);
+                rowX = DrawLabel(_boonCountLabel, rowX, y, _hintColor);
+                DrawNumber(archetypeTotal, rowX, y, _labelColor);
             }
 
             y += lineHeight;
-            Span<TextLineSlice> rest = stackalloc TextLineSlice[32];
-            int restCount = UiTextLayout.WrapText(bonusLabel, width, 1f, rest);
+        }
 
-            for (int i = 1; i < restCount && i < rest.Length; i++)
-            {
-                if (y + lineHeight > detail.Y && y < detail.Bottom)
-                {
-                    TextLineSlice slice = rest[i];
-                    HudRenderer.DrawOverlayText(_spriteBatch!, _pixel!, bonusLabel, slice.Start, slice.Length, detail.X, y, _labelColor);
-                }
-
-                y += lineHeight;
-            }
+        if (_bestiary.IsEpilogueUnlocked)
+        {
+            DrawWrappedText(_epilogueLabel, detail.X, y, width, lineHeight, detail, _labelColor);
         }
     }
 
@@ -420,9 +424,35 @@ public sealed class BestiaryOverlay : IDisposable
         _hintLabel = _localization.Get("hud.bestiary.hint");
         _unknownLabel = _localization.Get("hud.bestiary.unknown");
         _tierLabel = _localization.Get("hud.bestiary.tier");
-        _backstabLabel = _localization.Get("hud.bestiary.backstab");
-        _guardBreakLabel = _localization.Get("hud.bestiary.guardBreak");
-        _dreadLabel = _localization.Get("hud.bestiary.dread");
+        _boonLabel = _localization.Get("hud.bestiary.boon");
+        _boonLockedLabel = _localization.Get("hud.bestiary.boonLocked");
+        _boonProgressLabel = _localization.Get("hud.bestiary.boonProgress");
+        _boonCountLabel = _localization.Get("hud.bestiary.boonCount");
+        _epilogueLabel = _localization.Get("hud.bestiary.epilogue");
+    }
+
+    private string GetSelectedZoneBoonName()
+    {
+        if (_bestiary is null || _archetypeIds.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        string archetypeId = _archetypeIds[Math.Clamp(SelectedIndex, 0, _archetypeIds.Length - 1)];
+        BestiaryZoneRewardDefinition? reward = _bestiary.GetZoneRewardForArchetype(archetypeId);
+        return reward is null ? string.Empty : _localization?.Get(reward.NameKey) ?? reward.NameKey;
+    }
+
+    private string GetSelectedZoneBoonDescription()
+    {
+        if (_bestiary is null || _archetypeIds.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        string archetypeId = _archetypeIds[Math.Clamp(SelectedIndex, 0, _archetypeIds.Length - 1)];
+        BestiaryZoneRewardDefinition? reward = _bestiary.GetZoneRewardForArchetype(archetypeId);
+        return reward is null ? string.Empty : _localization?.Get(reward.DescriptionKey) ?? reward.DescriptionKey;
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)

@@ -890,6 +890,14 @@ public sealed class JournalOverlay : IDisposable
             }
         }
 
+        // Global bestiary completion unlocks the authored closing epilogue in the Lore tab (T22.4).
+        if (_bestiary is not null && _bestiary.IsEpilogueUnlocked && !keys.Contains("bestiary.epilogue", StringComparer.OrdinalIgnoreCase))
+        {
+            keys.Add("bestiary.epilogue");
+            titles.Add(Resolve(_bestiary.EpilogueTitleKey));
+            bodies.Add(Resolve(_bestiary.EpilogueTextKey));
+        }
+
         for (int i = 0; i < _zoneArray.Length; i++)
         {
             ZoneDefinition zone = _zoneArray[i];

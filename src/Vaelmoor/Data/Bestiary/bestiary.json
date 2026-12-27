@@ -1,14 +1,59 @@
 {
   "bestiary": [
-    { "id": "DireWolf", "loreTextKey": "bestiary.direWolf.lore", "lightReactionKey": "bestiary.direWolf.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "CursedStag", "loreTextKey": "bestiary.cursedStag.lore", "lightReactionKey": "bestiary.cursedStag.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "Cultist", "loreTextKey": "bestiary.cultist.lore", "lightReactionKey": "bestiary.cultist.light", "backstabDamageBonus": 0.1, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "DeserterBandit", "loreTextKey": "bestiary.deserterBandit.lore", "lightReactionKey": "bestiary.deserterBandit.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 },
-    { "id": "MireGhoul", "loreTextKey": "bestiary.mireGhoul.lore", "lightReactionKey": "bestiary.mireGhoul.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 0.8, "guardBreakBonus": 0.0 },
-    { "id": "SwampLurker", "loreTextKey": "bestiary.swampLurker.lore", "lightReactionKey": "bestiary.swampLurker.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "BoneShieldbearer", "loreTextKey": "bestiary.boneShieldbearer.lore", "lightReactionKey": "bestiary.boneShieldbearer.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.2 },
-    { "id": "TheMireSovereign", "loreTextKey": "bestiary.mireSovereign.lore", "lightReactionKey": "bestiary.mireSovereign.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.0 },
-    { "id": "CryptWarden", "loreTextKey": "bestiary.cryptWarden.lore", "lightReactionKey": "bestiary.cryptWarden.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 },
-    { "id": "AshenInquisitor", "loreTextKey": "bestiary.ashenInquisitor.lore", "lightReactionKey": "bestiary.ashenInquisitor.light", "backstabDamageBonus": 0.0, "dreadGainMultiplier": 1.0, "guardBreakBonus": 0.15 }
+    { "id": "DireWolf", "loreTextKey": "bestiary.direWolf.lore", "lightReactionKey": "bestiary.direWolf.light" },
+    { "id": "CursedStag", "loreTextKey": "bestiary.cursedStag.lore", "lightReactionKey": "bestiary.cursedStag.light" },
+    { "id": "Cultist", "loreTextKey": "bestiary.cultist.lore", "lightReactionKey": "bestiary.cultist.light" },
+    { "id": "DeserterBandit", "loreTextKey": "bestiary.deserterBandit.lore", "lightReactionKey": "bestiary.deserterBandit.light" },
+    { "id": "MireGhoul", "loreTextKey": "bestiary.mireGhoul.lore", "lightReactionKey": "bestiary.mireGhoul.light" },
+    { "id": "SwampLurker", "loreTextKey": "bestiary.swampLurker.lore", "lightReactionKey": "bestiary.swampLurker.light" },
+    { "id": "BoneShieldbearer", "loreTextKey": "bestiary.boneShieldbearer.lore", "lightReactionKey": "bestiary.boneShieldbearer.light" },
+    { "id": "TheMireSovereign", "loreTextKey": "bestiary.mireSovereign.lore", "lightReactionKey": "bestiary.mireSovereign.light" },
+    { "id": "CryptWarden", "loreTextKey": "bestiary.cryptWarden.lore", "lightReactionKey": "bestiary.cryptWarden.light" },
+    { "id": "AshenInquisitor", "loreTextKey": "bestiary.ashenInquisitor.lore", "lightReactionKey": "bestiary.ashenInquisitor.light" },
+    { "id": "VoidShepherd", "loreTextKey": "bestiary.voidShepherd.lore", "lightReactionKey": "bestiary.voidShepherd.light" }
+  ],
+  "epilogueTitleKey": "bestiary.epilogue.title",
+  "epilogueTextKey": "bestiary.epilogue.body",
+  "zoneRewards": [
+    {
+      "zoneId": "CursedWoods",
+      "boonId": "HollowwoodVigil",
+      "nameKey": "bestiary.boon.hollowwoodVigil.name",
+      "descriptionKey": "bestiary.boon.hollowwoodVigil.desc",
+      "archetypeIds": [ "DireWolf", "CursedStag", "DeserterBandit", "Cultist" ],
+      "dryLanternDreadMultiplier": 0.5
+    },
+    {
+      "zoneId": "AshSwamp",
+      "boonId": "MireTempered",
+      "nameKey": "bestiary.boon.mireTempered.name",
+      "descriptionKey": "bestiary.boon.mireTempered.desc",
+      "archetypeIds": [ "MireGhoul", "SwampLurker", "TheMireSovereign" ],
+      "monsterDamageMultiplier": 1.15
+    },
+    {
+      "zoneId": "SunkenCatacombs",
+      "boonId": "CryptWickBurn",
+      "nameKey": "bestiary.boon.cryptWickBurn.name",
+      "descriptionKey": "bestiary.boon.cryptWickBurn.desc",
+      "archetypeIds": [ "BoneShieldbearer", "CryptWarden" ],
+      "lanternFuelEfficiencyMultiplier": 1.2
+    },
+    {
+      "zoneId": "CharredAbbey",
+      "boonId": "EmberLitCalm",
+      "nameKey": "bestiary.boon.emberLitCalm.name",
+      "descriptionKey": "bestiary.boon.emberLitCalm.desc",
+      "archetypeIds": [ "AshenInquisitor" ],
+      "lanternDreadDecayMultiplier": 1.25
+    },
+    {
+      "zoneId": "BlackmireBastion",
+      "boonId": "VoidWardedMind",
+      "nameKey": "bestiary.boon.voidWardedMind.name",
+      "descriptionKey": "bestiary.boon.voidWardedMind.desc",
+      "archetypeIds": [ "VoidShepherd" ],
+      "dreadRiseMultiplier": 0.75
+    }
   ]
 }
