@@ -91,6 +91,7 @@ public sealed class JournalOverlay : IDisposable
     private readonly ZoneTransitionService? _transitions;
     private readonly WorldPropSystem? _props;
     private readonly BestiaryService? _bestiary;
+    private readonly VowRunState? _vows;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly ComponentPool<TransformComponent>? _transforms;
     private readonly ComponentPool<PlayerTagComponent>? _players;
@@ -146,13 +147,15 @@ public sealed class JournalOverlay : IDisposable
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         EntityManager? entities = null,
         GraphicsDevice? graphicsDevice = null,
-        ViewportManager? viewportManager = null)
+        ViewportManager? viewportManager = null,
+        VowRunState? vows = null)
     {
         _quests = quests;
         _localization = localization;
         _transitions = transitions;
         _props = props;
         _bestiary = bestiary;
+        _vows = vows;
         _items = items;
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
@@ -859,6 +862,33 @@ public sealed class JournalOverlay : IDisposable
     private void RebuildLoreCache()
     {
         List<string> keys = new();
+        List<string> titles = new();
+        List<string> bodies = new();
+
+        // Active Run Vows are listed in the existing Lore layout: name as title and the authored flavor as body (T22.1).
+        if (_vows is not null)
+        {
+            IReadOnlyList<string> activeVows = _vows.ActiveVowIds;
+
+            for (int i = 0; i < activeVows.Count; i++)
+            {
+                if (!VowCatalog.TryGet(null, activeVows[i], out VowDefinition vow))
+                {
+                    continue;
+                }
+
+                string vowKey = "vow." + vow.Id;
+
+                if (keys.Contains(vowKey, StringComparer.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                keys.Add(vowKey);
+                titles.Add(Resolve(vow.NameKey));
+                bodies.Add(Resolve(vow.FlavorKey));
+            }
+        }
 
         for (int i = 0; i < _zoneArray.Length; i++)
         {
@@ -881,25 +911,16 @@ public sealed class JournalOverlay : IDisposable
                 if (!keys.Contains(prop.LoreKey, StringComparer.OrdinalIgnoreCase))
                 {
                     keys.Add(prop.LoreKey);
+                    titles.Add(Resolve(prop.LoreKey + ".title"));
+                    bodies.Add(Resolve(prop.LoreKey + ".body"));
                 }
             }
         }
 
-        int count = keys.Count;
-        string[] keyArray = count == 0 ? Array.Empty<string>() : keys.ToArray();
-        string[] titles = count == 0 ? Array.Empty<string>() : new string[count];
-        string[] bodies = count == 0 ? Array.Empty<string>() : new string[count];
-
-        for (int i = 0; i < count; i++)
-        {
-            titles[i] = Resolve(keyArray[i] + ".title");
-            bodies[i] = Resolve(keyArray[i] + ".body");
-        }
-
-        _loreKeys = keyArray;
-        _loreTitles = titles;
-        _loreBodies = bodies;
-        _loreSelectedIndex = count == 0 ? 0 : Math.Clamp(_loreSelectedIndex, 0, count - 1);
+        _loreKeys = keys.Count == 0 ? Array.Empty<string>() : keys.ToArray();
+        _loreTitles = titles.Count == 0 ? Array.Empty<string>() : titles.ToArray();
+        _loreBodies = bodies.Count == 0 ? Array.Empty<string>() : bodies.ToArray();
+        _loreSelectedIndex = keys.Count == 0 ? 0 : Math.Clamp(_loreSelectedIndex, 0, keys.Count - 1);
     }
 
     private bool IsLoreDiscovered(ZonePropDefinition prop)

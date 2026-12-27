@@ -90,6 +90,11 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, ShopDefinition> _shops = new Dictionary<string, ShopDefinition>();
     private UpgradeCatalog _upgrades = UpgradeCatalog.Empty;
     private SkillCatalog _skills = SkillCatalog.Empty;
+    private VowRunState _vows = new();
+
+    // True when the next spawned player starts a brand-new snapshot whose stats do not carry the vow effects yet
+    // (fresh run or an Ashen Pilgrimage start). A continued save already stores them in its stat block (T22.1).
+    private bool _pendingApplyVows;
 
     // The player entity is created on the first Playing frame, once the class picker decided the class.
     private PlayerClass? _spawnedClass;
@@ -189,6 +194,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _items = ItemLoader.LoadItems(Warn);
         _shops = ShopService.LoadShops(Warn);
         _upgrades = UpgradeCatalog.Load(Warn);
+        _vows = new VowRunState(VowLoader.LoadVows(Warn));
         _localization = LocalizationService.Load(
             Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
             _settings.LanguageCode,
@@ -341,7 +347,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _items,
             _world.Entities,
             GraphicsDevice,
-            _viewportManager);
+            _viewportManager,
+            vows: _vows);
 
         base.LoadContent();
     }
@@ -693,6 +700,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.PlayerGender = data.Gender == CharacterGender.Female ? CharacterGender.Female : CharacterGender.Male;
         _save.AppearanceVariant = PlayerProfileRules.ClampVariant(data.AppearanceVariant);
         _pendingSave = data;
+        _pendingApplyVows = false;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)savedClass);
     }
@@ -704,7 +712,10 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.PlayerGender = _mainMenu.SelectedGender;
         _save.AppearanceVariant = _mainMenu.SelectedAppearanceVariant - 1;
         _save.ActiveSlotId = SaveService.CreateNewSlotId();
+        _save.ActiveVowIds = new List<string>(_mainMenu.SelectedVowIds);
+        _save.AscensionTier = 0;
         _pendingSave = null;
+        _pendingApplyVows = true;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)playerClass);
     }
@@ -731,6 +742,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _pendingSave = next;
+        _pendingApplyVows = true;
         _zoneReloadRequired = true;
         _states.TrySelectClass((int)savedClass);
     }
@@ -772,6 +784,12 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
                 _zoneTransitions.NewGamePlusCycle = _save.NewGamePlusCycle;
                 _telemetry.NewGamePlusCycle = _save.NewGamePlusCycle;
+                SyncVowRuntime();
+
+                if (_pendingApplyVows)
+                {
+                    ApplyVowPlayerStats(player);
+                }
             }
             else
             {
@@ -779,10 +797,14 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             }
 
             _pendingSave = null;
+            _pendingApplyVows = false;
         }
         else
         {
             ResetFreshRun();
+            SyncVowRuntime();
+            ApplyVowPlayerStats(player);
+            _pendingApplyVows = false;
         }
 
         _hud.SetOnboardingStep(_save.OnboardingStep);
@@ -803,6 +825,50 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _camera.SnapTo(spawnPosition);
     }
 
+    /// <summary>
+    /// Pushes the active Run Vows onto the runtime systems that read them: enemy spawns, relic drop chance and
+    /// the campfire rest cost (T22.1). The vow state is recomputed only here, so per-frame reads stay allocation-free.
+    /// </summary>
+    private void SyncVowRuntime()
+    {
+        _vows.SetActiveVows(_save.ActiveVowIds);
+        VowEffects effects = _vows.GetEffects();
+        _zoneTransitions.VowEffects = effects;
+        _loot.RelicDropChanceBonus = effects.RelicDropChanceBonus;
+        _campfire.RestGoldCost = effects.CampfireRestGoldCost;
+    }
+
+    /// <summary>Applies the one-time player stat effects of the active Run Vows (T22.1).</summary>
+    private void ApplyVowPlayerStats(int player)
+    {
+        ComponentPool<StatsComponent> statsPool = _world.Entities.GetPool<StatsComponent>();
+
+        if (!statsPool.TryGet(player, out _))
+        {
+            return;
+        }
+
+        VowEffects effects = _vows.GetEffects();
+        ref StatsComponent stats = ref statsPool.Get(player);
+
+        if (effects.MinDreadFloor > 0f)
+        {
+            stats.MinDreadFloor = MathF.Max(stats.MinDreadFloor, effects.MinDreadFloor);
+            stats.CurrentDread = MathF.Max(stats.CurrentDread, stats.MinDreadFloor);
+        }
+
+        if (effects.LanternFuelEfficiencyMultiplier > 0f && effects.LanternFuelEfficiencyMultiplier != 1f)
+        {
+            stats.LanternFuelEfficiencyMultiplier = MathF.Max(stats.LanternFuelEfficiencyMultiplier, 0.001f)
+                * effects.LanternFuelEfficiencyMultiplier;
+        }
+
+        if (effects.LanternStartsDry)
+        {
+            stats.LanternFuel = 0f;
+        }
+    }
+
     /// <summary>Clears run-scoped progress for a fresh campaign started from the class picker (T8.5).</summary>
     private void ResetFreshRun()
     {
@@ -810,6 +876,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _telemetry.NewGamePlusCycle = 0;
         _zoneTransitions.NewGamePlusCycle = 0;
         _save.NewGamePlusCycle = 0;
+        _save.AscensionTier = 0;
         _save.ResetOnboarding();
         _quests.ResetProgress();
         _trialOfAsh.Reset();
@@ -1240,6 +1307,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _hud.SetOnboardingStep(_save.OnboardingStep);
             _zoneTransitions.NewGamePlusCycle = next.NewGamePlusCycle;
             _telemetry.NewGamePlusCycle = next.NewGamePlusCycle;
+            SyncVowRuntime();
+            ApplyVowPlayerStats(player);
             _lastCampfireZoneId = StartZoneId;
 
             if (!_zoneTransitions.LoadZone(StartZoneId, DefaultEntryTag, player))

@@ -883,7 +883,8 @@ public static class ZoneLoaderService
         Random? random = null,
         Action<string>? warningSink = null,
         int newGamePlusCycle = 0,
-        bool allowBoss = true)
+        bool allowBoss = true,
+        VowEffects vowEffects = default)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -960,7 +961,7 @@ public static class ZoneLoaderService
                 case ZoneSpawnKind.Enemy:
                     if (i == bossSpawnIndex && bossDefinition is not null)
                     {
-                        DataLoader.SpawnEnemy(entities, bossDefinition, spawn.Position, newGamePlusCycle);
+                        DataLoader.SpawnEnemy(entities, bossDefinition, spawn.Position, newGamePlusCycle, vowEffects: vowEffects);
                         enemyCount++;
                         break;
                     }
@@ -972,7 +973,7 @@ public static class ZoneLoaderService
                     }
 
                     EnemyDefinition definition = PickWeighted(candidates, zone, rng);
-                    spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position, newGamePlusCycle));
+                    spawnedEnemies.Add(DataLoader.SpawnEnemy(entities, definition, spawn.Position, newGamePlusCycle, vowEffects: vowEffects));
                     enemyCount++;
                     break;
 

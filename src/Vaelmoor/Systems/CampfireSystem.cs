@@ -32,6 +32,7 @@ public sealed class CampfireSystem : ISystem
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<CampfireComponent> _campfires;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly InputService _input;
     private readonly EventBus _events;
 
@@ -48,7 +49,11 @@ public sealed class CampfireSystem : ISystem
         _players = entities.GetPool<PlayerTagComponent>();
         _campfires = entities.GetPool<CampfireComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _inventories = entities.GetPool<InventoryComponent>();
     }
+
+    /// <summary>Gold paid to rest at a campfire (T22.1); zero by default and raised by the Ashen Oath vow.</summary>
+    public int RestGoldCost { get; set; }
 
     /// <summary>Campfire the player rested at last; <see cref="EntityManager.InvalidEntity"/> when none.</summary>
     public int LastRestedCampfire { get; private set; } = EntityManager.InvalidEntity;
@@ -78,6 +83,11 @@ public sealed class CampfireSystem : ISystem
             TransformComponent transform = _transforms.Get(player);
 
             if (!TryFindCampfire(transform.Position, transform.FacingDirection, out int campfire))
+            {
+                continue;
+            }
+
+            if (!TryPayRestCost(player))
             {
                 continue;
             }
@@ -153,6 +163,23 @@ public sealed class CampfireSystem : ISystem
         }
 
         return nearestCampfire != EntityManager.InvalidEntity;
+    }
+
+    /// <summary>Charges the rest gold cost, if any; returns false when the player cannot afford it.</summary>
+    private bool TryPayRestCost(int player)
+    {
+        if (RestGoldCost <= 0)
+        {
+            return true;
+        }
+
+        if (!_inventories.TryGet(player, out InventoryComponent inventory) || inventory.Gold < RestGoldCost)
+        {
+            return false;
+        }
+
+        inventory.Gold -= RestGoldCost;
+        return true;
     }
 
     private bool IsDead(int entity)

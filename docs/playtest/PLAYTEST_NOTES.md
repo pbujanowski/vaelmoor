@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T22.1 — Run Vows (4 Handcrafted Risk/Reward Modifiers) & Ascension Tiers
+- **Task/PR:** T22.1
+- **What the player should feel or remember:** The run starts with a spoken promise, not a slider. *Unlit Pilgrim* trades sight for coin and relic luck; *Dreadbound* keeps the whisper close for relic drops; *Bloodprice* buys faster growth with harder blows; *Ashen Oath* turns every campfire rest into a toll paid by a doubled boss purse.
+- **Player decision it changes (or lantern/dread link):** Each vow pushes a real playstyle choice on the lantern↔dread axis. Unlit Pilgrim makes a dry lantern the opening move and forces oil budgeting against stealth; Dreadbound sets a Dread floor of 50 so resting never fully calms the meter; Bloodprice raises the cost of every trade blow; Ashen Oath makes campfire rests a gold decision and rewards boss hunting.
+- **Evidence (manual run / test name / telemetry):** `VowsTests` (modifier math, save/load roundtrip, NG+ tier mapping, en/pl parity, flavor sentence counts, zero-allocation query), `ShippedVowsCarryExactAuthoredNumbers`, `NewGamePlusTierEnablesVowsAtOrBelowTheCycle`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual run at NG+ cycle 2 and a fresh run with Unlit Pilgrim to check that the dry lantern opening and the 25-gold rest toll read clearly in the HUD.
+
 ### T21.3 — Camp Trial of Ash (Boss Rush Arena)
 - **Task/PR:** T21.3
 - **What the player should feel or remember:** The Ashen Brazier beside the camp asks a plain question: is the build ready? It replays only bosses already broken in this pilgrimage, in the order the campaign broke them, with no coin and no XP on the line. Victory drops the player back beside the brazier, so a bad parry costs time, not progress.

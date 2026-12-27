@@ -524,5 +524,22 @@
   "menu.saves.load": "Wczytaj",
   "menu.saves.delete": "Usuń",
   "menu.saves.confirmDelete": "Usunąć tę pielgrzymkę?",
-  "menu.saves.slotSummary": "{0}  {1}  Poz. {2}  {3}  {4}  NG+ {5}"
+  "menu.saves.slotSummary": "{0}  {1}  Poz. {2}  {3}  {4}  NG+ {5}",
+  "menu.vowSelect.title": "WYBIERZ PRZYSIĘGI",
+  "menu.vowSelect.hint": "W/S: Wybór  Enter/A: Przełącz lub Zacznij  Esc/B: Wróć",
+  "menu.vowSelect.begin": "Rozpocznij pielgrzymkę",
+  "menu.vowSelect.on": "Przysięgnięte",
+  "menu.vowSelect.off": "Nieprzysięgnięte",
+  "vow.unlitPilgrim.name": "Nieoświetlony Pielgrzym",
+  "vow.unlitPilgrim.desc": "Latarnia zaczyna pusta i szybciej pali olej. Złoto i relikwie wypadają częściej.",
+  "vow.unlitPilgrim.flavor": "Wnosisz w moczary zimny knot i pozwalasz, by ciemność dawała ci osłonę. Każda zdobyta moneta to małe wyznanie, że płomień tylko by cię zdradził. Idź niewidzialny i wierz, że bagno chowa skarby dla tych, których nie widzi.",
+  "vow.dreadbound.name": "Związany lękiem",
+  "vow.dreadbound.desc": "Lęk nigdy nie spada poniżej 50. Szansa na relikwie rośnie o 20%.",
+  "vow.dreadbound.flavor": "Wiążesz swój sen z szeptem za drzewami, żeby nigdy nie odszedł do końca. Drżące dłonie znajdują to, co mijają pewne dłonie. Odpoczynek nie jest już ulgą, tylko krótszą ciszą.",
+  "vow.bloodprice.name": "Cena krwi",
+  "vow.bloodprice.desc": "Wrogowie zadają +25% obrażeń. Zdobywane doświadczenie rośnie o 50%.",
+  "vow.bloodprice.flavor": "Każda rana to dziesięcina, którą płacisz za szybszy wzrost. Las uderza mocniej, gdy czuje twój głód. Tnij szybko, bo długa walka to dług ściągnięty w całości.",
+  "vow.ashenOath.name": "Popielata Przysięga",
+  "vow.ashenOath.desc": "Odpoczynek przy ognisku kosztuje 25 złota. Bossowie upuszczają podwójne złoto.",
+  "vow.ashenOath.flavor": "Przysięgasz, że ogień nigdy więcej nie będzie darmowy. Każdy odpoczynek trzeba kupić monetą wyrwaną zmarłym. Wielkie bestie noszą dość złota, by opłacić tę obietnicę wielokrotnie."
 }

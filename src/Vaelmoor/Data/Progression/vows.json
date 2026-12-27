@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "description": "Run Vows (T22.1). Each vow reshapes a run through existing hooks. Multipliers scale the base value (1.0 = unchanged); lanternFuelEfficiencyMultiplier below 1.0 makes the lantern burn fuel faster; relicDropChanceBonus is an additive chance in 0..1 for non-elite kills; ascensionTier 1..4 is auto-enabled on NG+ cycles at or above that tier.",
+  "vows": [
+    {
+      "id": "UnlitPilgrim",
+      "nameKey": "vow.unlitPilgrim.name",
+      "descKey": "vow.unlitPilgrim.desc",
+      "flavorKey": "vow.unlitPilgrim.flavor",
+      "ascensionTier": 1,
+      "lanternStartsDry": true,
+      "lanternFuelEfficiencyMultiplier": 0.65,
+      "playerGoldMultiplier": 1.5,
+      "relicDropChanceBonus": 0.1
+    },
+    {
+      "id": "Dreadbound",
+      "nameKey": "vow.dreadbound.name",
+      "descKey": "vow.dreadbound.desc",
+      "flavorKey": "vow.dreadbound.flavor",
+      "ascensionTier": 2,
+      "minDreadFloor": 50,
+      "relicDropChanceBonus": 0.2
+    },
+    {
+      "id": "Bloodprice",
+      "nameKey": "vow.bloodprice.name",
+      "descKey": "vow.bloodprice.desc",
+      "flavorKey": "vow.bloodprice.flavor",
+      "ascensionTier": 3,
+      "enemyDamageMultiplier": 1.25,
+      "enemyXpMultiplier": 1.5
+    },
+    {
+      "id": "AshenOath",
+      "nameKey": "vow.ashenOath.name",
+      "descKey": "vow.ashenOath.desc",
+      "flavorKey": "vow.ashenOath.flavor",
+      "ascensionTier": 4,
+      "campfireRestGoldCost": 25,
+      "bossGoldMultiplier": 2.0
+    }
+  ]
+}

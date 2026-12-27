@@ -27,6 +27,7 @@ public enum MainMenuScreen
     ClassSelect = 1,
     Settings = 2,
     SaveBrowser = 3,
+    VowSelect = 4,
 }
 
 /// <summary>Decision returned by <see cref="MainMenuOverlay.Update"/> to the game router.</summary>
@@ -104,6 +105,16 @@ public sealed class MainMenuOverlay : IDisposable
     private readonly SaveService? _saveService;
     private readonly SettingsService? _settingsService;
     private readonly IReadOnlyDictionary<string, ClassDefinition>? _classes;
+    private readonly VowDefinition[] _vowList;
+    private readonly string[] _vowRowLabels;
+    private readonly string[] _vowDescLabels;
+    private readonly List<string> _selectedVowIds = new();
+    private int _selectedVowIndex;
+    private string _vowTitleLabel = string.Empty;
+    private string _vowHintLabel = string.Empty;
+    private string _vowBeginLabel = string.Empty;
+    private string _vowOnLabel = string.Empty;
+    private string _vowOffLabel = string.Empty;
     private readonly SettingsPanel _settingsPanel;
     private readonly SpriteBatch? _spriteBatch;
     private readonly Texture2D? _pixel;
@@ -182,7 +193,8 @@ public sealed class MainMenuOverlay : IDisposable
         ViewportManager? viewportManager = null,
         SaveService? saveService = null,
         SettingsService? settingsService = null,
-        IReadOnlyDictionary<string, ClassDefinition>? classes = null)
+        IReadOnlyDictionary<string, ClassDefinition>? classes = null,
+        IReadOnlyDictionary<string, VowDefinition>? vows = null)
     {
         _localization = localization;
         _graphicsDevice = graphicsDevice;
@@ -190,6 +202,9 @@ public sealed class MainMenuOverlay : IDisposable
         _saveService = saveService;
         _settingsService = settingsService;
         _classes = classes;
+        _vowList = VowCatalog.GetOrdered(vows);
+        _vowRowLabels = new string[_vowList.Length];
+        _vowDescLabels = new string[_vowList.Length];
         _settingsPanel = new SettingsPanel(settingsService, localization);
 
         ResolveClassDefinitions();
@@ -295,6 +310,25 @@ public sealed class MainMenuOverlay : IDisposable
 
     /// <summary>Pre-formatted continue summary line; empty when no save is available.</summary>
     public string ContinueSummary => _continueSummary;
+
+    /// <summary>Ids of the Run Vows toggled on in the vow selection screen (T22.1).</summary>
+    public IReadOnlyList<string> SelectedVowIds
+    {
+        get
+        {
+            List<string> ids = new();
+
+            for (int i = 0; i < _vowList.Length; i++)
+            {
+                if (IsVowSelected(_vowList[i].Id))
+                {
+                    ids.Add(_vowList[i].Id);
+                }
+            }
+
+            return ids;
+        }
+    }
 
     /// <summary>Reads the save slot and refreshes the cached Continue summary and Ashen Pilgrimage unlock.</summary>
     public void RefreshSaveState()
@@ -413,6 +447,38 @@ public sealed class MainMenuOverlay : IDisposable
     /// Drives the menu. Returns a command when the player activated a top-level action, started a class card or
     /// switched to the Ashen Pilgrimage; sub-screen changes are handled internally.
     /// </summary>
+    /// <summary>Opens the Run Vow selection screen with no vows toggled on (T22.1).</summary>
+    public void OpenVowSelect()
+    {
+        Screen = MainMenuScreen.VowSelect;
+        _selectedVowIndex = 0;
+        _selectedVowIds.Clear();
+        _navigation.Reset();
+        RefreshVowLabels();
+    }
+
+    /// <summary>Sets the toggled vows explicitly; useful in tests and by custom hosts (T22.1).</summary>
+    public void SetSelectedVows(IEnumerable<string>? vowIds)
+    {
+        _selectedVowIds.Clear();
+
+        if (vowIds is not null)
+        {
+            foreach (string id in vowIds)
+            {
+                if (!IsVowSelected(id) && VowCatalog.TryGet(null, id, out VowDefinition definition))
+                {
+                    _selectedVowIds.Add(definition.Id);
+                }
+            }
+        }
+
+        RefreshVowLabels();
+    }
+
+    /// <summary>Currently highlighted row of the vow selection screen; the last row is the Begin action (T22.1).</summary>
+    public int SelectedVowIndex => _selectedVowIndex;
+
     public MainMenuCommand Update(float dt, InputService input, ViewportManager? viewportManager = null, GraphicsDevice? graphicsDevice = null)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -451,6 +517,11 @@ public sealed class MainMenuOverlay : IDisposable
             return UpdateSaveBrowser(step, input);
         }
 
+        if (Screen == MainMenuScreen.VowSelect)
+        {
+            return UpdateVowSelect(step, input);
+        }
+
         int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
 
         if (vertical != 0)
@@ -486,12 +557,155 @@ public sealed class MainMenuOverlay : IDisposable
         {
             DrawSaveBrowser(viewport);
         }
+        else if (Screen == MainMenuScreen.VowSelect)
+        {
+            DrawVowSelect(viewport);
+        }
         else
         {
             DrawMain(viewport);
         }
 
         _spriteBatch.End();
+    }
+
+    private MainMenuCommand UpdateVowSelect(float step, InputService input)
+    {
+        int rowCount = _vowList.Length + 1;
+        int vertical = _navigation.ReadVertical(input.MoveDirection.Y, step);
+
+        if (vertical != 0)
+        {
+            _selectedVowIndex = (_selectedVowIndex + vertical + rowCount) % rowCount;
+        }
+
+        if (input.IsConfirmPressed)
+        {
+            if (_selectedVowIndex >= _vowList.Length)
+            {
+                return MainMenuCommand.StartNewRun;
+            }
+
+            ToggleVow(_vowList[_selectedVowIndex].Id);
+            RefreshVowLabels();
+            return MainMenuCommand.None;
+        }
+
+        if (input.IsBackPressed)
+        {
+            Screen = MainMenuScreen.ClassSelect;
+            _navigation.Reset();
+        }
+
+        return MainMenuCommand.None;
+    }
+
+    private void ToggleVow(string vowId)
+    {
+        for (int i = 0; i < _selectedVowIds.Count; i++)
+        {
+            if (string.Equals(_selectedVowIds[i], vowId, StringComparison.OrdinalIgnoreCase))
+            {
+                _selectedVowIds.RemoveAt(i);
+                return;
+            }
+        }
+
+        _selectedVowIds.Add(vowId);
+    }
+
+    private bool IsVowSelected(string vowId)
+    {
+        for (int i = 0; i < _selectedVowIds.Count; i++)
+        {
+            if (string.Equals(_selectedVowIds[i], vowId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void RefreshVowLabels()
+    {
+        if (_localization is null)
+        {
+            _vowTitleLabel = "menu.vowSelect.title";
+            _vowHintLabel = "menu.vowSelect.hint";
+            _vowBeginLabel = "menu.vowSelect.begin";
+            _vowOnLabel = "menu.vowSelect.on";
+            _vowOffLabel = "menu.vowSelect.off";
+        }
+        else
+        {
+            _vowTitleLabel = _localization.Get("menu.vowSelect.title");
+            _vowHintLabel = _localization.Get("menu.vowSelect.hint");
+            _vowBeginLabel = _localization.Get("menu.vowSelect.begin");
+            _vowOnLabel = _localization.Get("menu.vowSelect.on");
+            _vowOffLabel = _localization.Get("menu.vowSelect.off");
+        }
+
+        for (int i = 0; i < _vowList.Length; i++)
+        {
+            VowDefinition vow = _vowList[i];
+            string name = _localization is null ? vow.Id : _localization.Get(vow.NameKey);
+            _vowDescLabels[i] = _localization is null ? vow.DescKey : _localization.Get(vow.DescKey);
+            string state = IsVowSelected(vow.Id) ? _vowOnLabel : _vowOffLabel;
+            _vowRowLabels[i] = string.Concat(IsVowSelected(vow.Id) ? "[X] " : "[ ] ", name, "  -  ", state);
+        }
+    }
+
+    private void DrawVowSelect(Point viewport)
+    {
+        int lineHeight = HudRenderer.LineHeight;
+        int panelWidth = Math.Min(HudRenderer.ScaleUi(820), Math.Max(HudRenderer.ScaleUi(200), viewport.X - HudRenderer.ScaleUi(32)));
+        int vowRowHeight = (lineHeight * 2) + HudRenderer.ScaleUi(6);
+        int panelHeight = (PanelPadding * 2)
+            + lineHeight
+            + HudRenderer.ScaleUi(8)
+            + (_vowList.Length * vowRowHeight)
+            + lineHeight
+            + HudRenderer.ScaleUi(8)
+            + lineHeight;
+        Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
+        _spriteBatch!.Draw(_pixel!, panel, _panelColor);
+        DrawBorder(panel, _panelBorderColor);
+
+        int x = panel.X + PanelPadding;
+        int y = panel.Y + PanelPadding;
+        int titleWidth = HudRenderer.MeasureTextWidth(_vowTitleLabel);
+        HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _vowTitleLabel, panel.X + ((panel.Width - titleWidth) / 2), y, _titleColor);
+        y += lineHeight + HudRenderer.ScaleUi(8);
+
+        for (int i = 0; i < _vowList.Length; i++)
+        {
+            Rectangle row = new(x, y - HudRenderer.ScaleUi(2), panel.Width - (PanelPadding * 2), vowRowHeight - HudRenderer.ScaleUi(2));
+            bool selected = i == _selectedVowIndex;
+
+            if (selected)
+            {
+                _spriteBatch.Draw(_pixel!, row, _selectionColor);
+            }
+
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _vowRowLabels[i], x + HudRenderer.ScaleUi(4), y, selected ? _titleColor : _labelColor);
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _vowDescLabels[i], x + HudRenderer.ScaleUi(20), y + lineHeight, _summaryColor);
+            y += vowRowHeight;
+        }
+
+        bool beginSelected = _selectedVowIndex >= _vowList.Length;
+        Rectangle beginRow = new(x, y - HudRenderer.ScaleUi(2), panel.Width - (PanelPadding * 2), lineHeight);
+
+        if (beginSelected)
+        {
+            _spriteBatch.Draw(_pixel!, beginRow, _selectionColor);
+        }
+
+        HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _vowBeginLabel, x + HudRenderer.ScaleUi(4), y, beginSelected ? _titleColor : _labelColor);
+        y += lineHeight + HudRenderer.ScaleUi(8);
+
+        int hintWidth = HudRenderer.MeasureTextWidth(_vowHintLabel);
+        HudRenderer.DrawOverlayText(_spriteBatch, _pixel!, _vowHintLabel, panel.X + ((panel.Width - hintWidth) / 2), y, _hintColor);
     }
 
     private void DrawSaveBrowser(Point viewport)
@@ -602,7 +816,8 @@ public sealed class MainMenuOverlay : IDisposable
                 return MainMenuCommand.None;
             }
 
-            return MainMenuCommand.StartNewRun;
+            OpenVowSelect();
+            return MainMenuCommand.None;
         }
 
         if (input.IsBackPressed)
@@ -1210,6 +1425,7 @@ public sealed class MainMenuOverlay : IDisposable
             BuildClassLines();
             _creatorHintLabel = "W/S: ROW   A/D: CHANGE   ENTER / A: CONFIRM   ESC / B: BACK";
             RefreshCreatorValues();
+            RefreshVowLabels();
             return;
         }
 
@@ -1249,6 +1465,7 @@ public sealed class MainMenuOverlay : IDisposable
 
         BuildClassLines();
         RefreshCreatorValues();
+        RefreshVowLabels();
         RefreshContinueSummary();
     }
 

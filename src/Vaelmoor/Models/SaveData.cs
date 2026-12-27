@@ -156,6 +156,12 @@ public sealed class SaveData
     /// <summary>Lantern oil in the <c>0..StatsComponent.MaxLanternFuel</c> range (T6.4); old saves load with a full flask.</summary>
     public float LanternFuel { get; set; } = Vaelmoor.Components.StatsComponent.MaxLanternFuel;
 
+    /// <summary>Ids of the Run Vows active in this run (T22.1); old saves load it as empty.</summary>
+    public List<string> ActiveVowIds { get; set; } = new();
+
+    /// <summary>Ashen Pilgrimage ascension tier of the run (T22.1); 0 for a normal run, 1..4 on NG+ cycles.</summary>
+    public int AscensionTier { get; set; }
+
     /// <summary>Ashen Pilgrimage cycle of the run (T8.5); zero for the first run, incremented on every NG+ start.</summary>
     public int NewGamePlusCycle { get; set; }
 

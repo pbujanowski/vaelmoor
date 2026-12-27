@@ -256,7 +256,7 @@ public sealed class TrialOfAshService : IDisposable
         Vector2 origin = _transforms.Contains(_playerId)
             ? _transforms.Get(_playerId).Position
             : _zoneTransitions.SpawnPoint;
-        int boss = DataLoader.SpawnEnemy(_entities, definition, origin + BossSpawnOffset, _zoneTransitions.NewGamePlusCycle);
+        int boss = DataLoader.SpawnEnemy(_entities, definition, origin + BossSpawnOffset, _zoneTransitions.NewGamePlusCycle, vowEffects: _zoneTransitions.VowEffects);
 
         // Practice only: a trial boss pays no experience and no extra gold (T21.3).
         if (_stats.TryGet(boss, out StatsComponent _))
