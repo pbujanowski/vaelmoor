@@ -88,6 +88,12 @@ public sealed class LootSystem : ISystem, IDisposable
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
     }
 
+    /// <summary>
+    /// Additive chance in the <c>0..1</c> range that a non-elite kill drops one random cursed relic (T22.1); zero
+    /// by default, raised by the active Run Vows.
+    /// </summary>
+    public float RelicDropChanceBonus { get; set; }
+
     /// <summary>Advances the bobbing timers, then collects every drop a living player may reach.</summary>
     public void Update(float dt)
     {
@@ -207,6 +213,10 @@ public sealed class LootSystem : ISystem, IDisposable
         }
 
         if (stats.IsElite)
+        {
+            SpawnGuaranteedRelic(position);
+        }
+        else if (RelicDropChanceBonus > 0f && _random.NextDouble() < Math.Min(RelicDropChanceBonus, 1f))
         {
             SpawnGuaranteedRelic(position);
         }

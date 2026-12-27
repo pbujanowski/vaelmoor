@@ -524,5 +524,22 @@
   "menu.saves.load": "Load",
   "menu.saves.delete": "Delete",
   "menu.saves.confirmDelete": "Delete this pilgrimage?",
-  "menu.saves.slotSummary": "{0}  {1}  LV {2}  {3}  {4}  NG+ {5}"
+  "menu.saves.slotSummary": "{0}  {1}  LV {2}  {3}  {4}  NG+ {5}",
+  "menu.vowSelect.title": "CHOOSE YOUR VOWS",
+  "menu.vowSelect.hint": "W/S: Select  Enter/A: Toggle or Begin  Esc/B: Back",
+  "menu.vowSelect.begin": "Begin Pilgrimage",
+  "menu.vowSelect.on": "Sworn",
+  "menu.vowSelect.off": "Not sworn",
+  "vow.unlitPilgrim.name": "Unlit Pilgrim",
+  "vow.unlitPilgrim.desc": "Lantern starts dry and burns fuel faster. Gold and relic drops rise.",
+  "vow.unlitPilgrim.flavor": "You carry a cold wick into the mire and let the dark do the hiding. Every coin you earn is a small confession that the flame would only give you away. Walk unseen, and trust that the swamp keeps its treasures for those it cannot see.",
+  "vow.dreadbound.name": "Dreadbound",
+  "vow.dreadbound.desc": "Dread never falls below 50. Relic drops rise by 20%.",
+  "vow.dreadbound.flavor": "You bind your sleep to the whisper behind the trees so that it never fully leaves you. The shaking hands find things steady hands walk past. Rest is no longer a release, only a shorter silence.",
+  "vow.bloodprice.name": "Bloodprice",
+  "vow.bloodprice.desc": "Enemies deal +25% damage. Experience gained rises by 50%.",
+  "vow.bloodprice.flavor": "Every wound is the tithe you pay for a faster ascent. The forest hits harder when it smells your hunger. Cut swiftly, because a long fight is a debt collected in full.",
+  "vow.ashenOath.name": "Ashen Oath",
+  "vow.ashenOath.desc": "Resting at a campfire costs 25 gold. Bosses drop double gold.",
+  "vow.ashenOath.flavor": "You swear that the fire will never be free again. Every rest must be bought with the coin you tore from the dead. The great beasts carry enough gold to pay for that promise many times over."
 }

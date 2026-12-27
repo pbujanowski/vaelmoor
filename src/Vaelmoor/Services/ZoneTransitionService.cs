@@ -121,6 +121,9 @@ public sealed class ZoneTransitionService
     /// <summary>Ashen Pilgrimage cycle applied to newly spawned enemies (T8.5); zero for the first run.</summary>
     public int NewGamePlusCycle { get; set; }
 
+    /// <summary>Aggregated effects of the active Run Vows applied to newly spawned enemies (T22.1).</summary>
+    public VowEffects VowEffects { get; set; } = VowEffects.None;
+
     /// <summary>True when the zone data contains <paramref name="zoneId"/> (case-insensitive).</summary>
     public bool HasZone(string? zoneId)
     {
@@ -185,7 +188,8 @@ public sealed class ZoneTransitionService
             random: null,
             warningSink: _warn,
             newGamePlusCycle: NewGamePlusCycle,
-            allowBoss: allowBoss);
+            allowBoss: allowBoss,
+            vowEffects: VowEffects);
 
         Vector2 spawn = spawnOverride ?? ResolveSpawn(zone, layout, result, entryTag);
 

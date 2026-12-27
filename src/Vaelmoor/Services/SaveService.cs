@@ -114,6 +114,12 @@ public sealed class SaveService : IDisposable
     /// <summary>Ashen Pilgrimage cycle stored in the next snapshot (T8.5); zero for the first run.</summary>
     public int NewGamePlusCycle { get; set; }
 
+    /// <summary>Ids of the Run Vows active in the run being captured or restored (T22.1).</summary>
+    public List<string> ActiveVowIds { get; set; } = new();
+
+    /// <summary>Ashen Pilgrimage ascension tier stored in the next snapshot (T22.1); zero for a normal run.</summary>
+    public int AscensionTier { get; set; }
+
     /// <summary>Chosen character name of the active or next run (T10.7).</summary>
     public string PlayerName { get; set; } = PlayerProfileRules.NamePresets[0];
 
@@ -270,6 +276,17 @@ public sealed class SaveService : IDisposable
         data.AllDamageMultiplier = stats.AllDamageMultiplier;
         data.MinDreadFloor = stats.MinDreadFloor;
         data.NewGamePlusCycle = Math.Max(NewGamePlusCycle, 0);
+        data.AscensionTier = VowCatalog.ClampTier(AscensionTier);
+
+        for (int i = 0; i < ActiveVowIds.Count; i++)
+        {
+            string vowId = ActiveVowIds[i];
+
+            if (!string.IsNullOrWhiteSpace(vowId) && !data.ActiveVowIds.Contains(vowId, StringComparer.OrdinalIgnoreCase))
+            {
+                data.ActiveVowIds.Add(vowId.Trim());
+            }
+        }
         data.OnboardingStep = Math.Clamp(OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
         data.HasCompletedCampaign = HasCompletedCampaign;
 
@@ -739,6 +756,8 @@ public sealed class SaveService : IDisposable
             ActiveSlotId = NormalizeSlotId(data.SlotId);
         }
         NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0);
+        AscensionTier = VowCatalog.ClampTier(data.AscensionTier);
+        ActiveVowIds = CopyVowIds(data.ActiveVowIds);
         OnboardingStep = Math.Clamp(data.OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
         HasCompletedCampaign |= data.HasCompletedCampaign;
 
@@ -790,6 +809,8 @@ public sealed class SaveService : IDisposable
         ArgumentNullException.ThrowIfNull(current);
 
         int nextCycle = Math.Max(current.NewGamePlusCycle, NewGamePlusCycle) + 1;
+        int ascensionTier = VowCatalog.ClampTier(nextCycle);
+        IReadOnlyList<string> ascensionVowIds = VowCatalog.GetVowIdsForTier(VowCatalog.Default, ascensionTier);
         float maxHealth = current.MaxHealth > 0f ? current.MaxHealth : 1f;
         float maxStamina = current.MaxStamina > 0f ? current.MaxStamina : 1f;
 
@@ -814,6 +835,8 @@ public sealed class SaveService : IDisposable
             EquippedRelicId = current.EquippedRelicId,
             BestiaryKnowledge = current.BestiaryKnowledge,
             NewGamePlusCycle = nextCycle,
+            AscensionTier = ascensionTier,
+            ActiveVowIds = CopyVowIds(ascensionVowIds),
             HasCompletedCampaign = true,
             LastCampfireZoneId = string.IsNullOrWhiteSpace(lastCampfireZoneId) ? "VaelmoorCamp" : lastCampfireZoneId,
             CurrentHealth = maxHealth,
@@ -829,6 +852,8 @@ public sealed class SaveService : IDisposable
         };
 
         NewGamePlusCycle = nextCycle;
+        AscensionTier = ascensionTier;
+        ActiveVowIds = CopyVowIds(ascensionVowIds);
         HasCompletedCampaign = true;
         if (!string.IsNullOrWhiteSpace(next.SlotId))
         {
@@ -1062,6 +1087,33 @@ public sealed class SaveService : IDisposable
     private static bool IsUsableStat(float value)
     {
         return float.IsFinite(value) && value > 0f;
+    }
+
+    private static List<string> CopyVowIds(IEnumerable<string>? source)
+    {
+        List<string> ids = new();
+
+        if (source is null)
+        {
+            return ids;
+        }
+
+        foreach (string raw in source)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            string id = raw.Trim();
+
+            if (!ids.Contains(id, StringComparer.OrdinalIgnoreCase))
+            {
+                ids.Add(id);
+            }
+        }
+
+        return ids;
     }
 
     private static float ClampStat(float value, float max)

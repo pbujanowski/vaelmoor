@@ -517,13 +517,19 @@ public static partial class DataLoader
     public static StatsComponent CreateEnemyStats(
         EnemyDefinition definition,
         int newGamePlusCycle = 0,
-        NewGamePlusConfig? newGamePlus = null)
+        NewGamePlusConfig? newGamePlus = null,
+        VowEffects vowEffects = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
         NewGamePlusConfig config = newGamePlus ?? NewGamePlusDefaults;
         float healthMultiplier = config.GetEnemyHealthMultiplier(newGamePlusCycle);
         float damageMultiplier = config.GetEnemyDamageMultiplier(newGamePlusCycle);
+        float vowDamage = vowEffects.EnemyDamageMultiplier > 0f ? vowEffects.EnemyDamageMultiplier : 1f;
+        float vowXp = vowEffects.EnemyXpMultiplier > 0f ? vowEffects.EnemyXpMultiplier : 1f;
+        float vowGold = vowEffects.PlayerGoldMultiplier > 0f ? vowEffects.PlayerGoldMultiplier : 1f;
+        float vowBossGold = vowEffects.BossGoldMultiplier > 0f ? vowEffects.BossGoldMultiplier : 1f;
+        float bossGold = IsBossEnemyId(definition.Id) ? vowBossGold : 1f;
         float maxHealth = MathF.Max(definition.MaxHealth * healthMultiplier, 0f);
 
         return new StatsComponent(definition.Id, DefensiveStyle.ParryBlock)
@@ -540,10 +546,20 @@ public static partial class DataLoader
             MaxStamina = EnemyMaxStamina,
             StaminaRegenRate = EnemyStaminaRegenRate,
             CurrentDread = 0f,
-            XPReward = ScaleEnemyInt(definition.XPReward, config.GetEnemyXpMultiplier(newGamePlusCycle)),
-            GoldDropMultiplier = config.GetEnemyGoldMultiplier(newGamePlusCycle),
-            AllDamageMultiplier = damageMultiplier,
+            XPReward = ScaleEnemyInt(ScaleEnemyInt(definition.XPReward, config.GetEnemyXpMultiplier(newGamePlusCycle)), vowXp),
+            GoldDropMultiplier = config.GetEnemyGoldMultiplier(newGamePlusCycle) * vowGold * bossGold,
+            AllDamageMultiplier = damageMultiplier * vowDamage,
         };
+    }
+
+    /// <summary>True for the four boss enemy ids that receive a <see cref="Components.BossComponent"/> and boss gold.</summary>
+    public static bool IsBossEnemyId(string? enemyId)
+    {
+        string id = (enemyId ?? string.Empty).Trim();
+        return string.Equals(id, "TheMireSovereign", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "CryptWarden", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "AshenInquisitor", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(id, "VoidShepherd", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Sprite key of an enemy, for example <c>enemy/direwolf</c>; the renderer falls back to a greybox.</summary>
@@ -584,13 +600,14 @@ public static partial class DataLoader
         EnemyDefinition definition,
         Vector2 position,
         int newGamePlusCycle = 0,
-        NewGamePlusConfig? newGamePlus = null)
+        NewGamePlusConfig? newGamePlus = null,
+        VowEffects vowEffects = default)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(definition);
 
         NewGamePlusConfig config = newGamePlus ?? NewGamePlusDefaults;
-        StatsComponent enemyStats = CreateEnemyStats(definition, newGamePlusCycle, config);
+        StatsComponent enemyStats = CreateEnemyStats(definition, newGamePlusCycle, config, vowEffects);
         int enemy = entities.CreateEntity();
 
         entities.AddComponent(enemy, new TransformComponent(position));
