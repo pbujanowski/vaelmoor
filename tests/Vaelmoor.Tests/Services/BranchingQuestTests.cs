@@ -560,6 +560,447 @@ public sealed class BranchingQuestTests : IDisposable
         }
     }
 
+    [Fact]
+    public void WorldFlagsGateCampDialogueVariantsForBanditOutcomes()
+    {
+        Assert.Equal("npc.campScout.greeting", ReadNpcDialogueTextKey("CampScout", null));
+        Assert.Equal("npc.campScout.dialogue.quartermaster_loyal", ReadNpcDialogueTextKey("CampScout", "quartermaster_loyal"));
+        Assert.Equal("npc.campScout.dialogue.warden_trusted", ReadNpcDialogueTextKey("CampScout", "warden_trusted"));
+
+        string defaultWarden = ReadNpcDialogueTextKey("Warden", null);
+        string loyalWarden = ReadNpcDialogueTextKey("Warden", "quartermaster_loyal");
+        string trustedWarden = ReadNpcDialogueTextKey("Warden", "warden_trusted");
+
+        Assert.Equal("npc.warden.dialogue.quartermaster_loyal", loyalWarden);
+        Assert.Equal("npc.warden.dialogue.warden_trusted", trustedWarden);
+        Assert.NotEqual(defaultWarden, loyalWarden);
+        Assert.NotEqual(defaultWarden, trustedWarden);
+        Assert.NotEqual(loyalWarden, trustedWarden);
+    }
+
+    [Fact]
+    public void WorldFlagsGateCampDialogueVariantsForMireOutcomes()
+    {
+        Assert.Equal("npc.campHealer.greeting", ReadNpcDialogueTextKey("CampHealer", null));
+        Assert.Equal("npc.campHealer.dialogue.heart_purified", ReadNpcDialogueTextKey("CampHealer", "heart_purified"));
+        Assert.Equal("npc.campHealer.dialogue.heart_consumed", ReadNpcDialogueTextKey("CampHealer", "heart_consumed"));
+
+        string defaultWitch = ReadNpcDialogueTextKey("MossWitch", null);
+        string purifiedWitch = ReadNpcDialogueTextKey("MossWitch", "heart_purified");
+        string consumedWitch = ReadNpcDialogueTextKey("MossWitch", "heart_consumed");
+
+        Assert.Equal("npc.mossWitch.dialogue.heart_purified", purifiedWitch);
+        Assert.Equal("npc.mossWitch.dialogue.heart_consumed", consumedWitch);
+        Assert.NotEqual(defaultWitch, purifiedWitch);
+        Assert.NotEqual(defaultWitch, consumedWitch);
+        Assert.NotEqual(purifiedWitch, consumedWitch);
+    }
+
+    [Fact]
+    public void WorldFlagReactiveProseIsLocalizedInBothLanguagesWithAuthoredSentences()
+    {
+        Dictionary<string, string> english = LoadLocalization("en");
+        Dictionary<string, string> polish = LoadLocalization("pl");
+
+        Assert.Equal(
+            english.Keys.OrderBy(key => key, StringComparer.Ordinal),
+            polish.Keys.OrderBy(key => key, StringComparer.Ordinal));
+
+        string[] reactiveKeys =
+        {
+            "npc.warden.dialogue.quartermaster_loyal",
+            "npc.warden.dialogue.warden_trusted",
+            "npc.campScout.dialogue.quartermaster_loyal",
+            "npc.campScout.dialogue.warden_trusted",
+            "npc.mossWitch.dialogue.heart_purified",
+            "npc.mossWitch.dialogue.heart_consumed",
+            "npc.campHealer.dialogue.heart_purified",
+            "npc.campHealer.dialogue.heart_consumed",
+            "shop.quartermaster.line.quartermasterLoyal",
+            "shop.quartermaster.line.wardenTrusted",
+            "shop.quartermaster.line.heartPurified",
+            "shop.quartermaster.line.heartConsumed",
+        };
+
+        foreach (string key in reactiveKeys)
+        {
+            Assert.True(english.TryGetValue(key, out string? enText), $"Missing '{key}' in en.json.");
+            Assert.True(polish.TryGetValue(key, out string? plText), $"Missing '{key}' in pl.json.");
+            Assert.False(string.IsNullOrWhiteSpace(enText));
+            Assert.False(string.IsNullOrWhiteSpace(plText));
+            Assert.NotEqual(enText, plText);
+            Assert.True(CountSentences(enText!) >= 2, $"'{key}' needs at least two authored sentences in en.json.");
+            Assert.True(CountSentences(plText!) >= 2, $"'{key}' needs at least two authored sentences in pl.json.");
+        }
+    }
+
+    [Fact]
+    public void WorldFlagsChangeMerchantStockPricesAndKeeperLineWhileDefaultIsUnchanged()
+    {
+        ShopDefinition baseShop = ShopService.LoadShops()["quartermaster_shop"];
+        ShopDefinition defaultShop = ResolveShopWithFlag(null);
+
+        Assert.Equal(baseShop.Stock.Count, defaultShop.Stock.Count);
+        Assert.Equal(string.Empty, defaultShop.KeeperLineKey);
+
+        for (int i = 0; i < baseShop.Stock.Count; i++)
+        {
+            Assert.Equal(baseShop.Stock[i].ItemId, defaultShop.Stock[i].ItemId);
+            Assert.Equal(baseShop.Stock[i].BuyPrice, defaultShop.Stock[i].BuyPrice);
+            Assert.Equal(baseShop.Stock[i].SellPrice, defaultShop.Stock[i].SellPrice);
+        }
+
+        ShopDefinition loyal = ResolveShopWithFlag("quartermaster_loyal");
+        ShopDefinition trusted = ResolveShopWithFlag("warden_trusted");
+        ShopDefinition purified = ResolveShopWithFlag("heart_purified");
+        ShopDefinition consumed = ResolveShopWithFlag("heart_consumed");
+
+        string[] keeperLines =
+        {
+            loyal.KeeperLineKey,
+            trusted.KeeperLineKey,
+            purified.KeeperLineKey,
+            consumed.KeeperLineKey,
+        };
+
+        Assert.All(keeperLines, key => Assert.False(string.IsNullOrWhiteSpace(key)));
+        Assert.Equal(4, keeperLines.Distinct(StringComparer.Ordinal).Count());
+
+        string[] signatures =
+        {
+            BuildStockSignature(loyal),
+            BuildStockSignature(trusted),
+            BuildStockSignature(purified),
+            BuildStockSignature(consumed),
+        };
+
+        Assert.Equal(4, signatures.Distinct(StringComparer.Ordinal).Count());
+
+        Assert.True(loyal.TryGetEntry("CinderCenser", out ShopStockEntry censer));
+        Assert.Equal(180, censer.BuyPrice);
+        Assert.False(loyal.TryGetEntry("SilverBolt", out _));
+        Assert.True(loyal.TryGetEntry("HealingDraught", out ShopStockEntry loyalDraught));
+        Assert.Equal(28, loyalDraught.BuyPrice);
+
+        Assert.True(trusted.TryGetEntry("HealingDraught", out ShopStockEntry trustedDraught));
+        Assert.Equal(28, trustedDraught.BuyPrice);
+        Assert.True(trusted.TryGetEntry("Lantern", out ShopStockEntry trustedLantern));
+        Assert.Equal(90, trustedLantern.BuyPrice);
+        Assert.False(trusted.TryGetEntry("RaggedCloak", out _));
+
+        Assert.True(purified.TryGetEntry("GraveMoss", out ShopStockEntry purifiedMoss));
+        Assert.Equal(0, purifiedMoss.BuyPrice);
+        Assert.Equal(9, purifiedMoss.SellPrice);
+        Assert.False(purified.TryGetEntry("GhoulEssence", out _));
+
+        Assert.True(consumed.TryGetEntry("BloodChalice", out ShopStockEntry chalice));
+        Assert.Equal(190, chalice.BuyPrice);
+        Assert.True(consumed.TryGetEntry("HealingDraught", out ShopStockEntry consumedDraught));
+        Assert.Equal(40, consumedDraught.BuyPrice);
+        Assert.False(consumed.TryGetEntry("SedativeTincture", out _));
+    }
+
+    [Fact]
+    public void MerchantVariantPricesDriveTransactionsAndRemovedStockCannotBeBought()
+    {
+        using QuestService flagService = new(_entities, _events, _quests, _enemies);
+        flagService.SetWorldFlag("quartermaster_loyal");
+        ShopService shopService = new(
+            _entities,
+            _events,
+            ShopService.LoadShops(),
+            ItemLoader.LoadItems(),
+            UpgradeCatalog.Load(),
+            flagService);
+
+        int player = CreatePlayer();
+        InventoryComponent inventory = _entities.GetPool<InventoryComponent>().Get(player);
+        inventory.Gold = 200;
+
+        Assert.False(shopService.TryBuyItem(player, "quartermaster_shop", "SilverBolt"));
+        Assert.Equal(200, inventory.Gold);
+
+        Assert.True(shopService.TryBuyItem(player, "quartermaster_shop", "HealingDraught"));
+        Assert.Equal(172, inventory.Gold);
+        Assert.Single(inventory.Items, slot => slot.ItemId == "HealingDraught");
+    }
+
+    [Fact]
+    public void WorldFlagsSpawnDifferentCursedWoodsVariantsWhileDefaultIsUnchanged()
+    {
+        SpawnedZone defaultWoods = SpawnCursedWoods(null);
+        SpawnedZone loyalWoods = SpawnCursedWoods("quartermaster_loyal");
+        SpawnedZone trustedWoods = SpawnCursedWoods("warden_trusted");
+
+        Assert.Empty(defaultWoods.Warnings);
+        Assert.Empty(loyalWoods.Warnings);
+        Assert.Empty(trustedWoods.Warnings);
+
+        Assert.Equal(5, defaultWoods.Result.PropCount);
+        Assert.Equal(4, defaultWoods.Result.CoverPropCount);
+        Assert.DoesNotContain("CursedWoods:CorpseClue:11,10", ReadPropIds(defaultWoods.Entities));
+        Assert.DoesNotContain("CursedWoods:GuardPost:17,10", ReadPropIds(defaultWoods.Entities));
+
+        Assert.Equal(6, loyalWoods.Result.PropCount);
+        Assert.Equal(5, loyalWoods.Result.CoverPropCount);
+        Assert.Contains("CursedWoods:CorpseClue:11,10", ReadPropIds(loyalWoods.Entities));
+        Assert.DoesNotContain("CursedWoods:GuardPost:17,10", ReadPropIds(loyalWoods.Entities));
+        Assert.True(HasEntityAt(loyalWoods.Entities, loyalWoods.Layout.GetTileCenter(14, 10)));
+        Assert.False(HasEntityAt(loyalWoods.Entities, loyalWoods.Layout.GetTileCenter(19, 10)));
+
+        Assert.Equal(6, trustedWoods.Result.PropCount);
+        Assert.Equal(5, trustedWoods.Result.CoverPropCount);
+        Assert.Contains("CursedWoods:GuardPost:17,10", ReadPropIds(trustedWoods.Entities));
+        Assert.DoesNotContain("CursedWoods:CorpseClue:11,10", ReadPropIds(trustedWoods.Entities));
+        Assert.True(HasEntityAt(trustedWoods.Entities, trustedWoods.Layout.GetTileCenter(19, 10)));
+        Assert.False(HasEntityAt(trustedWoods.Entities, trustedWoods.Layout.GetTileCenter(14, 10)));
+    }
+
+    [Fact]
+    public void WorldFlagReactiveShopAndZoneVariantsSurviveSaveAndLoad()
+    {
+        int player = CreatePlayer();
+        Assert.True(_service.AcceptQuest("BreakTheBandits"));
+        _events.Publish(new EntityDiedEvent(CreateEnemy(), player));
+        Assert.True(_service.TryResolveBranch(player, "BreakTheBandits", "A"));
+
+        string saveDirectory = Path.Combine(Path.GetTempPath(), "vaelmoor-reactive-save-" + Guid.NewGuid().ToString("N"));
+        InventoryService inventoryService = new(_entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        using SaveService saveService = new(_entities, _service, inventoryService, saveDirectory);
+        Assert.True(saveService.Save(player));
+
+        using QuestService restoredQuests = new(_entities, _events, QuestLoader.LoadQuests(), DataLoader.LoadEnemies());
+        using SaveService restoredSave = new(_entities, restoredQuests, inventoryService, saveDirectory);
+        int target = CreatePlayer();
+        Assert.True(restoredSave.Apply(target, saveService.Load()!));
+        Assert.True(restoredQuests.HasWorldFlag("quartermaster_loyal"));
+
+        ShopService restoredShops = new(
+            _entities,
+            _events,
+            ShopService.LoadShops(),
+            ItemLoader.LoadItems(),
+            UpgradeCatalog.Load(),
+            restoredQuests);
+        Assert.True(restoredShops.TryGetShop("quartermaster_shop", out ShopDefinition shop));
+        Assert.Equal("shop.quartermaster.line.quartermasterLoyal", shop.KeeperLineKey);
+        Assert.True(shop.TryGetEntry("CinderCenser", out _));
+        Assert.False(shop.TryGetEntry("SilverBolt", out _));
+
+        ZoneDefinition woods = ZoneLoaderService.LoadZones()["CursedWoods"];
+        EntityManager zoneEntities = new();
+        List<string> warnings = new();
+        ZoneSpawnResult result = ZoneLoaderService.SpawnZone(
+            zoneEntities,
+            woods,
+            CreateFlatLayout(40, 25),
+            DataLoader.LoadEnemies(),
+            new Random(42),
+            warnings.Add,
+            quests: restoredQuests);
+
+        Assert.Empty(warnings);
+        Assert.Equal(6, result.PropCount);
+        Assert.Contains("CursedWoods:CorpseClue:11,10", ReadPropIds(zoneEntities));
+
+        if (Directory.Exists(saveDirectory))
+        {
+            Directory.Delete(saveDirectory, recursive: true);
+        }
+    }
+
+    private static string ReadNpcDialogueTextKey(string npcId, string? worldFlag)
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        using QuestService service = new(entities, events, quests, enemies);
+
+        if (worldFlag is not null)
+        {
+            service.SetWorldFlag(worldFlag);
+        }
+
+        ZoneDefinition camp = ZoneLoaderService.LoadZones()["VaelmoorCamp"];
+        ZoneNpcDefinition definition = camp.Npcs.First(npc => npc.NpcId == npcId);
+
+        foreach (string questId in quests.Keys)
+        {
+            service.RestoreCompletedQuest(questId);
+        }
+
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero, Vector2.UnitX));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new StatsComponent("Vanguard", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            LanternFuel = StatsComponent.MaxLanternFuel,
+        });
+        entities.AddComponent(player, new InventoryComponent());
+        entities.AddComponent(player, new EquipmentComponent());
+        entities.AddComponent(player, new SkillComponent());
+
+        int npc = entities.CreateEntity();
+        entities.AddComponent(npc, new TransformComponent(new Vector2(30f, 0f)));
+        entities.AddComponent(npc, new NPCComponent(
+            definition.NpcId,
+            definition.NameKey,
+            definition.QuestId,
+            NPCComponent.DefaultInteractRange,
+            definition.IdleChatterKey,
+            definition.ShopId,
+            definition.FlagDialogue.ToArray()));
+
+        using ProgressionSystem progression = new(entities, events, enemies, SkillCatalog.Empty);
+        FakeInputSource source = new();
+        InputService input = new(source);
+        InteractionSystem interaction = new(entities, events, input, service, progression);
+        PressInteract(source, input, interaction);
+        return interaction.Dialogue.TextKey;
+    }
+
+    private ShopDefinition ResolveShopWithFlag(string? worldFlag)
+    {
+        using QuestService flagService = new(_entities, _events, _quests, _enemies);
+
+        if (worldFlag is not null)
+        {
+            flagService.SetWorldFlag(worldFlag);
+        }
+
+        ShopService shopService = new(
+            _entities,
+            _events,
+            ShopService.LoadShops(),
+            ItemLoader.LoadItems(),
+            UpgradeCatalog.Load(),
+            flagService);
+        Assert.True(shopService.TryGetShop("quartermaster_shop", out ShopDefinition shop));
+        return shop;
+    }
+
+    private static string BuildStockSignature(ShopDefinition shop)
+    {
+        return string.Join(
+            '|',
+            shop.Stock.Select(entry => $"{entry.ItemId}:{entry.BuyPrice}:{entry.SellPrice}"));
+    }
+
+    private static SpawnedZone SpawnCursedWoods(string? worldFlag)
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        using QuestService service = new(entities, events, quests, enemies);
+
+        if (worldFlag is not null)
+        {
+            service.SetWorldFlag(worldFlag);
+        }
+
+        ZoneDefinition zone = ZoneLoaderService.LoadZones()["CursedWoods"];
+        ZoneMapLayout layout = CreateFlatLayout(40, 25);
+        List<string> warnings = new();
+        ZoneSpawnResult result = ZoneLoaderService.SpawnZone(
+            entities,
+            zone,
+            layout,
+            enemies,
+            new Random(42),
+            warnings.Add,
+            quests: service);
+        return new SpawnedZone(entities, layout, result, warnings);
+    }
+
+    private static ZoneMapLayout CreateFlatLayout(int width, int height)
+    {
+        Color[] pixels = new Color[width * height];
+        Array.Fill(pixels, new Color(120, 80, 120));
+        return ZoneLoaderService.ParseLayout(pixels, width, height);
+    }
+
+    private static HashSet<string> ReadPropIds(EntityManager entities)
+    {
+        HashSet<string> ids = new(StringComparer.OrdinalIgnoreCase);
+        ComponentPool<WorldPropComponent> props = entities.GetPool<WorldPropComponent>();
+        ReadOnlySpan<int> propEntities = props.Entities;
+
+        for (int i = 0; i < propEntities.Length; i++)
+        {
+            ids.Add(props.Get(propEntities[i]).PropId);
+        }
+
+        return ids;
+    }
+
+    private static bool HasEntityAt(EntityManager entities, Vector2 position)
+    {
+        ComponentPool<TransformComponent> transforms = entities.GetPool<TransformComponent>();
+        ReadOnlySpan<int> transformEntities = transforms.Entities;
+
+        for (int i = 0; i < transformEntities.Length; i++)
+        {
+            if (Vector2.DistanceSquared(transforms.Get(transformEntities[i]).Position, position) < 0.01f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Dictionary<string, string> LoadLocalization(string language)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Data", "Localization", language + ".json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        Dictionary<string, string> strings = new(StringComparer.Ordinal);
+
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            strings[property.Name] = property.Value.GetString() ?? string.Empty;
+        }
+
+        return strings;
+    }
+
+    private static int CountSentences(string text)
+    {
+        int count = 0;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] is '.' or '!' or '?')
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private sealed class SpawnedZone
+    {
+        public SpawnedZone(EntityManager entities, ZoneMapLayout layout, ZoneSpawnResult result, List<string> warnings)
+        {
+            Entities = entities;
+            Layout = layout;
+            Result = result;
+            Warnings = warnings;
+        }
+
+        public EntityManager Entities { get; }
+
+        public ZoneMapLayout Layout { get; }
+
+        public ZoneSpawnResult Result { get; }
+
+        public List<string> Warnings { get; }
+    }
+
     private static int FindOption(IReadOnlyList<DialogueOption> options, string optionId)
     {
         for (int i = 0; i < options.Count; i++)

@@ -159,7 +159,7 @@
 
 ## Phase 23: Reactive World — Ecology, Consequences, Set-Pieces & Editorial Pass
 - [x] **T23.1:** Zone Faction Ecology Shifts (One Authored Shift per Zone + Omen Text & Prop Traces)
-- [ ] **T23.2:** World-Flag Reactivity Pass (Camp NPCs, Merchant Stock & One Zone Variant)
+- [x] **T23.2:** World-Flag Reactivity Pass (Camp NPCs, Merchant Stock & One Zone Variant)
 - [ ] **T23.3:** Three Handcrafted Zone Set-Pieces (AshSwamp, SunkenCatacombs, BlackmireBastion)
 - [ ] **T23.4:** Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates) — run first
 - [ ] **T23.5:** Legacy Slop Audit (Shipped Content, Art & Audio; `docs/playtest/LEGACY_AUDIT.md`)

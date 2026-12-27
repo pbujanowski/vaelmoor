@@ -1,12 +1,12 @@
 ---
 name: audit-task
-description: Audits the current feature branch against AGENTS.md and the active task spec before PR/merge.
+description: Audits branch against AGENTS.md and active task spec before PR/merge.
 ---
 
-Target task: `$ARGUMENTS` (if empty, derive from current git branch `feat/t#.#`).
+Target: `$ARGUMENTS`; if empty, derive from branch `feat/t#.#`.
 
-1. Read `AGENTS.md`, `TASKS.md`, and `docs/tasks/<task>.md`, plus run `git status -s` and `git diff main --stat` in parallel.
-2. Inspect `git diff main` (in targeted slices if large) and audit against `AGENTS.md` (Zero-Allocation `Update`/`Draw`, pure-data components, `EventBus` decoupling, no Mouse input, localized strings) and `[x]` in `TASKS.md`.
-3. Fix any violations or missing edge-case tests in `tests/Vaelmoor.Tests`.
-4. Verify with quiet output: `dotnet build Vaelmoor.sln -c Release -v q && dotnet test Vaelmoor.sln -c Release --nologo -v q`.
-5. Output ONLY a terse pass/fail report (max 5 lines) and a `fix(scope): ...` commit block if fixes were applied.
+1. Do NOT re-read `AGENTS.md` (auto-loaded). Batch: read `docs/tasks/<task>.md`, grep task line in `TASKS.md`, `git status -s`, `git diff main --stat`.
+2. Inspect `git diff main` in <=100-line slices (per file/range); audit invariants: zero-alloc `Update`/`Draw`, pure-data components, `EventBus` decoupling, no mouse input, localized strings, `[x]` in `TASKS.md`.
+3. Fix violations + missing edge-case tests in `tests/Vaelmoor.Tests`; keep edits minimal.
+4. Verify quietly: `dotnet build Vaelmoor.sln -c Release -v q -nologo -clp:ErrorsOnly` and `dotnet test Vaelmoor.sln -c Release --nologo -v q` (pipe to `| tail -25`).
+5. Output ONLY terse pass/fail report (<=5 lines) + `fix(scope): ...` commit block if fixes applied.

@@ -50,6 +50,7 @@ public sealed class ShopOverlay : IDisposable
 
     private string _goldLabel = string.Empty;
     private string _tradeHintLabel = string.Empty;
+    private readonly List<string> _keeperLines = new();
 
     /// <summary>Whether the overlay is currently shown.</summary>
     public bool IsOpen { get; private set; }
@@ -121,6 +122,7 @@ public sealed class ShopOverlay : IDisposable
         ActiveTab = Tab.Trade;
         SelectedStockIndex = 0;
         _navigation.Reset();
+        RefreshKeeperLines();
         return true;
     }
 
@@ -137,6 +139,7 @@ public sealed class ShopOverlay : IDisposable
         ActiveTab = Tab.Trade;
         SelectedStockIndex = 0;
         _navigation.Reset();
+        RefreshKeeperLines();
         return true;
     }
 
@@ -146,6 +149,7 @@ public sealed class ShopOverlay : IDisposable
         IsOpen = false;
         CurrentShopId = string.Empty;
         SelectedStockIndex = 0;
+        _keeperLines.Clear();
         _navigation.Reset();
     }
 
@@ -283,7 +287,8 @@ public sealed class ShopOverlay : IDisposable
         int visibleRows = Math.Min(stockCount, MaxVisibleRows);
         int bodyRows = Math.Max(visibleRows, 1);
         int lineHeight = HudRenderer.LineHeight;
-        int panelHeight = (_panelPadding * 2) + (lineHeight * (bodyRows + 5));
+        int keeperRows = _keeperLines.Count;
+        int panelHeight = (_panelPadding * 2) + (lineHeight * (bodyRows + 5 + keeperRows));
         Rectangle panel = HudRenderer.AnchorCenter(viewport.X, viewport.Y, _panelWidth, panelHeight);
 
         _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
@@ -295,6 +300,13 @@ public sealed class ShopOverlay : IDisposable
 
         DrawLabel(_localization?.Get(shop.NameKey), x, y, _labelColor);
         y += lineHeight;
+
+        for (int i = 0; i < _keeperLines.Count; i++)
+        {
+            DrawLabel(_keeperLines[i], x, y, _hintColor);
+            y += lineHeight;
+        }
+
         int goldX = DrawLabel(_goldLabel, x, y, _hintColor);
         HudRenderer.DrawOverlayNumber(_spriteBatch, _pixel, GetPlayerGold(), goldX + HudRenderer.ScaleUi(4), y, _labelColor);
         y += lineHeight;
@@ -429,6 +441,56 @@ public sealed class ShopOverlay : IDisposable
 
         _goldLabel = _localization.Get("shop.gold");
         _tradeHintLabel = _localization.Get("shop.hint.trade");
+        RefreshKeeperLines();
+    }
+
+    private void RefreshKeeperLines()
+    {
+        _keeperLines.Clear();
+
+        if (_localization is null
+            || _shopService is null
+            || string.IsNullOrWhiteSpace(CurrentShopId)
+            || !_shopService.TryGetShop(CurrentShopId, out ShopDefinition shop)
+            || string.IsNullOrWhiteSpace(shop.KeeperLineKey))
+        {
+            return;
+        }
+
+        string line = _localization.Get(shop.KeeperLineKey);
+
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return;
+        }
+
+        int maxChars = Math.Max((_panelWidth - (_panelPadding * 2)) / HudRenderer.GlyphAdvance, 8);
+        string[] words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string current = string.Empty;
+
+        for (int i = 0; i < words.Length; i++)
+        {
+            string word = words[i];
+
+            if (current.Length == 0)
+            {
+                current = word;
+            }
+            else if (current.Length + 1 + word.Length <= maxChars)
+            {
+                current += " " + word;
+            }
+            else
+            {
+                _keeperLines.Add(current);
+                current = word;
+            }
+        }
+
+        if (current.Length > 0)
+        {
+            _keeperLines.Add(current);
+        }
     }
 
     private void OnLocalizationChanged(LocalizationChangedEvent evt)

@@ -1,14 +1,14 @@
 ---
 name: implement-task
-description: Implements a single task from docs/tasks/ following AGENTS.md, runs build/tests, and outputs a commit message.
+description: Implements one docs/tasks/ task per AGENTS.md, verifies build/tests, outputs commit message.
 ---
 
-Target task: `$ARGUMENTS` (if empty, find the first unchecked `[ ]` task in `TASKS.md`).
+Target: `$ARGUMENTS`; if empty, grep first unchecked `[ ]` in `TASKS.md`.
 
-1. Read `AGENTS.md`, `TASKS.md`, and `docs/tasks/<task>.md` in a single parallel batch.
-2. Check git branch; if on `main`, create and checkout `feat/<task-id-lowercase>` (e.g., `feat/t10.2`).
-3. **Token Discipline:** Read ONLY the `Context Files` listed in the task spec. For any file over 250 lines, NEVER read it in full—use `grep` first and read 80–120 line slices around matches.
-4. Implement all deliverables strictly following `AGENTS.md` and add/update unit tests in `tests/Vaelmoor.Tests`.
-5. Verify with quiet output: `dotnet build Vaelmoor.sln -v q && dotnet test Vaelmoor.sln --nologo -v q`.
-6. Mark `[x]` in `TASKS.md`. Do NOT run `git commit`.
-7. Output ONLY (max 4 lines): modified file paths, `dotnet test` status, and a `feat(scope): description (T#.#)` commit message block.
+1. Do NOT re-read `AGENTS.md` (auto-loaded). Read `docs/tasks/<task>.md` once; grep its `TASKS.md` line. Batch with `git branch --show-current`.
+2. If on `main`, create/checkout `feat/<task-id-lowercase>` (e.g. `feat/t10.2`).
+3. Read ONLY listed `Context Files`, and only needed slices: `rg -n` symbol/key first, then read <=80 lines (never full files >150 lines or big JSON). No historical task files.
+4. Implement all deliverables + xUnit tests (core + edge cases) per `AGENTS.md`. Prefer targeted `edit`; batch independent edits.
+5. Verify quietly: `dotnet build Vaelmoor.sln -v q -nologo -clp:ErrorsOnly`; targeted `dotnet test --filter FullyQualifiedName~<Area> --nologo -v q` while iterating; full `dotnet test Vaelmoor.sln --nologo -v q` once at end. Pipe noisy output to `| tail -25`.
+6. Mark `[x]` for the task in `TASKS.md` via targeted `edit`. Do NOT run `git commit`.
+7. Output ONLY (<=4 lines): modified paths, `dotnet test` status, and `feat(scope): description (T#.#)`.

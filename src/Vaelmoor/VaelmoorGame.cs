@@ -232,7 +232,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _inventory = new InventoryService(_world.Entities, _items, RelicCatalog.Default, _world.Events);
-        _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades);
+        _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades, _quests);
         _telemetry = new RunTelemetry(_world.Entities, _world.Events, _quests);
         _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);

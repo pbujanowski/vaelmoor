@@ -598,9 +598,26 @@ public sealed class InteractionSystem : ISystem
         return options;
     }
 
-    /// <summary>Idle rumor of the NPC: quest idle chatter when available, then the NPC's own idle key (T14.3).</summary>
+    /// <summary>
+    /// Idle rumor of the NPC: a flag-gated authored variant when its world flag is set (T23.2), then quest idle
+    /// chatter when available, then the NPC's own idle key (T14.3).
+    /// </summary>
     private string ResolveNpcIdleKey(NPCComponent npc, string questId)
     {
+        NpcFlagDialogueVariant[]? variants = npc.FlagDialogueVariants;
+
+        if (variants is not null)
+        {
+            for (int i = 0; i < variants.Length; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(variants[i].DialogueKey)
+                    && _quests.HasWorldFlag(variants[i].Flag))
+                {
+                    return variants[i].DialogueKey;
+                }
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(questId))
         {
             string questIdleKey = ResolveIdleChatterKey(questId);

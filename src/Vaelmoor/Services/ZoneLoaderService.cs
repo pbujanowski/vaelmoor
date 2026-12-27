@@ -87,6 +87,9 @@ public sealed class ZoneDefinition
     /// <summary>Authored baseline plus one ecology shift (T23.1), or <see langword="null"/> for zones without one.</summary>
     public ZoneEcologyDefinition? Ecology { get; init; }
 
+    /// <summary>World-flag-gated prop variants spawned on zone load (T23.2).</summary>
+    public IReadOnlyList<ZoneFlagVariantDefinition> FlagVariants { get; init; } = Array.Empty<ZoneFlagVariantDefinition>();
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
 }
@@ -235,7 +238,8 @@ public sealed class ZoneNpcDefinition
         int? secondaryTileX = null,
         int? secondaryTileY = null,
         Vector2? workFacing = null,
-        float pauseDuration = 0f)
+        float pauseDuration = 0f,
+        IReadOnlyList<NpcFlagDialogueVariant>? flagDialogue = null)
     {
         NpcId = npcId ?? string.Empty;
         NameKey = nameKey ?? string.Empty;
@@ -248,6 +252,7 @@ public sealed class ZoneNpcDefinition
         SecondaryTileY = secondaryTileY;
         WorkFacing = workFacing;
         PauseDuration = pauseDuration;
+        FlagDialogue = flagDialogue ?? Array.Empty<NpcFlagDialogueVariant>();
     }
 
     public string NpcId { get; }
@@ -278,6 +283,9 @@ public sealed class ZoneNpcDefinition
 
     /// <summary>Seconds the NPC works before walking its routine; zero uses the system default (T15.4).</summary>
     public float PauseDuration { get; }
+
+    /// <summary>Flag-gated idle dialogue lines in data order (T23.2).</summary>
+    public IReadOnlyList<NpcFlagDialogueVariant> FlagDialogue { get; }
 }
 
 /// <summary>One campfire of a zone, placed at its map tile.</summary>
@@ -387,6 +395,16 @@ public sealed class ZoneCoverPropDefinition
     public int TileX { get; }
 
     public int TileY { get; }
+}
+
+/// <summary>World-flag-gated props added to a zone while its flag is set (T23.2).</summary>
+public sealed class ZoneFlagVariantDefinition
+{
+    public string Flag { get; init; } = string.Empty;
+
+    public IReadOnlyList<ZonePropDefinition> Props { get; init; } = Array.Empty<ZonePropDefinition>();
+
+    public IReadOnlyList<ZoneCoverPropDefinition> CoverProps { get; init; } = Array.Empty<ZoneCoverPropDefinition>();
 }
 
 /// <summary>Meaning of one map pixel after the color key was resolved.</summary>
@@ -940,7 +958,8 @@ public static class ZoneLoaderService
         int newGamePlusCycle = 0,
         bool allowBoss = true,
         VowEffects vowEffects = default,
-        bool ecologyShiftActive = false)
+        bool ecologyShiftActive = false,
+        QuestService? quests = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -987,7 +1006,9 @@ public static class ZoneLoaderService
         int campfireCount = SpawnCampfires(entities, zone, layout, warn);
         int propCount = SpawnWorldProps(entities, zone, layout, warn);
         propCount += SpawnEcologyTraces(entities, zone, layout, warn, ecologyShiftActive);
+        propCount += SpawnFlagVariantProps(entities, zone, layout, warn, quests);
         int coverPropCount = SpawnCoverProps(entities, zone, layout, warn);
+        coverPropCount += SpawnFlagVariantCoverProps(entities, zone, layout, warn, quests);
         npcCount += SpawnNamedNpcs(entities, zone, layout, warn);
 
         Random rng = random ?? new Random(GetZoneSeed(zone.Id));
@@ -1467,6 +1488,164 @@ public static class ZoneLoaderService
         }
 
         return count;
+    }
+
+    /// <summary>Spawns world props of every flag variant whose flag is set through the regular world-prop spawner (T23.2).</summary>
+    private static int SpawnFlagVariantProps(
+        EntityManager entities,
+        ZoneDefinition zone,
+        ZoneMapLayout layout,
+        Action<string> warn,
+        QuestService? quests)
+    {
+        if (quests is null || zone.FlagVariants.Count == 0)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        List<(int X, int Y)> spawned = new();
+
+        for (int v = 0; v < zone.FlagVariants.Count; v++)
+        {
+            ZoneFlagVariantDefinition variant = zone.FlagVariants[v];
+
+            if (!quests.HasWorldFlag(variant.Flag))
+            {
+                continue;
+            }
+
+            IReadOnlyList<ZonePropDefinition> props = variant.Props;
+
+            for (int i = 0; i < props.Count; i++)
+            {
+                ZonePropDefinition prop = props[i];
+
+                if (layout.GetTile(prop.TileX, prop.TileY) != ZoneTile.Floor)
+                {
+                    warn($"Zone '{zone.Id}' flag variant '{variant.Flag}' prop at ({prop.TileX}, {prop.TileY}) is not on a floor tile; it is skipped.");
+                    continue;
+                }
+
+                if (HasDefinedProp(zone, prop.TileX, prop.TileY)
+                    || HasCoverPropAt(zone, prop.TileX, prop.TileY)
+                    || IsReservedTraceTile(zone, prop.TileX, prop.TileY)
+                    || ContainsTile(spawned, prop.TileX, prop.TileY))
+                {
+                    warn($"Zone '{zone.Id}' flag variant '{variant.Flag}' prop at ({prop.TileX}, {prop.TileY}) overlaps another prop or marker; it is skipped.");
+                    continue;
+                }
+
+                Vector2 center = GetSpawnCenter(layout, prop.TileX, prop.TileY);
+                CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, prop.ArchetypeId, zone.Id, prop.TileX, prop.TileY);
+                spawned.Add((prop.TileX, prop.TileY));
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Spawns solid cover props of every active flag variant on validated open floor tiles (T23.2).</summary>
+    private static int SpawnFlagVariantCoverProps(
+        EntityManager entities,
+        ZoneDefinition zone,
+        ZoneMapLayout layout,
+        Action<string> warn,
+        QuestService? quests)
+    {
+        if (quests is null || zone.FlagVariants.Count == 0)
+        {
+            return 0;
+        }
+
+        int count = 0;
+        List<(int X, int Y)> spawned = new();
+
+        for (int v = 0; v < zone.FlagVariants.Count; v++)
+        {
+            ZoneFlagVariantDefinition variant = zone.FlagVariants[v];
+
+            if (!quests.HasWorldFlag(variant.Flag))
+            {
+                continue;
+            }
+
+            IReadOnlyList<ZoneCoverPropDefinition> covers = variant.CoverProps;
+
+            for (int i = 0; i < covers.Count; i++)
+            {
+                ZoneCoverPropDefinition cover = covers[i];
+                int x = cover.TileX;
+                int y = cover.TileY;
+
+                if (layout.GetTile(x, y) != ZoneTile.Floor)
+                {
+                    warn($"Zone '{zone.Id}' flag variant '{variant.Flag}' cover prop at ({x}, {y}) is not on a floor tile; it is skipped.");
+                    continue;
+                }
+
+                if (IsReservedFloorTile(zone, layout, x, y)
+                    || IsNarrowChokepoint(layout, x, y)
+                    || HasCoverPropAt(zone, x, y)
+                    || HasActiveFlagPropAt(zone, quests, x, y)
+                    || ContainsTile(spawned, x, y))
+                {
+                    warn($"Zone '{zone.Id}' flag variant '{variant.Flag}' cover prop at ({x}, {y}) overlaps a marker, chokepoint or prop; it is skipped.");
+                    continue;
+                }
+
+                int entity = entities.CreateEntity();
+                entities.AddComponent(entity, new TransformComponent(layout.GetTileCenter(x, y)));
+                entities.AddComponent(entity, new ColliderComponent(CoverPropColliderWidth, CoverPropColliderHeight, isSolid: true));
+                entities.AddComponent(entity, new SpriteComponent(
+                    GetCoverPropTextureKey(cover.Kind),
+                    new Point(CoverPropSpriteFrameSize, CoverPropSpriteFrameSize),
+                    Color.White));
+                spawned.Add((x, y));
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool HasActiveFlagPropAt(ZoneDefinition zone, QuestService quests, int tileX, int tileY)
+    {
+        for (int v = 0; v < zone.FlagVariants.Count; v++)
+        {
+            ZoneFlagVariantDefinition variant = zone.FlagVariants[v];
+
+            if (!quests.HasWorldFlag(variant.Flag))
+            {
+                continue;
+            }
+
+            IReadOnlyList<ZonePropDefinition> props = variant.Props;
+
+            for (int i = 0; i < props.Count; i++)
+            {
+                if (props[i].TileX == tileX && props[i].TileY == tileY)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsTile(List<(int X, int Y)> tiles, int tileX, int tileY)
+    {
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            if (tiles[i].X == tileX && tiles[i].Y == tileY)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool HasTracePropAt(IReadOnlyList<ZonePropDefinition> traces, int beforeIndex, int tileX, int tileY)
@@ -1957,13 +2136,15 @@ public static class ZoneLoaderService
                 isSolid: true));
             entities.AddComponent(entity, new SpriteComponent(GetNpcTextureKey(npc.NpcId)));
             entities.AddComponent(entity, new SpriteAnimationComponent(AnimationClip.Idle));
+            NpcFlagDialogueVariant[] flagDialogue = ToFlagDialogueArray(npc.FlagDialogue);
             entities.AddComponent(entity, new NPCComponent(
                 npc.NpcId,
                 npc.NameKey,
                 npc.QuestId,
                 NPCComponent.DefaultInteractRange,
                 npc.IdleChatterKey,
-                npc.ShopId));
+                npc.ShopId,
+                flagDialogue));
             entities.AddComponent(entity, new NpcRoutineComponent(
                 center,
                 secondary,
@@ -1974,6 +2155,28 @@ public static class ZoneLoaderService
         }
 
         return count;
+    }
+
+    private static NpcFlagDialogueVariant[] ToFlagDialogueArray(IReadOnlyList<NpcFlagDialogueVariant> variants)
+    {
+        if (variants.Count == 0)
+        {
+            return Array.Empty<NpcFlagDialogueVariant>();
+        }
+
+        if (variants is NpcFlagDialogueVariant[] existing)
+        {
+            return existing;
+        }
+
+        NpcFlagDialogueVariant[] copy = new NpcFlagDialogueVariant[variants.Count];
+
+        for (int i = 0; i < variants.Count; i++)
+        {
+            copy[i] = variants[i];
+        }
+
+        return copy;
     }
 
     /// <summary>Sprite key of a named NPC, for example <c>npc_warden</c>; the renderer falls back to a greybox.</summary>
@@ -2131,6 +2334,7 @@ public static class ZoneLoaderService
             Decor = CopyDecor(dto.Decor, id, path, warn),
             CoverProps = CopyCoverProps(dto.CoverProps, id, path, warn),
             Ecology = CopyEcology(dto.Ecology, id, path, warn),
+            FlagVariants = CopyFlagVariants(dto.FlagVariants, id, path, warn),
         };
 
         return true;
@@ -2231,8 +2435,10 @@ public static class ZoneLoaderService
                 ? new Vector2(facingX, facingY)
                 : null;
 
+            string npcId = dto.Id.Trim();
+
             npcs.Add(new ZoneNpcDefinition(
-                dto.Id.Trim(),
+                npcId,
                 dto.NameKey ?? string.Empty,
                 dto.QuestId ?? string.Empty,
                 dto.X,
@@ -2242,10 +2448,104 @@ public static class ZoneLoaderService
                 dto.SecondaryX,
                 dto.SecondaryY,
                 workFacing,
-                dto.PauseDuration));
+                dto.PauseDuration,
+                CopyNpcFlagDialogue(dto.FlagDialogue, zoneId, npcId, path, warn)));
         }
 
         return npcs.ToArray();
+    }
+
+    private static NpcFlagDialogueVariant[] CopyNpcFlagDialogue(
+        NpcFlagDialogueDto?[]? source,
+        string zoneId,
+        string npcId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<NpcFlagDialogueVariant>();
+        }
+
+        List<NpcFlagDialogueVariant> variants = new(source.Length);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            NpcFlagDialogueDto? dto = source[i];
+
+            if (dto is null
+                || string.IsNullOrWhiteSpace(dto.Flag)
+                || string.IsNullOrWhiteSpace(dto.DialogueKey))
+            {
+                warn($"Zone '{zoneId}' in {path}: NPC '{npcId}' flag dialogue {i} needs a flag and dialogueKey; it is skipped.");
+                continue;
+            }
+
+            string flag = dto.Flag.Trim();
+
+            if (!seen.Add(flag))
+            {
+                warn($"Zone '{zoneId}' in {path}: NPC '{npcId}' has duplicate flag dialogue '{flag}'; the first one wins.");
+                continue;
+            }
+
+            variants.Add(new NpcFlagDialogueVariant(flag, dto.DialogueKey.Trim()));
+        }
+
+        return variants.ToArray();
+    }
+
+    private static ZoneFlagVariantDefinition[] CopyFlagVariants(
+        FlagVariantDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ZoneFlagVariantDefinition>();
+        }
+
+        List<ZoneFlagVariantDefinition> variants = new(source.Length);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            FlagVariantDto? dto = source[i];
+
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Flag))
+            {
+                warn($"Zone '{zoneId}' in {path}: flag variant {i} has no flag; it is skipped.");
+                continue;
+            }
+
+            string flag = dto.Flag.Trim();
+
+            if (!seen.Add(flag))
+            {
+                warn($"Zone '{zoneId}' in {path}: duplicate flag variant '{flag}'; the first one wins.");
+                continue;
+            }
+
+            ZonePropDefinition[] props = CopyProps(dto.Props, zoneId, path, warn);
+            ZoneCoverPropDefinition[] covers = CopyCoverProps(dto.CoverProps, zoneId, path, warn);
+
+            if (props.Length == 0 && covers.Length == 0)
+            {
+                warn($"Zone '{zoneId}' in {path}: flag variant '{flag}' has no props; it is skipped.");
+                continue;
+            }
+
+            variants.Add(new ZoneFlagVariantDefinition
+            {
+                Flag = flag,
+                Props = props,
+                CoverProps = covers,
+            });
+        }
+
+        return variants.ToArray();
     }
 
     private static ZoneCampfireDefinition[] CopyCampfires(
@@ -2697,6 +2997,17 @@ public static class ZoneLoaderService
         public CoverPropDto?[]? CoverProps { get; set; }
 
         public EcologyDto? Ecology { get; set; }
+
+        public FlagVariantDto?[]? FlagVariants { get; set; }
+    }
+
+    private sealed class FlagVariantDto
+    {
+        public string? Flag { get; set; }
+
+        public PropDto?[]? Props { get; set; }
+
+        public CoverPropDto?[]? CoverProps { get; set; }
     }
 
     private sealed class EcologyDto
@@ -2784,6 +3095,15 @@ public static class ZoneLoaderService
         public int? WorkFacingY { get; set; }
 
         public float PauseDuration { get; set; }
+
+        public NpcFlagDialogueDto?[]? FlagDialogue { get; set; }
+    }
+
+    private sealed class NpcFlagDialogueDto
+    {
+        public string? Flag { get; set; }
+
+        public string? DialogueKey { get; set; }
     }
 
     private sealed class CampfireDto

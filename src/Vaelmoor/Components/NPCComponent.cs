@@ -1,5 +1,21 @@
 namespace Vaelmoor.Components;
 
+/// <summary>One flag-gated idle dialogue line of an NPC (T23.2). Pure data.</summary>
+public readonly struct NpcFlagDialogueVariant
+{
+    public NpcFlagDialogueVariant(string flag, string dialogueKey)
+    {
+        Flag = flag ?? string.Empty;
+        DialogueKey = dialogueKey ?? string.Empty;
+    }
+
+    /// <summary>World flag that activates this line, for example <c>quartermaster_loyal</c>.</summary>
+    public string Flag { get; }
+
+    /// <summary>Localization key of the idle line shown while <see cref="Flag"/> is set.</summary>
+    public string DialogueKey { get; }
+}
+
 /// <summary>
 /// Marks a non-combat quest giver (T4.3, T14.3). Pure data: <see cref="Systems.InteractionSystem"/> reads the quest id,
 /// the idle chatter key, the optional shop id and the interact range when the player presses the interact key, while
@@ -29,6 +45,9 @@ public struct NPCComponent
     /// <summary>Distance in pixels in which the player may interact with the NPC.</summary>
     public float InteractRange;
 
+    /// <summary>Flag-gated idle lines checked in order before the regular idle/quest chatter (T23.2).</summary>
+    public NpcFlagDialogueVariant[] FlagDialogueVariants;
+
     /// <summary>Creates an NPC with the default interact range.</summary>
     public NPCComponent(string npcId, string nameKey, string questId)
         : this(npcId, nameKey, questId, DefaultInteractRange)
@@ -41,14 +60,15 @@ public struct NPCComponent
     {
     }
 
-    /// <summary>Creates an NPC with its idle chatter key and optional shop id (T14.3).</summary>
+    /// <summary>Creates an NPC with its idle chatter key, optional shop id and flag-gated idle lines (T14.3, T23.2).</summary>
     public NPCComponent(
         string npcId,
         string nameKey,
         string questId,
         float interactRange,
         string? idleChatterKey,
-        string? shopId)
+        string? shopId,
+        NpcFlagDialogueVariant[]? flagDialogueVariants = null)
     {
         NpcId = npcId ?? string.Empty;
         NameKey = nameKey ?? string.Empty;
@@ -56,5 +76,6 @@ public struct NPCComponent
         IdleChatterKey = idleChatterKey ?? string.Empty;
         ShopId = shopId ?? string.Empty;
         InteractRange = MathF.Max(interactRange, 0f);
+        FlagDialogueVariants = flagDialogueVariants ?? Array.Empty<NpcFlagDialogueVariant>();
     }
 }
