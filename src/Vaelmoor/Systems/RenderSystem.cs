@@ -2093,7 +2093,8 @@ public sealed class RenderSystem : IDisposable
             bool interactable = prop.Kind == WorldPropKind.LoreTablet
                 || prop.Kind == WorldPropKind.LoreAltar
                 || prop.Kind == WorldPropKind.CorpseClue
-                || prop.Kind == WorldPropKind.OneWayGate;
+                || prop.Kind == WorldPropKind.OneWayGate
+                || prop.Kind == WorldPropKind.TrialBrazier;
             if (!interactable)
             {
                 continue;
@@ -2334,7 +2335,8 @@ public sealed class RenderSystem : IDisposable
                 bool interactable = prop.Kind == WorldPropKind.LoreTablet
                     || prop.Kind == WorldPropKind.LoreAltar
                     || prop.Kind == WorldPropKind.CorpseClue
-                    || prop.Kind == WorldPropKind.OneWayGate;
+                    || prop.Kind == WorldPropKind.OneWayGate
+                    || prop.Kind == WorldPropKind.TrialBrazier;
                 if (!interactable)
                 {
                     continue;

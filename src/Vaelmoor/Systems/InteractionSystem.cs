@@ -51,6 +51,12 @@ public sealed class InteractionSystem : ISystem
         new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
     };
 
+    private static readonly DialogueOption[] _trialOptions =
+    {
+        new(TrialOfAshService.BeginOptionId, TrialOfAshService.BeginLabelKey),
+        new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
+    };
+
     private static readonly DialogueOption[] _tradeOnlyOptions =
     {
         new(DialogueOverlay.TradeOptionId, DialogueOverlay.TradeLabelKey),
@@ -61,13 +67,16 @@ public sealed class InteractionSystem : ISystem
     private readonly ComponentPool<NPCComponent> _npcs;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<InventoryComponent> _inventories;
+    private readonly ComponentPool<WorldPropComponent> _props;
     private readonly InputService _input;
     private readonly QuestService _quests;
     private readonly EventBus _events;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly DialogueOverlay _dialogue;
+    private readonly TrialOfAshService? _trial;
     private int _dialoguePlayer = EntityManager.InvalidEntity;
     private int _dialogueNpc = EntityManager.InvalidEntity;
+    private bool _dialogueBrazier;
 
     public InteractionSystem(
         EntityManager entities,
@@ -76,7 +85,8 @@ public sealed class InteractionSystem : ISystem
         QuestService quests,
         ProgressionSystem progression,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
-        DialogueOverlay? dialogue = null)
+        DialogueOverlay? dialogue = null,
+        TrialOfAshService? trial = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -89,12 +99,14 @@ public sealed class InteractionSystem : ISystem
         _quests = quests;
         _items = items;
         _dialogue = dialogue ?? new DialogueOverlay();
+        _trial = trial;
 
         _transforms = entities.GetPool<TransformComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _npcs = entities.GetPool<NPCComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
+        _props = entities.GetPool<WorldPropComponent>();
     }
 
     /// <summary>NPC entity the player talked to on the last interact press; <see cref="EntityManager.InvalidEntity"/> when none.</summary>
@@ -108,6 +120,9 @@ public sealed class InteractionSystem : ISystem
 
     /// <summary>Shop id requested through the [Trade &amp; Forge] dialogue option (T14.3).</summary>
     public string LastRequestedShopId { get; private set; } = string.Empty;
+
+    /// <summary>True when the open conversation belongs to a Trial of Ash brazier (T21.3).</summary>
+    public bool IsTrialDialogueOpen => _dialogueBrazier;
 
     /// <summary>Dialogue overlay currently driven by the interaction system (T10.8).</summary>
     public DialogueOverlay Dialogue => _dialogue;
@@ -126,6 +141,7 @@ public sealed class InteractionSystem : ISystem
                 _dialogue.Hide();
                 _dialoguePlayer = EntityManager.InvalidEntity;
                 _dialogueNpc = EntityManager.InvalidEntity;
+                _dialogueBrazier = false;
                 return;
             }
 
@@ -157,13 +173,17 @@ public sealed class InteractionSystem : ISystem
 
             TransformComponent transform = _transforms.Get(player);
 
-            if (!TryFindNpc(transform.Position, transform.FacingDirection, out int npc))
+            if (TryFindNpc(transform.Position, transform.FacingDirection, out int npc))
             {
-                continue;
+                OpenDialogue(player, npc);
+                return;
             }
 
-            OpenDialogue(player, npc);
-            return;
+            if (_trial is not null && TryFindTrialBrazier(transform.Position, out _))
+            {
+                OpenTrialDialogue(player);
+                return;
+            }
         }
     }
 
@@ -191,6 +211,19 @@ public sealed class InteractionSystem : ISystem
         string branchId = _dialogue.ConfirmedBranchId;
         int npcEntity = _dialogueNpc;
         bool changed = false;
+
+        if (_dialogueBrazier)
+        {
+            // The brazier only starts the practice run; the quest book stays untouched (T21.3).
+            bool started = string.Equals(optionId, TrialOfAshService.BeginOptionId, StringComparison.OrdinalIgnoreCase)
+                && _trial is not null
+                && _trial.TryStart(player);
+            _dialogue.Hide();
+            _dialoguePlayer = EntityManager.InvalidEntity;
+            _dialogueNpc = EntityManager.InvalidEntity;
+            _dialogueBrazier = false;
+            return started;
+        }
 
         if (string.Equals(optionId, DialogueOverlay.TradeOptionId, StringComparison.OrdinalIgnoreCase)
             && TryRequestShop(player, npcEntity))
@@ -249,7 +282,63 @@ public sealed class InteractionSystem : ISystem
         _dialogue.Hide();
         _dialoguePlayer = EntityManager.InvalidEntity;
         _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
         return changed;
+    }
+
+    /// <summary>
+    /// Opens the Ashen Brazier conversation (T21.3): title, authored flavor line and the [Begin the Trial] choice,
+    /// or the locked line until at least one authored boss was defeated in this save.
+    /// </summary>
+    private void OpenTrialDialogue(int player)
+    {
+        bool unlocked = _trial is not null && _trial.HasAvailableBosses;
+        LastInteractedNpc = EntityManager.InvalidEntity;
+        LastTransitionedQuestId = string.Empty;
+        LastRequestedShopId = string.Empty;
+        _dialoguePlayer = player;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = true;
+
+        _dialogue.ShowDialogue(
+            DialogueKind.IdleChatter,
+            TrialOfAshService.BrazierId,
+            TrialOfAshService.BrazierNameKey,
+            TrialOfAshService.BrazierPortraitKey,
+            string.Empty,
+            unlocked ? TrialOfAshService.BrazierFlavourKey : TrialOfAshService.BrazierLockedKey,
+            unlocked ? _trialOptions : _leaveOptions);
+    }
+
+    /// <summary>Nearest Ashen Brazier inside its own interaction radius.</summary>
+    private bool TryFindTrialBrazier(Vector2 playerPosition, out int nearestProp)
+    {
+        nearestProp = EntityManager.InvalidEntity;
+        float nearestDistanceSquared = float.MaxValue;
+        ReadOnlySpan<int> props = _props.Entities;
+
+        for (int i = 0; i < props.Length; i++)
+        {
+            int prop = props[i];
+
+            if (!_transforms.Contains(prop) || _props.Get(prop).Kind != WorldPropKind.TrialBrazier)
+            {
+                continue;
+            }
+
+            float distanceSquared = (_transforms.Get(prop).Position - playerPosition).LengthSquared();
+            float range = MathF.Max(_props.Get(prop).EffectRadius, 0f);
+
+            if (distanceSquared > range * range || distanceSquared >= nearestDistanceSquared)
+            {
+                continue;
+            }
+
+            nearestDistanceSquared = distanceSquared;
+            nearestProp = prop;
+        }
+
+        return nearestProp != EntityManager.InvalidEntity;
     }
 
     /// <summary>Publishes the shop request when the NPC hosts a shop (T14.3).</summary>

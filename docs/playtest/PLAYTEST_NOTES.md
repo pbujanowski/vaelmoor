@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T21.3 — Camp Trial of Ash (Boss Rush Arena)
+- **Task/PR:** T21.3
+- **What the player should feel or remember:** The Ashen Brazier beside the camp asks a plain question: is the build ready? It replays only bosses already broken in this pilgrimage, in the order the campaign broke them, with no coin and no XP on the line. Victory drops the player back beside the brazier, so a bad parry costs time, not progress.
+- **Player decision it changes (or lantern/dread link):** Players test a catalyst off-hand, a guard rhythm or a lantern-oil budget against a real boss instead of a dummy. The arena is dark and has no campfire, so the lantern↔dread trade-off still applies, but the zero-penalty death rule makes an unlit, high-dread attempt a safe experiment.
+- **Evidence (manual run / test name / telemetry):** `NoDefeatedBossKeepsTheBrazierClosed`, `WavesSpawnInAuthoredOrderAndOnlyWithDefeatedBosses`, `TrialBossPaysNoExperienceOrGold`, `VictoryReturnsThePlayerToCampAndClearsTheWave`, `DeathInTheTrialKeepsExperienceAndReturnsToCamp`, `LeavingTheArenaEndsTheRunAndRestoresTheDeathPenalty`, `TrialBrazierOpensItsAuthoredConversationWhenNoBossIsDefeated`.
+- **Verdict (keep / rework / cut):** Keep — needs a manual run with a mid-game build to check that the Crypt Warden -> Void Shepherd ramp feels like practice, not a chore loop.
+
 ### T21.2 — Dread-Reactive Heartbeat & Whisper Layer
 - **Task/PR:** T21.2
 - **What the player should feel or remember:** Above 50 Dread a low double-thump heartbeat and faint breathy whisper swell into the mix, growing toward a dull roar at 100 Dread; lighting the lantern or resting at a campfire cuts it dead, so safety has an audible exhale.

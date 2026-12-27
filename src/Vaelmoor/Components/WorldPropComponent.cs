@@ -31,6 +31,9 @@ public enum WorldPropKind
 
     /// <summary>Solid guard post workstation of the Warden (T15.4).</summary>
     GuardPost,
+
+    /// <summary>Ashen brazier that starts the Trial of Ash boss rush in camp (T21.3).</summary>
+    TrialBrazier,
 }
 
 /// <summary>

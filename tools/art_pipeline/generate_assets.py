@@ -5972,6 +5972,38 @@ _BLACKMIRE_BASTION_ASCII = (
 )
 
 
+_TRIAL_ARENA_ASCII = (
+    "########################",
+    "#......................#",
+    "#......................#",
+    "#....##..........##....#",
+    "#....##..........##....#",
+    "#......................#",
+    "#......................#",
+    "#......................#",
+    "#......................#",
+    "#......................#",
+    "#......................#",
+    "#......................#",
+    "#....##..........##....#",
+    "#....##..........##....#",
+    "#......................#",
+    "#..........b...........#",
+    "#......................#",
+    "########################",
+)
+
+
+def build_trial_arena_map() -> list[list[tuple[int, int, int, int]]]:
+    """Builds the 24x18 Trial of Ash arena layout PNG (T21.3): one ring, four pillars, no portals."""
+    colors = {
+        "#": (0, 0, 0, 255),
+        ".": (72, 66, 58, 255),
+        "b": (40, 80, 255, 255),
+    }
+    return [[colors[cell] for cell in row] for row in _TRIAL_ARENA_ASCII]
+
+
 def build_blackmire_bastion_map() -> list[list[tuple[int, int, int, int]]]:
     """Builds the 40x32 Blackmire Bastion final fortress layout PNG (T19.2)."""
     colors = {
@@ -6003,6 +6035,7 @@ def main() -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     write_png(MAP_DIR / "charred_abbey.png", build_charred_abbey_map())
     write_png(MAP_DIR / "blackmire_bastion.png", build_blackmire_bastion_map())
+    write_png(MAP_DIR / "trial_arena.png", build_trial_arena_map())
     sprites = build_sprites()
 
     for name, canvas in sprites.items():

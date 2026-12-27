@@ -1058,10 +1058,19 @@ public sealed class QuestService : IDisposable
         _resolvedBranches.Clear();
     }
 
-    /// <summary>Marks the boss of the campaign as defeated without ending the campaign (T11.6).</summary>
+    /// <summary>
+    /// Marks the boss of the campaign as defeated without ending the campaign (T11.6) and records a per-boss
+    /// <c>boss_defeated.&lt;EnemyId&gt;</c> world flag for the Trial of Ash and future reactivity (T21.3).
+    /// </summary>
     private void OnBossDefeated(BossDefeatedEvent evt)
     {
         _worldFlags.Add(BossDefeatedWorldFlag);
+
+        // Spawned enemies keep their enemy id in ClassId, so the flag is stable across saves.
+        if (_stats.TryGet(evt.BossEntityId, out StatsComponent stats) && !string.IsNullOrWhiteSpace(stats.ClassId))
+        {
+            _worldFlags.Add(TrialOfAshService.BossDefeatedFlag(stats.ClassId));
+        }
     }
 
     /// <summary>
