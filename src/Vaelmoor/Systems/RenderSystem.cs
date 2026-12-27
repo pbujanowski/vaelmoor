@@ -64,6 +64,24 @@ public sealed class RenderSystem : IDisposable
     /// <summary>Fixed number of spark lines of the guard-clank burst pool (T7.1b).</summary>
     public const int MaxSparks = 24;
 
+    /// <summary>Fixed size of the pre-allocated biome weather particle pool (T21.1).</summary>
+    public const int MaxWeatherParticles = 128;
+
+    /// <summary>Biome-driven weather particle style of the active zone (T21.1).</summary>
+    public enum WeatherKind
+    {
+        None,
+        Ash,
+        Rain,
+        Embers,
+        Spores,
+    }
+
+    private static readonly Color _weatherAshColor = new Color(196, 190, 178) * 0.55f;
+    private static readonly Color _weatherRainColor = new Color(150, 172, 205) * 0.62f;
+    private static readonly Color _weatherEmberColor = new Color(255, 170, 80);
+    private static readonly Color _weatherSporeColor = new Color(170, 230, 170) * 0.7f;
+
     /// <summary>Spark lines that one guard clank spawns.</summary>
     public const int SparksPerClank = 6;
 
@@ -179,6 +197,10 @@ public sealed class RenderSystem : IDisposable
 
     // Fixed spark pool of the guard-clank burst (T7.1b); filled round-robin and never grown.
     private readonly Spark[] _sparks = new Spark[MaxSparks];
+
+    // Fixed biome weather pool (T21.1); pre-allocated once and never grown.
+    private readonly WeatherParticle[] _weatherParticles = new WeatherParticle[MaxWeatherParticles];
+    private WeatherKind _weatherKind = WeatherKind.None;
 
     private int _nextSpark;
     private bool _missingTextureWarned;
@@ -815,6 +837,7 @@ public sealed class RenderSystem : IDisposable
         float step = MathF.Max(dt, 0f);
         _flashTime += step;
         AdvanceSparks(step);
+        UpdateWeather(step);
         GameplaySystemPipeline.HitstopTimer.Update(step);
         _camera.UpdateImpulse(step);
 
@@ -961,6 +984,7 @@ public sealed class RenderSystem : IDisposable
         }
 
         DrawSparks();
+        DrawWeather();
 
         UpdateInteractionPrompts();
 
@@ -1599,6 +1623,278 @@ public sealed class RenderSystem : IDisposable
             Vector2 direction = new(MathF.Cos(spark.Angle), MathF.Sin(spark.Angle));
             DrawLine(spark.Origin, spark.Origin + (direction * (SparkLength * progress)), _sparkColor, 2f);
         }
+    }
+
+    /// <summary>Maps a zone id to its weather particle style, or <see cref="WeatherKind.None"/> (T21.1).</summary>
+    public static WeatherKind GetWeatherKind(string? zoneId)
+    {
+        if (string.IsNullOrEmpty(zoneId))
+        {
+            return WeatherKind.None;
+        }
+
+        return zoneId switch
+        {
+            "AshSwamp" => WeatherKind.Ash,
+            "CursedWoods" => WeatherKind.Rain,
+            "CharredAbbey" => WeatherKind.Embers,
+            "SunkenCatacombs" => WeatherKind.Spores,
+            _ => WeatherKind.None,
+        };
+    }
+
+    private static float WeatherFraction(int index, float step)
+    {
+        float value = index * step;
+        return value - MathF.Floor(value);
+    }
+
+    /// <summary>Deterministic velocity of weather particle <paramref name="index"/> for a biome.</summary>
+    public static Vector2 GetWeatherVelocity(WeatherKind kind, int index)
+    {
+        float speed = 0.7f + (0.6f * WeatherFraction(index, 0.381966f));
+        float sway = (WeatherFraction(index, 0.618034f) - 0.5f);
+
+        return kind switch
+        {
+            WeatherKind.Ash => new Vector2((-9f * speed) + (sway * 6f), 13f * speed),
+            WeatherKind.Rain => new Vector2(52f * speed, 190f * speed),
+            WeatherKind.Embers => new Vector2((-4f * speed) + (sway * 10f), -20f * speed),
+            WeatherKind.Spores => new Vector2(sway * 9f, -7f * speed),
+            _ => Vector2.Zero,
+        };
+    }
+
+    /// <summary>Tint of weather particle <paramref name="index"/> with a slow flicker for glowing embers and spores.</summary>
+    public static Color GetWeatherColor(WeatherKind kind, int index, float time)
+    {
+        Color baseColor = kind switch
+        {
+            WeatherKind.Ash => _weatherAshColor,
+            WeatherKind.Rain => _weatherRainColor,
+            WeatherKind.Embers => _weatherEmberColor,
+            WeatherKind.Spores => _weatherSporeColor,
+            _ => Color.Transparent,
+        };
+
+        if (kind == WeatherKind.Embers || kind == WeatherKind.Spores)
+        {
+            float flicker = 0.65f + (0.35f * MathF.Sin((time * 3.5f) + (index * 0.7f)));
+            return baseColor * flicker;
+        }
+
+        return baseColor;
+    }
+
+    /// <summary>Deterministically scatters weather particles across the view box on startup or zone change (T21.1).</summary>
+    public static void InitializeWeather(
+        Span<WeatherParticle> particles,
+        WeatherKind kind,
+        Vector2 center,
+        float halfWidth,
+        float halfHeight)
+    {
+        for (int i = 0; i < particles.Length; i++)
+        {
+            if (kind == WeatherKind.None)
+            {
+                particles[i] = default;
+                continue;
+            }
+
+            float u = WeatherFraction(i + 1, 0.618034f);
+            float v = WeatherFraction(i + 1, 0.754878f);
+            Vector2 position = new(
+                center.X + ((u - 0.5f) * 2f * halfWidth),
+                center.Y + ((v - 0.5f) * 2f * halfHeight));
+            particles[i] = new WeatherParticle(position, GetWeatherVelocity(kind, i));
+        }
+    }
+
+    /// <summary>Advances the weather pool in place and wraps particles inside the view box; allocates nothing (T21.1).</summary>
+    public static void AdvanceWeather(
+        Span<WeatherParticle> particles,
+        WeatherKind kind,
+        Vector2 center,
+        float halfWidth,
+        float halfHeight,
+        float dt)
+    {
+        if (kind == WeatherKind.None || dt <= 0f || halfWidth <= 0f || halfHeight <= 0f)
+        {
+            return;
+        }
+
+        float spanX = halfWidth * 2f;
+        float spanY = halfHeight * 2f;
+
+        for (int i = 0; i < particles.Length; i++)
+        {
+            ref WeatherParticle particle = ref particles[i];
+            particle.Position += particle.Velocity * dt;
+            particle.Phase += dt;
+
+            float minX = center.X - halfWidth;
+            float minY = center.Y - halfHeight;
+
+            while (particle.Position.X < minX)
+            {
+                particle.Position.X += spanX;
+            }
+
+            while (particle.Position.X > minX + spanX)
+            {
+                particle.Position.X -= spanX;
+            }
+
+            while (particle.Position.Y < minY)
+            {
+                particle.Position.Y += spanY;
+            }
+
+            while (particle.Position.Y > minY + spanY)
+            {
+                particle.Position.Y -= spanY;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Projects the active weather pool to pixel-snapped draw rectangles (1x1 pixels, 1x3 for rain streaks) without
+    /// allocating. Returns the number of rectangles written to <paramref name="destination"/> (T21.1).
+    /// </summary>
+    public static int CollectWeatherRects(
+        ReadOnlySpan<WeatherParticle> particles,
+        WeatherKind kind,
+        Vector2 cameraCenter,
+        float halfWidth,
+        float halfHeight,
+        float zoom,
+        Span<Rectangle> destination)
+    {
+        if (kind == WeatherKind.None)
+        {
+            return 0;
+        }
+
+        int height = kind == WeatherKind.Rain ? 3 : 1;
+        int count = Math.Min(particles.Length, destination.Length);
+        float minX = cameraCenter.X - halfWidth;
+        float maxX = cameraCenter.X + halfWidth;
+        float minY = cameraCenter.Y - halfHeight;
+        float maxY = cameraCenter.Y + halfHeight;
+
+        for (int i = 0; i < count; i++)
+        {
+            Vector2 position = particles[i].Position;
+
+            if (position.X < minX || position.X > maxX || position.Y < minY || position.Y > maxY)
+            {
+                destination[i] = default;
+                continue;
+            }
+
+            Vector2 snapped = Camera2D.SnapToPixelGrid(position, zoom);
+            destination[i] = new Rectangle(
+                (int)MathF.Round(snapped.X),
+                (int)MathF.Round(snapped.Y),
+                1,
+                height);
+        }
+
+        return count;
+    }
+
+    private void UpdateWeather(float dt)
+    {
+        if (!TryGetPlayerZone(out ZoneComponent zone))
+        {
+            _weatherKind = WeatherKind.None;
+            return;
+        }
+
+        WeatherKind kind = GetWeatherKind(zone.ZoneId);
+        Vector2 center = _camera.GetSnappedPosition();
+        float zoom = MathF.Max(_camera.Zoom, 0.01f);
+        float halfWidth = _camera.ViewportWidth / (2f * zoom);
+        float halfHeight = _camera.ViewportHeight / (2f * zoom);
+
+        if (kind != _weatherKind)
+        {
+            _weatherKind = kind;
+            InitializeWeather(_weatherParticles, kind, center, halfWidth, halfHeight);
+        }
+
+        AdvanceWeather(_weatherParticles, kind, center, halfWidth, halfHeight, dt);
+    }
+
+    private bool TryGetPlayerZone(out ZoneComponent zone)
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (_zones.TryGet(players[i], out zone))
+            {
+                return true;
+            }
+        }
+
+        zone = default;
+        return false;
+    }
+
+    private void DrawWeather()
+    {
+        WeatherKind kind = _weatherKind;
+
+        if (kind == WeatherKind.None)
+        {
+            return;
+        }
+
+        Vector2 center = _camera.GetSnappedPosition();
+        float zoom = MathF.Max(_camera.Zoom, 0.01f);
+        float halfWidth = _camera.ViewportWidth / (2f * zoom);
+        float halfHeight = _camera.ViewportHeight / (2f * zoom);
+
+        for (int i = 0; i < _weatherParticles.Length; i++)
+        {
+            ref WeatherParticle particle = ref _weatherParticles[i];
+
+            if (particle.Position.X < center.X - halfWidth
+                || particle.Position.X > center.X + halfWidth
+                || particle.Position.Y < center.Y - halfHeight
+                || particle.Position.Y > center.Y + halfHeight)
+            {
+                continue;
+            }
+
+            Vector2 snapped = Camera2D.SnapToPixelGrid(particle.Position, zoom);
+            Rectangle rect = new(
+                (int)MathF.Round(snapped.X),
+                (int)MathF.Round(snapped.Y),
+                1,
+                kind == WeatherKind.Rain ? 3 : 1);
+            _spriteBatch.Draw(_pixel, rect, GetWeatherColor(kind, i, _flashTime));
+        }
+    }
+
+    /// <summary>One biome weather particle of the fixed 128-slot pool (T21.1).</summary>
+    public struct WeatherParticle
+    {
+        public WeatherParticle(Vector2 position, Vector2 velocity)
+        {
+            Position = position;
+            Velocity = velocity;
+            Phase = 0f;
+        }
+
+        public Vector2 Position;
+
+        public Vector2 Velocity;
+
+        public float Phase;
     }
 
     /// <summary>One spark line of the guard-clank burst.</summary>

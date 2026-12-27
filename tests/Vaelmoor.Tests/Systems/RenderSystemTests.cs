@@ -664,6 +664,112 @@ public sealed class RenderSystemTests
         Assert.Equal("A  Talk", RenderSystem.FormatInteractionPrompt(InputDeviceType.GamePad, "Talk"));
     }
 
+    [Theory]
+    [InlineData("AshSwamp", RenderSystem.WeatherKind.Ash)]
+    [InlineData("CursedWoods", RenderSystem.WeatherKind.Rain)]
+    [InlineData("CharredAbbey", RenderSystem.WeatherKind.Embers)]
+    [InlineData("SunkenCatacombs", RenderSystem.WeatherKind.Spores)]
+    [InlineData("VaelmoorCamp", RenderSystem.WeatherKind.None)]
+    [InlineData("", RenderSystem.WeatherKind.None)]
+    public void WeatherKindMapsFromZoneId(string zoneId, RenderSystem.WeatherKind expected)
+    {
+        Assert.Equal(expected, RenderSystem.GetWeatherKind(zoneId));
+    }
+
+    [Fact]
+    public void WeatherUpdateIsDeterministicAndStaysInsideTheViewBox()
+    {
+        RenderSystem.WeatherParticle[] first = new RenderSystem.WeatherParticle[RenderSystem.MaxWeatherParticles];
+        RenderSystem.WeatherParticle[] second = new RenderSystem.WeatherParticle[RenderSystem.MaxWeatherParticles];
+        Vector2 center = new(100f, 200f);
+        float halfWidth = 400f;
+        float halfHeight = 300f;
+
+        RenderSystem.InitializeWeather(first, RenderSystem.WeatherKind.Rain, center, halfWidth, halfHeight);
+        RenderSystem.InitializeWeather(second, RenderSystem.WeatherKind.Rain, center, halfWidth, halfHeight);
+
+        for (int i = 0; i < 120; i++)
+        {
+            RenderSystem.AdvanceWeather(first, RenderSystem.WeatherKind.Rain, center, halfWidth, halfHeight, 1f / 60f);
+            RenderSystem.AdvanceWeather(second, RenderSystem.WeatherKind.Rain, center, halfWidth, halfHeight, 1f / 60f);
+        }
+
+        for (int i = 0; i < first.Length; i++)
+        {
+            Assert.Equal(first[i].Position, second[i].Position);
+            Assert.InRange(first[i].Position.X, center.X - halfWidth, center.X + halfWidth);
+            Assert.InRange(first[i].Position.Y, center.Y - halfHeight, center.Y + halfHeight);
+        }
+    }
+
+    [Fact]
+    public void WeatherUpdateAndRectCollectionDoNotAllocate()
+    {
+        RenderSystem.WeatherParticle[] particles = new RenderSystem.WeatherParticle[RenderSystem.MaxWeatherParticles];
+        Rectangle[] rects = new Rectangle[RenderSystem.MaxWeatherParticles];
+        Vector2 center = new(50f, 75f);
+        float halfWidth = 480f;
+        float halfHeight = 270f;
+        RenderSystem.WeatherKind[] kinds =
+        [
+            RenderSystem.WeatherKind.Ash,
+            RenderSystem.WeatherKind.Rain,
+            RenderSystem.WeatherKind.Embers,
+            RenderSystem.WeatherKind.Spores,
+        ];
+
+        // Warm up JIT and the weather paths before measuring.
+        for (int k = 0; k < kinds.Length; k++)
+        {
+            RenderSystem.InitializeWeather(particles, kinds[k], center, halfWidth, halfHeight);
+            RenderSystem.AdvanceWeather(particles, kinds[k], center, halfWidth, halfHeight, 1f / 60f);
+            _ = RenderSystem.CollectWeatherRects(particles, kinds[k], center, halfWidth, halfHeight, 1f, rects);
+            _ = RenderSystem.GetWeatherColor(kinds[k], 0, 1.25f);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int drawn = 0;
+
+        for (int i = 0; i < 60; i++)
+        {
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                RenderSystem.AdvanceWeather(particles, kinds[k], center, halfWidth, halfHeight, 1f / 60f);
+                drawn += RenderSystem.CollectWeatherRects(particles, kinds[k], center, halfWidth, halfHeight, 1f, rects);
+                _ = RenderSystem.GetWeatherColor(kinds[k], i, i * 0.05f);
+            }
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0L, allocated);
+        Assert.True(drawn > 0);
+    }
+
+    [Fact]
+    public void RainStreaksAreThreePixelsTallAndOnePixelWide()
+    {
+        RenderSystem.WeatherParticle[] particles = new RenderSystem.WeatherParticle[4];
+        Rectangle[] rects = new Rectangle[4];
+        RenderSystem.InitializeWeather(particles, RenderSystem.WeatherKind.Rain, Vector2.Zero, 200f, 200f);
+
+        int count = RenderSystem.CollectWeatherRects(
+            particles,
+            RenderSystem.WeatherKind.Rain,
+            Vector2.Zero,
+            200f,
+            200f,
+            Camera2D.DefaultZoom,
+            rects);
+
+        Assert.Equal(4, count);
+        for (int i = 0; i < count; i++)
+        {
+            Assert.Equal(1, rects[i].Width);
+            Assert.Equal(3, rects[i].Height);
+        }
+    }
+
     private static int CollectAndSort(EntityManager entities, RenderSystem.RenderEntry[] buffer)
     {
         int count = RenderSystem.CollectRenderEntries(
