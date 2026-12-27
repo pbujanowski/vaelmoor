@@ -23,6 +23,15 @@
 - Implement ONLY the active task (`T#.#`) from `TASKS.md`—no premature scaffolding.
 - Every task MUST pass `dotnet build` and `dotnet test` (covering core logic & edge cases in `Vaelmoor.Tests`).
 
+## Anti-Slop Content Gate (Mandatory for Content Tasks)
+Every task that adds content (relics, vows, affixes, enemies, quests, lore, dialogue, shrines, set-pieces, cards, skills, hallucinations, etc.) MUST define in its task file and verify in its PR:
+1. **One Memorable Twist:** each entry changes a player decision or approach. Pure `±%` stat filler is rejected — at least one twist must be described in the PR/playtest note.
+2. **Authored Voice:** each new entry ships at least 2–3 sentences of original prose (lore/flavor/dialogue) in Vaelmoor tone (`docs/VAELMOOR_BIBLE.md`), localized in `en.json` and `pl.json`. One-line placeholder descriptions fail review.
+3. **Lantern/Dread Link:** state explicitly how the entry connects to the lantern↔dread axis, or why it deliberately does not.
+4. **No Quotas:** prefer fewer handcrafted entries over symmetric filler. Do not add "one per zone/class/enemy" content unless it carries a unique twist.
+5. **Playtest Note:** add one short entry to `docs/playtest/PLAYTEST_NOTES.md` (what the player should feel/remember, decision it changes, evidence, keep/rework/cut).
+6. **No Frame/Prose Synthesis:** never auto-generate animation frames from a single AI image; never ship placeholder text that only passes tests.
+
 ## Token & Cost Optimization
 - **Surgical Context:** Read ONLY files listed in the active task's `Context Files` section unless a compile error requires inspecting a referenced type. NEVER read historical `docs/tasks/T*.md` files or scan unrelated folders.
 - **250-Line Cap (Global):** NEVER read any file over 250 lines in full (especially `.json` files, `HudRenderer.cs`, `VaelmoorGame.cs`, `RenderSystem.cs`, `generate_assets.py`, or large test files). Always locate symbols with `grep` first and read 80–120 line slices around matches.

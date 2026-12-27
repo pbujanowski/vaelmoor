@@ -48,49 +48,63 @@ public sealed class AssetIngestionTests : IDisposable
 
         Color[] palette = LoadPalette();
         Color paletteColor = new(palette[8].R, palette[8].G, palette[8].B);
-        Color[,] enemyPixels = new Color[4, 4];
 
-        for (int y = 0; y < 4; y++)
-        {
-            for (int x = 0; x < 4; x++)
+        // Enemy single frame: 512x512 magenta canvas with a blob and near-magenta fringe (within tolerance 38).
+        WriteImageFromPpm(
+            Path.Combine(Incoming, "enemy_test.png"),
+            512,
+            512,
+            (x, y) =>
             {
-                enemyPixels[y, x] = paletteColor;
-            }
-        }
+                if (x >= 160 && x <= 350 && y >= 120 && y <= 430)
+                {
+                    return paletteColor;
+                }
 
-        enemyPixels[0, 0] = new Color(255, 0, 255);
-        enemyPixels[0, 1] = new Color(210, 0, 255); // distance exactly 45 -> transparent
-        enemyPixels[0, 2] = new Color(209, 0, 255); // distance 46 -> kept
-        enemyPixels[0, 3] = new Color(0x68, 0x70, 0x7A);
-        enemyPixels[1, 0] = new Color(250, 10, 250); // near-magenta fringe
-        enemyPixels[1, 1] = new Color(255, 45, 255); // distance exactly 45 -> transparent
-        enemyPixels[1, 2] = new Color(255, 46, 255); // distance 46 -> kept
-        enemyPixels[1, 3] = new Color(0xEB, 0x9E, 0x38);
+                if ((x >= 155 && x <= 159 || x >= 351 && x <= 355) && y >= 120 && y <= 430)
+                {
+                    return new Color(245, 20, 245); // chroma fringe within tolerance 38 -> stripped
+                }
 
-        WriteImageFromPpm(Path.Combine(Incoming, "enemy_test.png"), 4, 4, (x, y) => enemyPixels[y, x]);
-        WriteImageFromPpm(Path.Combine(Incoming, "boss_test.png"), 3, 3, (_, _) => new Color(0x44, 0x61, 0x48));
-        WriteImageFromPpm(Path.Combine(Incoming, "wpn_test.png"), 3, 3, (_, _) => new Color(0x9E, 0x3E, 0x42));
+                return new Color(255, 0, 255);
+            });
+
+        // Boss: complete 1536x256 strip (6 frames of 256x256), each with a body on magenta.
+        WriteImageFromPpm(
+            Path.Combine(Incoming, "boss_test.png"),
+            1536,
+            256,
+            (x, y) =>
+            {
+                int frameX = x % 256;
+                return frameX >= 64 && frameX <= 191 && y >= 40 && y <= 215
+                    ? new Color(0x44, 0x61, 0x48)
+                    : new Color(255, 0, 255);
+            });
+
+        WriteImageFromPpm(
+            Path.Combine(Incoming, "wpn_test.png"),
+            128,
+            128,
+            (x, y) => x >= 32 && x <= 95 && y >= 32 && y <= 95 ? new Color(0x9E, 0x3E, 0x42) : new Color(255, 0, 255));
 
         ProcessResult result = RunIngest();
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(Directory.GetFiles(Incoming, "*.png"));
 
-        string enemyPath = TargetPath("Sprites/enemy_test.png");
-        Color[] enemy = PngMapReader.Read(enemyPath, out int enemyWidth, out int enemyHeight);
+        // Single-frame character: 128x128, trimmed to 90 px body height, bottom y=108, centred x=64.
+        Color[] enemy = PngMapReader.Read(TargetPath("Sprites/enemy_test.png"), out int enemyWidth, out int enemyHeight);
         Assert.Equal(128, enemyWidth);
         Assert.Equal(128, enemyHeight);
-
-        // 4x4 source -> 32x32 blocks. Sample the center of each source texel.
-        Assert.Equal((byte)0, enemy[(16 * 128) + 16].A);
-        Assert.Equal((byte)0, enemy[(16 * 128) + 48].A);
-        Assert.Equal((byte)255, enemy[(16 * 128) + 80].A);
-        Assert.Equal(new Color(0x68, 0x70, 0x7A), enemy[(16 * 128) + 112]);
-        Assert.Equal((byte)0, enemy[(48 * 128) + 16].A);
-        Assert.Equal((byte)0, enemy[(48 * 128) + 48].A);
-        Assert.Equal((byte)255, enemy[(48 * 128) + 80].A);
         Assert.Equal((byte)0, enemy[0].A);
-        Assert.Equal((byte)255, enemy[^1].A);
-        Assert.Equal(paletteColor, enemy[^1]);
+        Assert.Equal((byte)0, enemy[^1].A);
+        Assert.Equal((byte)0, enemy[(enemyHeight - 1) * enemyWidth].A);
+        Assert.Equal((byte)0, enemy[enemyWidth - 1].A);
+
+        int top = int.MaxValue;
+        int bottom = -1;
+        int left = enemyWidth;
+        int right = -1;
 
         foreach (Color pixel in enemy)
         {
@@ -102,15 +116,140 @@ public sealed class AssetIngestionTests : IDisposable
             }
         }
 
-        Color[] boss = PngMapReader.Read(TargetPath("Sprites/boss_test.png"), out int bossWidth, out int bossHeight);
-        Assert.Equal(256, bossWidth);
-        Assert.Equal(256, bossHeight);
-        Assert.Equal(new Color(0x44, 0x61, 0x48), boss[(128 * 256) + 128]);
+        for (int i = 0; i < enemy.Length; i++)
+        {
+            if (enemy[i].A == 0)
+            {
+                continue;
+            }
 
+            int x = i % enemyWidth;
+            int y = i / enemyWidth;
+            top = Math.Min(top, y);
+            bottom = Math.Max(bottom, y);
+            left = Math.Min(left, x);
+            right = Math.Max(right, x);
+        }
+
+        Assert.InRange(bottom - top + 1, 84, 96);
+        Assert.Equal(108, bottom);
+        Assert.InRange((left + right) / 2.0, 62.0, 66.0);
+        Assert.DoesNotContain(enemy, pixel => pixel.A != 0 && pixel.R >= 245 && pixel.G <= 10 && pixel.B >= 245);
+
+        // Boss strip: exact 1536x256 with every frame anchored to x=128 / bottom y=216 / 182 px height.
+        Color[] boss = PngMapReader.Read(TargetPath("Sprites/boss_test.png"), out int bossWidth, out int bossHeight);
+        Assert.Equal(1536, bossWidth);
+        Assert.Equal(256, bossHeight);
+
+        for (int frame = 0; frame < 6; frame++)
+        {
+            int frameTop = int.MaxValue;
+            int frameBottom = -1;
+            int frameLeft = 256;
+            int frameRight = -1;
+
+            for (int y = 0; y < bossHeight; y++)
+            {
+                for (int x = 0; x < 256; x++)
+                {
+                    int index = (y * bossWidth) + (frame * 256) + x;
+                    Assert.True(boss[index].A is 0 or 255, "Boss output alpha must be binary.");
+
+                    if (boss[index].A == 0)
+                    {
+                        continue;
+                    }
+
+                    Assert.Contains(palette, swatch => swatch.R == boss[index].R && swatch.G == boss[index].G && swatch.B == boss[index].B);
+                    frameTop = Math.Min(frameTop, y);
+                    frameBottom = Math.Max(frameBottom, y);
+                    frameLeft = Math.Min(frameLeft, x);
+                    frameRight = Math.Max(frameRight, x);
+                }
+            }
+
+            Assert.InRange(frameBottom - frameTop + 1, 168, 196);
+            Assert.InRange(frameBottom, 210, 222);
+            Assert.InRange((frameLeft + frameRight) / 2.0, 120.0, 136.0);
+        }
+
+        // Gear: 64x64 with 4 px margin, centred and palette-clean.
         Color[] weapon = PngMapReader.Read(TargetPath("Sprites/wpn_test.png"), out int weaponWidth, out int weaponHeight);
         Assert.Equal(64, weaponWidth);
         Assert.Equal(64, weaponHeight);
-        Assert.Equal(new Color(0x9E, 0x3E, 0x42), weapon[(32 * 64) + 32]);
+        Assert.Equal((byte)0, weapon[0].A);
+        Assert.Equal((byte)0, weapon[^1].A);
+
+        int wLeft = weaponWidth;
+        int wTop = weaponHeight;
+        int wRight = -1;
+        int wBottom = -1;
+
+        for (int i = 0; i < weapon.Length; i++)
+        {
+            Assert.True(weapon[i].A is 0 or 255, "Weapon output alpha must be binary.");
+
+            if (weapon[i].A == 0)
+            {
+                continue;
+            }
+
+            Assert.Contains(palette, swatch => swatch.R == weapon[i].R && swatch.G == weapon[i].G && swatch.B == weapon[i].B);
+            int x = i % weaponWidth;
+            int y = i / weaponWidth;
+            wLeft = Math.Min(wLeft, x);
+            wRight = Math.Max(wRight, x);
+            wTop = Math.Min(wTop, y);
+            wBottom = Math.Max(wBottom, y);
+        }
+
+        Assert.True(wLeft >= 4 && wTop >= 4 && wRight <= 59 && wBottom <= 59, "Weapon must keep the 4 px margin inside 64x64.");
+    }
+
+    [Fact]
+    public void IngestRejectsSingleFrameBaseForMultiFrameSheetAndLeavesExistingAssetUntouched()
+    {
+        WriteManifest(("player_sheet_test", "Sprites/player_sheet_test.png"));
+
+        string existingTarget = TargetPath("Sprites/player_sheet_test.png");
+        WriteImageFromPpm(existingTarget, 1024, 128, (_, _) => new Color(0x12, 0x10, 0x16));
+        byte[] before = File.ReadAllBytes(existingTarget);
+
+        Color[] palette = LoadPalette();
+        Color body = new(palette[8].R, palette[8].G, palette[8].B);
+        string incomingPath = Path.Combine(Incoming, "player_sheet_test.png");
+        WriteImageFromPpm(
+            incomingPath,
+            512,
+            512,
+            (x, y) => x >= 160 && x <= 350 && y >= 120 && y <= 430 ? body : new Color(255, 0, 255));
+
+        ProcessResult result = RunIngest();
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("player_sheet_test", result.StandardError);
+        Assert.Contains("sheet", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("synthesized", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(incomingPath), "Rejected incoming file must stay in Incoming.");
+        Assert.Equal(before, File.ReadAllBytes(existingTarget));
+    }
+
+    [Fact]
+    public void IngestRejectsIncompleteMultiFrameBossSheet()
+    {
+        WriteManifest(("boss_test", "Sprites/boss_test.png"));
+
+        string incomingPath = Path.Combine(Incoming, "boss_test.png");
+        WriteImageFromPpm(
+            incomingPath,
+            512,
+            256,
+            (x, y) => x >= 64 && x <= 191 && y >= 40 && y <= 215 ? new Color(0x44, 0x61, 0x48) : new Color(255, 0, 255));
+
+        ProcessResult result = RunIngest();
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("1536x256", result.StandardError);
+        Assert.True(File.Exists(incomingPath));
+        Assert.False(File.Exists(TargetPath("Sprites/boss_test.png")));
     }
 
     [Fact]

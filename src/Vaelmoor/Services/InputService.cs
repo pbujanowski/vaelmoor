@@ -43,10 +43,11 @@ public sealed class InputService
     public const Buttons DodgeButton = Buttons.B;
     public const Buttons BlockButton = Buttons.LeftShoulder;
     public const Buttons InteractButton = Buttons.A;
-    public const Buttons BackstepButton = Buttons.A;
+    public const Buttons BackstepButton = Buttons.B;
     public const Buttons InventoryButton = Buttons.Y;
     public const Buttons LanternButton = Buttons.RightShoulder;
-    public const Buttons AbilityButton = Buttons.LeftShoulder;
+    public const Buttons AbilityButton = Buttons.LeftTrigger;
+    public const Buttons BestiaryButton = Buttons.DPadUp;
     public const Buttons DebugToggleButton = Buttons.Back;
     public const Buttons JournalButton = Buttons.LeftStick;
 
@@ -246,7 +247,8 @@ public sealed class InputService
         IsInventoryPressed = IsKeyPressed(keyboard, previousKeyboard, InventoryKey)
             || IsKeyPressed(keyboard, previousKeyboard, InventoryAltKey)
             || IsButtonPressed(gamePad, previousGamePad, InventoryButton);
-        IsBestiaryPressed = IsKeyPressed(keyboard, previousKeyboard, BestiaryKey);
+        IsBestiaryPressed = IsKeyPressed(keyboard, previousKeyboard, BestiaryKey)
+            || IsButtonPressed(gamePad, previousGamePad, BestiaryButton);
         IsJournalPressed = IsKeyPressed(keyboard, previousKeyboard, JournalKey)
             || IsButtonPressed(gamePad, previousGamePad, JournalButton);
         IsLanternPressed = IsKeyPressed(keyboard, previousKeyboard, LanternKey)
