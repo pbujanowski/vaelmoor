@@ -78,6 +78,64 @@ public sealed class InteractionSystemTests : IDisposable
     }
 
     [Fact]
+    public void TrialBrazierOpensItsAuthoredConversationWhenNoBossIsDefeated()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        Dictionary<string, ZoneDefinition> zones = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["VaelmoorCamp"] = new ZoneDefinition
+            {
+                Id = "VaelmoorCamp",
+                Kind = ZoneKind.Safe,
+                MapPath = "Maps/vaelmoor_camp.png",
+                GroundTextureKey = "zone_camp_ground",
+                WallTextureKey = "wall_camp",
+                AmbientAudioKey = "ambient_camp",
+                BiomeTags = new[] { "Camp" },
+            },
+            ["TrialArena"] = new ZoneDefinition
+            {
+                Id = "TrialArena",
+                Kind = ZoneKind.Dark,
+                MapPath = "Maps/trial_arena.png",
+                GroundTextureKey = "zone_camp_ground",
+                WallTextureKey = "wall_camp",
+                AmbientAudioKey = "ambient_camp",
+                BiomeTags = new[] { "Camp" },
+            },
+        };
+        ZoneTransitionService zoneTransitions = new(
+            _entities,
+            _events,
+            zones,
+            enemies,
+            _ => ZoneLoaderService.ParseLayout(CreateFloorPixels(24, 18), 24, 18));
+        TrialOfAshService trial = new(_entities, _events, enemies, zoneTransitions, _quests);
+        InteractionSystem system = new(_entities, _events, _input, _quests, _progression, trial: trial);
+
+        int brazier = _entities.CreateEntity();
+        _entities.AddComponent(brazier, new TransformComponent(new Vector2(30f, 0f)));
+        _entities.AddComponent(brazier, new WorldPropComponent
+        {
+            Kind = WorldPropKind.TrialBrazier,
+            EffectRadius = 72f,
+        });
+
+        PressInteract(system);
+
+        Assert.True(system.Dialogue.IsVisible);
+        Assert.True(system.IsTrialDialogueOpen);
+        Assert.Equal(TrialOfAshService.BrazierNameKey, system.Dialogue.NpcNameKey);
+        Assert.Equal(TrialOfAshService.BrazierLockedKey, system.Dialogue.TextKey);
+        Assert.Single(system.Dialogue.Options);
+        Assert.True(_entities.IsAlive(player));
+
+        trial.Dispose();
+    }
+
+    [Fact]
     public void InteractWithoutNpcDoesNothing()
     {
         CreatePlayer(Vector2.Zero, Vector2.UnitX);
@@ -462,6 +520,13 @@ public sealed class InteractionSystemTests : IDisposable
 
         _source.Keyboard = new KeyboardState();
         _input.Update();
+    }
+
+    private static Color[] CreateFloorPixels(int width, int height)
+    {
+        Color[] pixels = new Color[width * height];
+        Array.Fill(pixels, new Color(72, 66, 58, 255));
+        return pixels;
     }
 
     private static QuestDefinition Quest(string id, QuestObjectiveType type, string targetId, int requiredCount)

@@ -38,6 +38,7 @@ public sealed class PlayerDeathSystem : ISystem, IDisposable
 
     private Vector2 _fallbackRespawnPoint;
     private bool _hasRestedCampfire;
+    private bool _xpPenaltySuppressed;
 
     public PlayerDeathSystem(EntityManager entities, EventBus events, InputService input)
     {
@@ -55,7 +56,11 @@ public sealed class PlayerDeathSystem : ISystem, IDisposable
 
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
         _events.Subscribe<CampfireRestedEvent>(OnCampfireRested);
+        _events.Subscribe<XpPenaltySuppressionEvent>(OnXpPenaltySuppression);
     }
+
+    /// <summary>True while a practice run (Trial of Ash) suppresses the death XP penalty (T21.3).</summary>
+    public bool IsXpPenaltySuppressed => _xpPenaltySuppressed;
 
     /// <summary>Player entity that died last; <see cref="EntityManager.InvalidEntity"/> when nobody died yet.</summary>
     public int PlayerId { get; private set; } = EntityManager.InvalidEntity;
@@ -150,6 +155,7 @@ public sealed class PlayerDeathSystem : ISystem, IDisposable
     {
         _events.Unsubscribe<EntityDiedEvent>(OnEntityDied);
         _events.Unsubscribe<CampfireRestedEvent>(OnCampfireRested);
+        _events.Unsubscribe<XpPenaltySuppressionEvent>(OnXpPenaltySuppression);
     }
 
     private void OnEntityDied(EntityDiedEvent evt)
@@ -175,7 +181,7 @@ public sealed class PlayerDeathSystem : ISystem, IDisposable
         if (_stats.Contains(player))
         {
             ref StatsComponent stats = ref _stats.Get(player);
-            lostXp = CalculateXpLoss(stats.CurrentXP);
+            lostXp = _xpPenaltySuppressed ? 0 : CalculateXpLoss(stats.CurrentXP);
             stats.CurrentXP -= lostXp;
             stats.CurrentDread = 0f;
             remainingXp = stats.CurrentXP;
@@ -190,5 +196,10 @@ public sealed class PlayerDeathSystem : ISystem, IDisposable
         RespawnCampfire = evt.CampfireEntity;
         RespawnPoint = evt.RestPosition;
         _hasRestedCampfire = true;
+    }
+
+    private void OnXpPenaltySuppression(XpPenaltySuppressionEvent evt)
+    {
+        _xpPenaltySuppressed = evt.Suppressed;
     }
 }

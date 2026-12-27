@@ -16,7 +16,8 @@
         "default": { "x": 10, "y": 9 },
         "from_woods": { "x": 17, "y": 8 },
         "from_catacombs": { "x": 4, "y": 8 },
-        "from_abbey": { "x": 10, "y": 1 }
+        "from_abbey": { "x": 10, "y": 1 },
+        "from_trial": { "x": 10, "y": 5 }
       },
       "campfires": [
         { "id": "CampOfVaelmoor", "x": 10, "y": 6 }
@@ -26,6 +27,7 @@
         { "kind": "MerchantStall", "x": 13, "y": 8 },
         { "kind": "AlchemyTable", "x": 15, "y": 12 },
         { "kind": "LoreTablet", "x": 6, "y": 10, "loreKey": "lore.camp.ledgerScrap" },
+        { "kind": "TrialBrazier", "x": 11, "y": 4 },
         { "kind": "OneWayGate", "x": 5, "y": 8, "shortcutId": "SunkenCatacombsGate", "side": "right" }
       ],
       "decor": [
@@ -277,6 +279,31 @@
       "portals": [
         { "x": 20, "y": 30, "targetZoneId": "AshSwamp", "targetEntryTag": "from_bastion", "requiresInteract": false }
       ]
+    },
+    {
+      "id": "TrialArena",
+      "kind": "Dark",
+      "mapPath": "Maps/trial_arena.png",
+      "groundTextureKey": "zone_camp_ground",
+      "wallTextureKey": "wall_camp",
+      "ambientAudioKey": "ambient_camp",
+      "biomeTags": [ "Camp" ],
+      "enemyWeights": {},
+      "ambientDarkness": 0.35,
+      "lanternLightRadius": 260,
+      "unlitLightRadius": 90,
+      "entryPoints": {
+        "default": { "x": 11, "y": 15 }
+      },
+      "campfires": [],
+      "props": [],
+      "decor": [],
+      "coverProps": [
+        { "kind": "RuinedPillar", "x": 6, "y": 9 },
+        { "kind": "RuinedPillar", "x": 17, "y": 9 }
+      ],
+      "npcs": [],
+      "portals": []
     }
   ]
 }

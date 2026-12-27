@@ -440,6 +440,7 @@ public sealed class DataIntegrityTests
                 "SunkenCatacombs" => (36, 28),
                 "CharredAbbey" => (38, 30),
                 "BlackmireBastion" => (40, 32),
+                "TrialArena" => (24, 18),
                 _ => throw new InvalidOperationException($"Zone '{zone.Id}' has no expected map grid."),
             };
 
@@ -536,6 +537,12 @@ public sealed class DataIntegrityTests
     {
         foreach (ZoneDefinition zone in Data.Zones.Values)
         {
+            // The Trial of Ash arena spawns its bosses from code, not from red layout pixels (T21.3).
+            if (string.Equals(zone.Id, "TrialArena", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             int enemies = LoadLayout(zone).CountSpawns(ZoneSpawnKind.Enemy);
 
             if (zone.IsSafe)

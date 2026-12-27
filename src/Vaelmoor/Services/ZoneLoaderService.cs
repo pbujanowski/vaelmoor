@@ -633,6 +633,12 @@ public static class ZoneLoaderService
     /// <summary>Sprite key of a lore altar prop (T8.4); the renderer falls back to a greybox.</summary>
     public const string LoreAltarTextureKey = "prop_lore_altar";
 
+    /// <summary>Sprite key of the Ashen Brazier of the Trial of Ash (T21.3); reuses the campfire sprite.</summary>
+    public const string TrialBrazierTextureKey = "world_campfire";
+
+    /// <summary>Default interaction range of the Ashen Brazier in pixels (T21.3).</summary>
+    public const float DefaultTrialBrazierRadius = 72f;
+
     /// <summary>Sprite key of the camp cobble and straw ground scatter (T15.5).</summary>
     public const string DecorCampCobblesTextureKey = "decor_camp_cobbles";
 
@@ -1652,6 +1658,15 @@ public static class ZoneLoaderService
                 textureKey = GuardPostTextureKey;
                 radius = 0f;
                 tint = Color.White;
+                break;
+
+            case WorldPropKind.TrialBrazier:
+                width = 32;
+                height = 32;
+                solid = true;
+                textureKey = TrialBrazierTextureKey;
+                radius = DefaultTrialBrazierRadius;
+                tint = new Color(238, 120, 60);
                 break;
 
             default:

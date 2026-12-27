@@ -62,6 +62,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private ShopOverlay _shopOverlay = null!;
     private DialogueRenderer _dialogueRenderer = null!;
     private InteractionSystem _interaction = null!;
+    private TrialOfAshService _trialOfAsh = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
     private JournalOverlay _journalOverlay = null!;
     private SaveService _save = null!;
@@ -227,6 +228,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
+        _trialOfAsh = new TrialOfAshService(_world.Entities, _world.Events, _enemies, _zoneTransitions, _quests);
         _save = new SaveService(
             _world.Entities,
             _quests,
@@ -259,7 +261,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _zoneTransitions,
             _death,
             GraphicsDevice,
-            _localization);
+            _localization,
+            _trialOfAsh);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
         _interaction = pipeline.Interaction;
@@ -809,6 +812,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.NewGamePlusCycle = 0;
         _save.ResetOnboarding();
         _quests.ResetProgress();
+        _trialOfAsh.Reset();
         _worldProps.RestoreUnlockedShortcuts(null);
         _bestiary.RestoreKnowledge(null);
         _lastCampfireZoneId = StartZoneId;

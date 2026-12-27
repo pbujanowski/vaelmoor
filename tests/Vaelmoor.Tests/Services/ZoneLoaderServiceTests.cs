@@ -31,7 +31,7 @@ public sealed class ZoneLoaderServiceTests : IDisposable
     {
         IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
 
-        Assert.Equal(6, zones.Count);
+        Assert.Equal(7, zones.Count);
         Assert.Equal(ZoneKind.Safe, zones["VaelmoorCamp"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["CursedWoods"].Kind);
         Assert.Equal(ZoneKind.Dark, zones["AshSwamp"].Kind);

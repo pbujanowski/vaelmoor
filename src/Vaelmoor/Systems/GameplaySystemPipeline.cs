@@ -69,7 +69,8 @@ public static class GameplaySystemPipeline
         ZoneTransitionService zoneTransitions,
         PlayerDeathSystem death,
         GraphicsDevice? graphicsDevice = null,
-        LocalizationService? localization = null)
+        LocalizationService? localization = null,
+        TrialOfAshService? trialOfAsh = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(input);
@@ -131,7 +132,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(progression);
         world.AddSystem(telemetry);
         world.AddSystem(campfire);
-        InteractionSystem interaction = new(entities, events, input, quests, progression, items, dialogue);
+        InteractionSystem interaction = new(entities, events, input, quests, progression, items, dialogue, trialOfAsh);
         world.AddSystem(interaction);
         world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera, events, quests));
         world.AddSystem(death);

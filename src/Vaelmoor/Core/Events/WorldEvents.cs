@@ -163,6 +163,49 @@ public readonly struct PlayerRespawnedEvent
 }
 
 /// <summary>
+/// Published by <see cref="Services.TrialOfAshService"/> while the Trial of Ash suppresses the death XP penalty
+/// (T21.3). <see cref="Systems.PlayerDeathSystem"/> subscribes to it, so practice deaths cost nothing
+/// (AGENTS.md event-driven rule).
+/// </summary>
+public readonly struct XpPenaltySuppressionEvent
+{
+    public XpPenaltySuppressionEvent(bool suppressed)
+    {
+        Suppressed = suppressed;
+    }
+
+    /// <summary>True while a death must not deduct unspent experience.</summary>
+    public bool Suppressed { get; }
+}
+
+/// <summary>
+/// Published by <see cref="Services.TrialOfAshService"/> when a Trial of Ash run ends, by victory or by death.
+/// The player is already back in camp when the event fires.
+/// </summary>
+public readonly struct TrialOfAshFinishedEvent
+{
+    public TrialOfAshFinishedEvent(int playerId, bool victory, int wavesCleared, int waveCount)
+    {
+        PlayerId = playerId;
+        Victory = victory;
+        WavesCleared = wavesCleared;
+        WaveCount = waveCount;
+    }
+
+    /// <summary>Player entity that ran the trial.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>True when every authored wave was defeated.</summary>
+    public bool Victory { get; }
+
+    /// <summary>Number of waves the player defeated before the run ended.</summary>
+    public int WavesCleared { get; }
+
+    /// <summary>Number of waves the trial offered.</summary>
+    public int WaveCount { get; }
+}
+
+/// <summary>
 /// Published by <see cref="Systems.CampfireSystem"/> after the player rested at a campfire: vitals are restored,
 /// Dread is cleared and the zone may respawn its enemies (T5.2).
 /// </summary>
