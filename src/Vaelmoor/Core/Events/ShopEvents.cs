@@ -8,13 +8,10 @@ public enum TransactionKind
 
     /// <summary>The player handed an item over and received gold.</summary>
     Sell,
-
-    /// <summary>The player paid gold and materials to forge an equipped weapon one level higher.</summary>
-    Upgrade,
 }
 
 /// <summary>
-/// Published by <see cref="Services.ShopService"/> after a successful buy, sell or forge (T7.5). Audio, floating
+/// Published by <see cref="Services.ShopService"/> after a successful buy or sell (T7.5). Audio, floating
 /// combat text and quest trackers subscribe to it instead of being called by the service (AGENTS.md event-driven rule).
 /// </summary>
 public readonly struct TransactionCompletedEvent
@@ -38,13 +35,13 @@ public readonly struct TransactionCompletedEvent
     /// <summary>Player whose inventory and purse changed.</summary>
     public int PlayerId { get; }
 
-    /// <summary>Shop that handled the transaction; empty for a forge.</summary>
+    /// <summary>Shop that handled the transaction.</summary>
     public string ShopId { get; }
 
-    /// <summary>Item bought, sold or forged.</summary>
+    /// <summary>Item bought or sold.</summary>
     public string ItemId { get; }
 
-    /// <summary>Number of items moved; one for a forge.</summary>
+    /// <summary>Number of items moved.</summary>
     public int Quantity { get; }
 
     /// <summary>Gold change: negative when the player paid, positive when the player was paid.</summary>
@@ -75,7 +72,7 @@ public readonly struct NpcInteractedEvent
 }
 
 /// <summary>
-/// Published by <see cref="Systems.InteractionSystem"/> when the player picks the [Trade &amp; Forge] option in a
+/// Published by <see cref="Systems.InteractionSystem"/> when the player picks the [Trade] option in a
 /// merchant conversation (T14.3). The game listens for it and opens <c>UI.ShopOverlay</c> for this shop id.
 /// </summary>
 public readonly struct ShopOpenRequestedEvent

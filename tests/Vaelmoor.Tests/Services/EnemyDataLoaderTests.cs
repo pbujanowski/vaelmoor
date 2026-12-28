@@ -445,7 +445,6 @@ public sealed class EnemyDataLoaderTests : IDisposable
         DetectionComponent detection = entities.GetPool<DetectionComponent>().Get(enemy);
 
         Assert.Equal(wolf.AggroRange, detection.VisionRange);
-        Assert.Equal(wolf.AggroRange * DataLoader.EnemyHearingRangeScale, detection.HearingRange, 3);
         Assert.Equal(DetectionComponent.DefaultVisionAngleDot, detection.VisionAngleDot);
         Assert.Equal(0f, detection.AwarenessMeter);
         Assert.Null(detection.SuspectedTargetId);

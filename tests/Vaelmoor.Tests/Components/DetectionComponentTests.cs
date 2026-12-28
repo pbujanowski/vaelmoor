@@ -9,10 +9,9 @@ public sealed class DetectionComponentTests
     [Fact]
     public void ConstructorStartsUnawareWithTheDefaultCone()
     {
-        DetectionComponent detection = new(visionRange: 300f, hearingRange: 120f);
+        DetectionComponent detection = new(visionRange: 300f);
 
         Assert.Equal(300f, detection.VisionRange);
-        Assert.Equal(120f, detection.HearingRange);
         Assert.Equal(DetectionComponent.DefaultVisionAngleDot, detection.VisionAngleDot);
         Assert.Equal(0f, detection.AwarenessMeter);
         Assert.Null(detection.SuspectedTargetId);
@@ -20,20 +19,19 @@ public sealed class DetectionComponentTests
     }
 
     [Theory]
-    [InlineData(-10f, -5f)]
-    [InlineData(0f, 0f)]
-    public void NegativeRangesAreClampedToZero(float visionRange, float hearingRange)
+    [InlineData(-10f)]
+    [InlineData(0f)]
+    public void NegativeRangesAreClampedToZero(float visionRange)
     {
-        DetectionComponent detection = new(visionRange, hearingRange);
+        DetectionComponent detection = new(visionRange);
 
         Assert.Equal(MathF.Max(visionRange, 0f), detection.VisionRange);
-        Assert.Equal(MathF.Max(hearingRange, 0f), detection.HearingRange);
     }
 
     [Fact]
     public void AwarenessIsFullAtOneHundred()
     {
-        DetectionComponent detection = new(100f, 0f);
+        DetectionComponent detection = new(100f);
 
         detection.AwarenessMeter = DetectionComponent.MaxAwareness;
 

@@ -221,7 +221,7 @@ public sealed class CampaignSmokeTests
         {
             if (inventory.Items[i].ItemId == "RustyBlade")
             {
-                inventory.Items[i] = new InventorySlot("RustyBlade", 1, 2);
+                inventory.Items[i] = new InventorySlot("RustyBlade", 1);
             }
         }
 
@@ -255,7 +255,7 @@ public sealed class CampaignSmokeTests
         Assert.Equal("IronShield", next.EquippedItems.OffHandItemId);
         Assert.Equal("RaggedCloak", next.EquippedItems.ArmorItemId);
         Assert.Equal("ExecutionersIronBrand", next.EquippedRelicId);
-        Assert.Contains(next.InventoryItems, slot => slot.ItemId == "RustyBlade" && slot.UpgradeLevel == 2);
+        Assert.Contains(next.InventoryItems, slot => slot.ItemId == "RustyBlade" && slot.Quantity == 1);
         Assert.Contains(next.InventoryItems, slot => slot.ItemId == "HealingDraught" && slot.Quantity == 2);
         Assert.Equal(7, next.BestiaryKnowledge["DireWolf"]);
         Assert.Empty(next.ActiveQuests);
@@ -289,7 +289,6 @@ public sealed class CampaignSmokeTests
         Assert.Equal(StatsComponent.MaxLanternFuel, stats.LanternFuel, 3);
         Assert.Equal(7, world.Bestiary.GetKnowledge("DireWolf"));
         EquipmentComponent equipment = world.Entities.GetPool<EquipmentComponent>().Get(world.Player);
-        Assert.Equal(0, equipment.MainHandUpgradeLevel);
 
         world.ZoneTransitions.NewGamePlusCycle = world.Save.NewGamePlusCycle;
         Assert.True(world.Quests.AcceptQuest("GatherGraveMoss"));
@@ -363,7 +362,6 @@ public sealed class CampaignSmokeTests
         private readonly IReadOnlyDictionary<string, QuestDefinition> _questDefinitions;
         private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
         private readonly IReadOnlyDictionary<string, ShopDefinition> _shops;
-        private readonly UpgradeCatalog _upgrades;
         private readonly SkillCatalog _skills;
         private readonly BestiaryService _bestiary;
         private readonly InventoryService _inventory;
@@ -392,7 +390,6 @@ public sealed class CampaignSmokeTests
             _skills = SkillLoader.LoadSkills(_warnings.Add);
             _items = ItemLoader.LoadItems(_warnings.Add);
             _shops = ShopService.LoadShops(_warnings.Add);
-            _upgrades = UpgradeCatalog.Load(_warnings.Add);
 
             _bestiary = new BestiaryService(_entities, _events);
             _inventory = new InventoryService(_entities, _items, RelicCatalog.Default);

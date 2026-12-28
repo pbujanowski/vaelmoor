@@ -321,17 +321,10 @@ public sealed class ActionStateSystem : ISystem
         return baseRecovery * multiplier;
     }
 
-    /// <summary>
-    /// Attack windup of an entity: <see cref="AttackWindupDuration"/> reduced by the forge upgrade of the equipped
-    /// main-hand weapon (T7.5). An entity without equipment keeps the baseline windup.
-    /// </summary>
+    /// <summary>Attack windup of an entity, using the baseline windup from combat tuning.</summary>
     private float GetAttackWindup(int entity)
     {
-        if (_equipments.TryGet(entity, out EquipmentComponent equipment) && equipment.MainHandWindupReduction > 0f)
-        {
-            return _tuning.Action.AttackWindupDuration - equipment.MainHandWindupReduction;
-        }
-
+        _ = entity;
         return _tuning.Action.AttackWindupDuration;
     }
 

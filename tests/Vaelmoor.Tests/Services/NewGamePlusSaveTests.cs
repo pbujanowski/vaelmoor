@@ -142,7 +142,6 @@ public sealed class NewGamePlusSaveTests : IDisposable
 
         Assert.NotNull(blade);
         Assert.Equal(1, blade.Quantity);
-        Assert.Equal(2, blade.UpgradeLevel);
         Assert.Contains(next.InventoryItems, slot => slot.ItemId == HealingDraught && slot.Quantity == 2);
         Assert.Equal(7, next.BestiaryKnowledge["DireWolf"]);
 
@@ -213,14 +212,13 @@ public sealed class NewGamePlusSaveTests : IDisposable
         }
 
         Assert.NotNull(bladeSlot);
-        Assert.Equal(2, bladeSlot.Value.UpgradeLevel);
+        Assert.Equal(1, bladeSlot.Value.Quantity);
         Assert.Contains(
             inventory.Items,
             slot => slot.ItemId == HealingDraught && slot.Quantity == 2);
 
         EquipmentComponent equipment = _entities.GetPool<EquipmentComponent>().Get(player);
         Assert.Equal(RustyBlade, equipment.MainHandItemId);
-        Assert.Equal(0, equipment.MainHandUpgradeLevel);
         Assert.Equal(IronShield, equipment.OffHandItemId);
         Assert.Equal(RaggedCloak, equipment.ArmorItemId);
 
@@ -391,12 +389,11 @@ public sealed class NewGamePlusSaveTests : IDisposable
         InventoryComponent restoredInventory = entities.GetPool<InventoryComponent>().Get(target);
         Assert.Equal(450, restoredInventory.Gold);
         Assert.Equal("ExecutionersIronBrand", restoredInventory.EquippedRelicId);
-        Assert.Contains(restoredInventory.Items, slot => slot.ItemId == RustyBlade && slot.Quantity == 1 && slot.UpgradeLevel == 2);
+        Assert.Contains(restoredInventory.Items, slot => slot.ItemId == RustyBlade && slot.Quantity == 1);
         Assert.Contains(restoredInventory.Items, slot => slot.ItemId == HealingDraught && slot.Quantity == 2);
 
         EquipmentComponent equipment = entities.GetPool<EquipmentComponent>().Get(target);
         Assert.Equal(RustyBlade, equipment.MainHandItemId);
-        Assert.Equal(0, equipment.MainHandUpgradeLevel);
         Assert.Equal(IronShield, equipment.OffHandItemId);
         Assert.Equal(RaggedCloak, equipment.ArmorItemId);
 
@@ -526,7 +523,7 @@ public sealed class NewGamePlusSaveTests : IDisposable
         entities.AddComponent(player, new SkillComponent(2, 1));
 
         InventoryComponent inventory = entities.GetPool<InventoryComponent>().Get(player);
-        inventory.Items.Add(new InventorySlot(RustyBlade, 1, 2));
+        inventory.Items.Add(new InventorySlot(RustyBlade, 1));
         inventory.Items.Add(new InventorySlot(IronShield, 1));
         inventory.Items.Add(new InventorySlot(RaggedCloak, 1));
         inventory.Items.Add(new InventorySlot(Lantern, 1));

@@ -17,9 +17,6 @@ public enum AIState
     /// <summary>Target is inside <see cref="AIComponent.AttackRange"/>; a telegraphed attack runs.</summary>
     Attack,
 
-    /// <summary>Cultist windup cast that summons a Dread Totem when it finishes (T17.1).</summary>
-    Incantation,
-
     /// <summary>Target lost; the entity walks back to <see cref="AIComponent.SpawnOrigin"/>.</summary>
     Return,
 
@@ -178,12 +175,6 @@ public struct AIComponent
     /// <summary>Seconds until the next perception decision; reset by the AI system.</summary>
     public float DecisionTimer;
 
-    /// <summary>Seconds left of a running Dread Totem incantation (T17.1).</summary>
-    public float IncantationRemaining;
-
-    /// <summary>Health when the incantation started; a health drop interrupts the cast (T17.1).</summary>
-    public float IncantationStartHealth;
-
     /// <summary>True when a lit player lantern enrages this agent (T19.1).</summary>
     public bool EnragesInLanternLight;
 
@@ -226,8 +217,6 @@ public struct AIComponent
         StuckTime = 0f;
         LastPosition = spawnOrigin;
         DecisionTimer = 0f;
-        IncantationRemaining = 0f;
-        IncantationStartHealth = 0f;
         EnragesInLanternLight = false;
         IsShadowClone = false;
         CloneWave60Spawned = false;

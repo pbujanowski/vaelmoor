@@ -59,7 +59,7 @@ public sealed class DialogueOverlay
     /// <summary>Option id of the "[Leave]" choice.</summary>
     public const string LeaveOptionId = "leave";
 
-    /// <summary>Option id of the merchant "[Trade &amp; Forge]" choice (T14.3).</summary>
+    /// <summary>Option id of the merchant "[Trade]" choice (T14.3).</summary>
     public const string TradeOptionId = "trade";
 
     public const string AcceptLabelKey = "dialogue.choice.accept";
@@ -158,7 +158,7 @@ public sealed class DialogueOverlay
 
     /// <summary>
     /// Shows a branching turn-in choice with NPC context and the quest's turn-in dialogue key (T10.8). Extra action
-    /// options, such as a merchant's [Trade &amp; Forge], are listed after the branch choices (T14.3).
+    /// options, such as a merchant's [Trade], are listed after the branch choices (T14.3).
     /// </summary>
     public void ShowBranchDialogue(
         string npcId,

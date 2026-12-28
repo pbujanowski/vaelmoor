@@ -63,18 +63,6 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void MovingMakesMoreNoise()
-    {
-        int player = CreatePlayer(Vector2.Zero);
-
-        Step(FrameTime);
-        Assert.Equal(StealthComponent.IdleNoiseLevel, StealthOf(player).NoiseLevel, 3);
-
-        StepWithKeys(FrameTime, Keys.D);
-        Assert.Equal(StealthComponent.MovingNoiseLevel, StealthOf(player).NoiseLevel, 3);
-    }
-
-    [Fact]
     public void StandingPlayerMovesAtBaseSpeed()
     {
         int player = CreatePlayer(Vector2.Zero);
@@ -117,17 +105,16 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void UnlitLanternRaisesDreadFasterInASubterraneanZone()
+    public void UnlitLanternRaisesDreadFasterWithTheZoneUnlitDreadMultiplier()
     {
-        int player = CreatePlayer(Vector2.Zero, ZoneKind.Dark, isSubterranean: true);
+        int player = CreatePlayer(Vector2.Zero, ZoneKind.Dark, unlitDreadMultiplier: 1.75f);
 
         Step(1f);
 
         Assert.Equal(
-            StealthSystem.DreadRisePerSecond * StealthSystem.SubterraneanDreadMultiplier,
+            StealthSystem.DreadRisePerSecond * 1.75f,
             StatsOf(player).CurrentDread,
             3);
-        Assert.Equal(1.75f, StealthSystem.SubterraneanDreadMultiplier, 3);
     }
 
     [Fact]
@@ -239,7 +226,7 @@ public sealed class StealthSystemTests
     public void VisionConeFillsAwarenessAndStartsAChase()
     {
         int player = CreatePlayer(new Vector2(100f, 0f));
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f, hearingRange: 0f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f);
 
         for (int i = 0; i < 20; i++)
         {
@@ -258,7 +245,7 @@ public sealed class StealthSystemTests
     public void PlayerBehindTheEnemyIsNotSeen()
     {
         CreatePlayer(new Vector2(-100f, 0f));
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f, hearingRange: 0f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f);
 
         Step(1f);
 
@@ -271,7 +258,7 @@ public sealed class StealthSystemTests
     public void UnlitLanternShrinksTheVisionRangeAndKeepsTheEnemyUnawareForBackstab()
     {
         int player = CreatePlayer(new Vector2(100f, 0f));
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 150f, hearingRange: 0f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 150f);
 
         Step(0.1f);
 
@@ -284,7 +271,7 @@ public sealed class StealthSystemTests
     public void LitLanternUsesNormalVisionRangeAndTriggersDetection()
     {
         int player = CreatePlayer(new Vector2(100f, 0f), isLanternLit: true);
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 200f, hearingRange: 0f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 200f);
 
         Step(0.1f);
 
@@ -296,7 +283,7 @@ public sealed class StealthSystemTests
     public void StandingInsideTheConeRaisesAwareness()
     {
         CreatePlayer(new Vector2(100f, 0f));
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 200f, hearingRange: 0f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 200f);
 
         Step(0.1f);
 
@@ -304,25 +291,10 @@ public sealed class StealthSystemTests
     }
 
     [Fact]
-    public void MovingIntoTheHearingRadiusRaisesAwareness()
-    {
-        int player = CreatePlayer(Vector2.Zero);
-        int enemy = CreateEnemy(new Vector2(100f, 0f), Vector2.UnitX, visionRange: 0f, hearingRange: 120f);
-
-        Step(1f);
-        Assert.Equal(0f, DetectionOf(enemy).AwarenessMeter, 3);
-
-        StepWithKeys(1f, Keys.D);
-
-        Assert.True(DetectionOf(enemy).AwarenessMeter > 0f);
-        Assert.Equal(player, DetectionOf(enemy).SuspectedTargetId);
-    }
-
-    [Fact]
     public void AwarenessDecaysWithoutStimulus()
     {
         CreatePlayer(Vector2.Zero);
-        int enemy = CreateEnemy(new Vector2(1000f, 0f), Vector2.UnitX, visionRange: 0f, hearingRange: 0f);
+        int enemy = CreateEnemy(new Vector2(1000f, 0f), Vector2.UnitX, visionRange: 0f);
         ref DetectionComponent detection = ref _entities.GetPool<DetectionComponent>().Get(enemy);
         detection.AwarenessMeter = 80f;
 
@@ -335,7 +307,7 @@ public sealed class StealthSystemTests
     public void DeadPlayerIsNotDetected()
     {
         CreatePlayer(new Vector2(100f, 0f), health: 0f);
-        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f, hearingRange: 400f);
+        int enemy = CreateEnemy(Vector2.Zero, Vector2.UnitX, visionRange: 400f);
 
         Step(1f);
 
@@ -347,7 +319,7 @@ public sealed class StealthSystemTests
     public void SensorWithoutTransformAiOrFactionIsSkipped()
     {
         int sensor = _entities.CreateEntity();
-        _entities.AddComponent(sensor, new DetectionComponent(100f, 100f));
+        _entities.AddComponent(sensor, new DetectionComponent(100f));
         CreatePlayer(Vector2.Zero);
 
         Step(1f);
@@ -361,7 +333,7 @@ public sealed class StealthSystemTests
         float dread = 0f,
         float health = 100f,
         bool isLanternLit = false,
-        bool isSubterranean = false)
+        float unlitDreadMultiplier = 1f)
     {
         int player = _entities.CreateEntity();
 
@@ -389,7 +361,7 @@ public sealed class StealthSystemTests
                 "zone/woods/ground",
                 "world/wall",
                 "ambient/woods",
-                isSubterranean: isSubterranean));
+                unlitDreadMultiplier: unlitDreadMultiplier));
         }
 
         return player;
@@ -399,8 +371,7 @@ public sealed class StealthSystemTests
         Vector2 position,
         Vector2 facing,
         Faction faction = Faction.HostileBeast,
-        float visionRange = 0f,
-        float hearingRange = 0f)
+        float visionRange = 0f)
     {
         int enemy = _entities.CreateEntity();
 
@@ -413,7 +384,7 @@ public sealed class StealthSystemTests
             CurrentHealth = 100f,
             MaxHealth = 100f,
         });
-        _entities.AddComponent(enemy, new DetectionComponent(visionRange, hearingRange));
+        _entities.AddComponent(enemy, new DetectionComponent(visionRange));
 
         return enemy;
     }

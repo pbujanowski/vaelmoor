@@ -87,7 +87,7 @@ public sealed class BalanceBaselineTests
     public void ExpectedHitsToKillAndDurationsPerEnemyRoleAreInTargetRanges()
     {
         ShippedData data = ShippedData.Instance;
-        float hitDamage = CalculateMeleeDamage(data, "Vanguard", "RustyBlade", 1);
+        float hitDamage = CalculateMeleeDamage(data, "Vanguard", "RustyBlade");
         Dictionary<EnemyRole, (int Min, int Max)> hitRanges = new()
         {
             [EnemyRole.PackFlanker] = (2, 5),
@@ -125,64 +125,22 @@ public sealed class BalanceBaselineTests
     }
 
     [Theory]
-    [InlineData("Vanguard", "RustyBlade", 1)]
-    [InlineData("Stalker", "StalkerDagger", 1)]
-    [InlineData("WitchHunter", "WitchHunterCrossbow", 1)]
-    public void BossTtkPerClassIsInTargetRange(string classId, string weaponId, int upgradeLevel)
+    [InlineData("Vanguard", "RustyBlade")]
+    [InlineData("Stalker", "StalkerDagger")]
+    [InlineData("WitchHunter", "WitchHunterCrossbow")]
+    public void BossTtkPerClassIsInTargetRange(string classId, string weaponId)
     {
         ShippedData data = ShippedData.Instance;
         EnemyDefinition boss = data.Enemies["TheMireSovereign"];
         float damage = classId == "WitchHunter"
-            ? data.Items[weaponId].Damage + data.Upgrades.GetDamageBonus(weaponId, upgradeLevel)
-            : CalculateMeleeDamage(data, classId, weaponId, upgradeLevel);
+            ? data.Items[weaponId].Damage
+            : CalculateMeleeDamage(data, classId, weaponId);
         int hits = (int)MathF.Ceiling(boss.MaxHealth / damage);
         float ttk = hits * PlayerAttackCycle;
 
-        _output.WriteLine($"Boss TTK {classId} + {weaponId}+{upgradeLevel}: {damage:0.##} dmg, {hits} hits, {ttk:0.0}s");
+        _output.WriteLine($"Boss TTK {classId} + {weaponId}: {damage:0.##} dmg, {hits} hits, {ttk:0.0}s");
         Assert.InRange(hits, 10, 40);
         Assert.InRange(ttk, 8f, 40f);
-    }
-
-    [Fact]
-    public void WeaponUpgradesAreAffordableAlongTheSlice()
-    {
-        ShippedData data = ShippedData.Instance;
-
-        foreach ((string classId, string weaponId, _) in _classLoadouts)
-        {
-            int cumulative = 0;
-
-            for (int level = 1; level <= 3; level++)
-            {
-                Assert.True(data.Upgrades.TryGetRecipe(weaponId, level, out UpgradeRecipe recipe), $"Missing upgrade {weaponId}+{level}.");
-                cumulative += recipe.GoldCost;
-            }
-
-            int startingGold = data.Classes[classId].StartingGold;
-
-            // Level 1 upgrade is affordable from the starting purse alone.
-            Assert.True(data.Upgrades.TryGetRecipe(weaponId, 1, out UpgradeRecipe first));
-            Assert.True(startingGold >= first.GoldCost, $"{classId} cannot afford the first upgrade at start.");
-
-            // The full +3 forge needs slice earnings beyond the starting purse, but stays reachable.
-            Assert.True(cumulative > startingGold, $"{weaponId}+3 is trivially bought at start.");
-            Assert.InRange(cumulative, 250, 600);
-            _output.WriteLine($"{classId}: {weaponId}+3 total gold {cumulative}, starting gold {startingGold}");
-        }
-
-        int directGold = data.Classes["Vanguard"].StartingGold + GuaranteedGold(data, "TheMireSovereign");
-        Assert.True(directGold >= 170, "Direct route gold must afford the first two upgrade steps.");
-
-        int completionistGold = data.Classes["Vanguard"].StartingGold
-            + data.Quests["BreakTheBandits"].Branches[0].Rewards.Gold
-            + (3 * GuaranteedGold(data, "DireWolf"))
-            + (3 * GuaranteedGold(data, "DeserterBandit"))
-            + (3 * GuaranteedGold(data, "CultistAcolyte"))
-            + (5 * GuaranteedGold(data, "MireGhoul"))
-            + (3 * GuaranteedGold(data, "SwampLurker"))
-            + GuaranteedGold(data, "TheMireSovereign");
-        _output.WriteLine($"Guaranteed gold: direct {directGold}, completionist {completionistGold}");
-        Assert.True(completionistGold >= 410, "Completionist gold must afford the full +3 forge.");
     }
 
     [Fact]
@@ -246,14 +204,13 @@ public sealed class BalanceBaselineTests
         telemetry.Dispose();
     }
 
-    private static float CalculateMeleeDamage(ShippedData data, string classId, string weaponId, int upgradeLevel)
+    private static float CalculateMeleeDamage(ShippedData data, string classId, string weaponId)
     {
         ClassDefinition cls = data.Classes[classId];
         ItemDefinition weapon = data.Items[weaponId];
         CombatConfig combat = data.Combat;
         float damage = combat.Melee.DefaultBaseDamage
             + weapon.Damage
-            + data.Upgrades.GetDamageBonus(weaponId, upgradeLevel)
             + (cls.Strength * combat.Melee.DefaultStrengthDamageScale)
             + (cls.Dexterity * combat.Melee.DefaultDexterityDamageScale);
         return MathF.Max(damage, combat.Melee.MinimumLandedDamage);
@@ -306,8 +263,6 @@ public sealed class BalanceBaselineTests
 
         public required IReadOnlyDictionary<string, QuestDefinition> Quests { get; init; }
 
-        public required UpgradeCatalog Upgrades { get; init; }
-
         public required SkillCatalog Skills { get; init; }
 
         public required CombatConfig Combat { get; init; }
@@ -322,7 +277,6 @@ public sealed class BalanceBaselineTests
                 Items = ItemLoader.LoadItems(warnings.Add),
                 DropTables = DropTableLoader.LoadDropTables(warnings.Add),
                 Quests = QuestLoader.LoadQuests(warnings.Add),
-                Upgrades = UpgradeCatalog.Load(warnings.Add),
                 Skills = SkillLoader.LoadSkills(warnings.Add),
                 Combat = DataLoader.LoadCombatConfig(warnings.Add),
             };

@@ -956,7 +956,6 @@ public static class EquipmentVisualRules
             "Lantern" => "wpn_lantern",
             "CinderCenser" => "wpn_cinder_censer",
             "VoidIdol" => "wpn_void_idol",
-            "BloodChalice" => "wpn_blood_chalice",
             _ when itemId.StartsWith("shd_", StringComparison.OrdinalIgnoreCase)
                 || itemId.StartsWith("wpn_", StringComparison.OrdinalIgnoreCase) => itemId,
             _ => string.Empty,
@@ -1031,7 +1030,6 @@ public static class EquipmentVisualRules
             "AbbeySeal" => "icon_abbey_seal",
             "CinderCenser" => "icon_cinder_censer",
             "VoidIdol" => "icon_void_idol",
-            "BloodChalice" => "icon_blood_chalice",
             "Gold" => "icon_gold",
             "ShatteredNavigatorsCompass" => "icon_shattered_navigators_compass",
             "BlackwoodWolfFang" => "icon_blackwood_wolf_fang",

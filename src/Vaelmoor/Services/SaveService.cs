@@ -25,6 +25,12 @@ namespace Vaelmoor.Services;
 /// </summary>
 public sealed class SaveService : IDisposable
 {
+    /// <summary>Item id of the retired health catalyst migrated to gold on load (T23.6).</summary>
+    public const string LegacyBloodChaliceItemId = "BloodChalice";
+
+    /// <summary>Gold paid per owned copy of the retired BloodChalice on old-save migration (T23.6).</summary>
+    public const int LegacyBloodChaliceGoldConversion = 60;
+
     /// <summary>Legacy file name of the single save slot, used for migration (T14.2).</summary>
     public const string SaveFileName = "save_slot_1.json";
 
@@ -225,7 +231,6 @@ public sealed class SaveService : IDisposable
                     {
                         ItemId = slot.ItemId,
                         Quantity = slot.Quantity,
-                        UpgradeLevel = slot.UpgradeLevel,
                     });
                 }
             }
@@ -1041,6 +1046,8 @@ public sealed class SaveService : IDisposable
             return;
         }
 
+        int legacyChaliceGold = 0;
+
         for (int i = 0; i < data.InventoryItems.Count && inventory.Items.Count < inventory.MaxSlots; i++)
         {
             InventoryItemSaveData? slot = data.InventoryItems[i];
@@ -1050,8 +1057,18 @@ public sealed class SaveService : IDisposable
                 continue;
             }
 
-            inventory.Items.Add(new InventorySlot(slot.ItemId, slot.Quantity, slot.UpgradeLevel));
+            if (string.Equals(slot.ItemId.Trim(), LegacyBloodChaliceItemId, StringComparison.OrdinalIgnoreCase))
+            {
+                // BloodChalice was retired in T23.6; convert every owned copy to gold so old saves stay whole.
+                legacyChaliceGold += LegacyBloodChaliceGoldConversion * slot.Quantity;
+                _warn($"Saved item '{slot.ItemId}' was retired; converted {slot.Quantity} copy to {LegacyBloodChaliceGoldConversion * slot.Quantity} gold.");
+                continue;
+            }
+
+            inventory.Items.Add(new InventorySlot(slot.ItemId, slot.Quantity));
         }
+
+        inventory.Gold += legacyChaliceGold;
     }
 
     private void ApplyEquipment(int playerId, SaveData data)
@@ -1068,9 +1085,17 @@ public sealed class SaveService : IDisposable
 
         // The inventory is already restored, so equipping goes through the regular rules: ownership, class
         // restriction and the two-handed hand limit.
+        string? offHandItemId = saved.OffHandItemId;
+
+        if (string.Equals(offHandItemId?.Trim(), LegacyBloodChaliceItemId, StringComparison.OrdinalIgnoreCase))
+        {
+            // The retired BloodChalice falls back to a free off-hand slot.
+            offHandItemId = string.Empty;
+        }
+
         EquipSavedSlot(playerId, saved.ArmorItemId);
         EquipSavedSlot(playerId, saved.MainHandItemId);
-        EquipSavedSlot(playerId, saved.OffHandItemId);
+        EquipSavedSlot(playerId, offHandItemId);
     }
 
     private void EquipSavedSlot(int playerId, string? itemId)

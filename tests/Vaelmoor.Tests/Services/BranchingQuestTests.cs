@@ -383,7 +383,7 @@ public sealed class BranchingQuestTests : IDisposable
         Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.DeclineOptionId);
         Assert.Contains(interaction.Dialogue.Options, option => option.OptionId == DialogueOverlay.TradeOptionId);
 
-        // [Trade & Forge] transitions to the shop without accepting or hiding the quest.
+        // [Trade] transitions to the shop without accepting or hiding the quest.
         int tradeIndex = FindOption(interaction.Dialogue.Options, DialogueOverlay.TradeOptionId);
         Assert.True(interaction.Dialogue.Select(tradeIndex));
         Assert.False(interaction.ConfirmDialogue());
@@ -693,8 +693,9 @@ public sealed class BranchingQuestTests : IDisposable
         Assert.Equal(9, purifiedMoss.SellPrice);
         Assert.False(purified.TryGetEntry("GhoulEssence", out _));
 
-        Assert.True(consumed.TryGetEntry("BloodChalice", out ShopStockEntry chalice));
-        Assert.Equal(190, chalice.BuyPrice);
+        Assert.True(consumed.TryGetEntry("VoidIdol", out ShopStockEntry idol));
+        Assert.Equal(170, idol.BuyPrice);
+        Assert.False(consumed.TryGetEntry("BloodChalice", out _));
         Assert.True(consumed.TryGetEntry("HealingDraught", out ShopStockEntry consumedDraught));
         Assert.Equal(40, consumedDraught.BuyPrice);
         Assert.False(consumed.TryGetEntry("SedativeTincture", out _));
@@ -710,7 +711,6 @@ public sealed class BranchingQuestTests : IDisposable
             _events,
             ShopService.LoadShops(),
             ItemLoader.LoadItems(),
-            UpgradeCatalog.Load(),
             flagService);
 
         int player = CreatePlayer();
@@ -780,7 +780,6 @@ public sealed class BranchingQuestTests : IDisposable
             _events,
             ShopService.LoadShops(),
             ItemLoader.LoadItems(),
-            UpgradeCatalog.Load(),
             restoredQuests);
         Assert.True(restoredShops.TryGetShop("quartermaster_shop", out ShopDefinition shop));
         Assert.Equal("shop.quartermaster.line.quartermasterLoyal", shop.KeeperLineKey);
@@ -876,7 +875,6 @@ public sealed class BranchingQuestTests : IDisposable
             _events,
             ShopService.LoadShops(),
             ItemLoader.LoadItems(),
-            UpgradeCatalog.Load(),
             flagService);
         Assert.True(shopService.TryGetShop("quartermaster_shop", out ShopDefinition shop));
         return shop;

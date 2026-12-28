@@ -163,7 +163,7 @@
 - [x] **T23.3:** Three Handcrafted Zone Set-Pieces (AshSwamp, SunkenCatacombs, BlackmireBastion)
 - [x] **T23.4:** Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates) — run first
 - [x] **T23.5:** Legacy Slop Audit (Shipped Content, Art & Audio; `docs/playtest/LEGACY_AUDIT.md`)
-- [ ] **T23.6:** Legacy System Consolidation & Prune (Catalysts → 2-cost Off-Hand, Fold Hex Totems/Deep-Darkness/Hunting Tiers/Noise, Single Ignition Path, Save Migration)
+- [x] **T23.6:** Legacy System Consolidation & Prune (Catalysts → 2-cost Off-Hand, Fold Hex Totems/Deep-Darkness/Hunting Tiers/Noise, Single Ignition Path, Save Migration)
 
 ## Phase 24: First Ten Minutes, Adaptive Music & Accessibility
 - [ ] **T24.1:** First-Run Opening Sequence ("The Waking at Camp", Skippable & Persisted)

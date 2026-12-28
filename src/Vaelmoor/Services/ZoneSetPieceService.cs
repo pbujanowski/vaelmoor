@@ -315,7 +315,7 @@ public sealed class ZoneSetPieceService : ISystem
 
             if (added > 0)
             {
-                items[i] = new InventorySlot(items[i].ItemId, current + added, items[i].UpgradeLevel);
+                items[i] = new InventorySlot(items[i].ItemId, current + added);
             }
 
             return;

@@ -226,9 +226,6 @@ public static partial class DataLoader
     /// <summary>Placeholder stamina regeneration of an enemy per second.</summary>
     public const float EnemyStaminaRegenRate = 10f;
 
-    /// <summary>Hearing range of an enemy as a fraction of its aggro range (T3.4).</summary>
-    public const float EnemyHearingRangeScale = 0.6f;
-
     /// <summary>Collider width of an enemy body in pixels.</summary>
     public const int EnemyColliderWidth = 32;
 
@@ -614,9 +611,7 @@ public static partial class DataLoader
         entities.AddComponent(enemy, new VelocityComponent(definition.MoveSpeed));
         entities.AddComponent(enemy, new FactionComponent(definition.Faction, isUnaware: true));
         entities.AddComponent(enemy, CreateAIComponent(definition, position));
-        entities.AddComponent(enemy, new DetectionComponent(
-            definition.AggroRange,
-            definition.AggroRange * EnemyHearingRangeScale));
+        entities.AddComponent(enemy, new DetectionComponent(definition.AggroRange));
         entities.AddComponent(enemy, enemyStats);
         entities.AddComponent(enemy, new ActionStateComponent(ActionPhase.None)
         {

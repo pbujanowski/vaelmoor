@@ -42,7 +42,7 @@ public sealed class CombatSystemTests
     }
 
     [Fact]
-    public void CinderCenserSpendsLanternOilAndIgnitesConeTarget()
+    public void CinderCenserSpendsLanternOilAndDamagesConeTarget()
     {
         int player = CreatePlayer(Vector2.Zero, _right, "CinderCenser");
         int front = CreateEnemy(new Vector2(30f, 0f), _left);
@@ -52,11 +52,9 @@ public sealed class CombatSystemTests
 
         Assert.Equal(85f, StatsOf(player).LanternFuel, 3);
         Assert.Equal(92f, HealthOf(front), 3);
-        Assert.True(StatsOf(front).IsIgnited);
-        BurnComponent burn = _entities.GetPool<BurnComponent>().Get(front);
-        Assert.Equal(4f, burn.Remaining, 3);
-        Assert.Equal(6f, burn.DamagePerSecond, 3);
+        Assert.False(StatsOf(front).IsIgnited);
         Assert.Equal(100f, HealthOf(behind), 3);
+        Assert.False(_entities.GetPool<BurnComponent>().Contains(front));
         Assert.False(_entities.GetPool<BurnComponent>().Contains(behind));
     }
 
@@ -100,30 +98,6 @@ public sealed class CombatSystemTests
     }
 
     [Fact]
-    public void BloodChaliceCostsHealthDealsSpineDamageAndBreaksGuard()
-    {
-        int player = CreatePlayer(Vector2.Zero, _right, "BloodChalice");
-        int target = CreateEnemy(new Vector2(80f, 0f), _left);
-        _entities.AddComponent(target, new DefenseComponent(DefensiveStyle.ParryBlock)
-        {
-            GuardCapable = true,
-            IsGuarding = true,
-            GuardBreakMeter = 50f,
-        });
-
-        PressAbility();
-
-        Assert.Equal(86f, HealthOf(player), 3);
-        Assert.Equal(76f, HealthOf(target), 3);
-        Assert.Equal(ActionState.Staggered, _entities.GetPool<ActionStateComponent>().Get(target).CurrentState);
-        Assert.Equal(DefenseSystem.GuardBreakStaggerDuration, _entities.GetPool<ActionStateComponent>().Get(target).PhaseTimer, 3);
-        Assert.Equal(0f, _entities.GetPool<DefenseComponent>().Get(target).GuardBreakMeter, 3);
-        Assert.False(_entities.GetPool<DefenseComponent>().Get(target).IsGuarding);
-        Assert.Single(_guardBreakEvents);
-        Assert.Equal(24f, Assert.Single(_damageEvents).Amount, 3);
-    }
-
-    [Fact]
     public void CinderCenserRejectsCastWithoutEnoughLanternOil()
     {
         int player = CreatePlayer(Vector2.Zero, _right, "CinderCenser");
@@ -137,22 +111,6 @@ public sealed class CombatSystemTests
         Assert.False(_entities.GetPool<BurnComponent>().Contains(enemy));
     }
 
-    [Theory]
-    [InlineData(14f)]
-    [InlineData(10f)]
-    public void BloodChaliceRejectsCastWhenCostWouldKillTheCaster(float health)
-    {
-        int player = CreatePlayer(Vector2.Zero, _right, "BloodChalice");
-        _entities.GetPool<StatsComponent>().Get(player).CurrentHealth = health;
-        int enemy = CreateEnemy(new Vector2(80f, 0f), _left);
-
-        PressAbility();
-
-        Assert.Equal(health, HealthOf(player), 3);
-        Assert.Equal(100f, HealthOf(enemy), 3);
-        Assert.Empty(_damageEvents);
-    }
-
     [Fact]
     public void NonCatalystOffHandDoesNothingOnAbilityPress()
     {
@@ -161,7 +119,7 @@ public sealed class CombatSystemTests
 
         PressAbility();
 
-        Assert.Equal(100f, StatsOf(player).LanternFuel, 3);
+        Assert.Equal(StatsComponent.MaxLanternFuel, StatsOf(player).LanternFuel, 3);
         Assert.Equal(100f, HealthOf(enemy), 3);
         Assert.Empty(_damageEvents);
     }

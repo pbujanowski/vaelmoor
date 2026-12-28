@@ -18,7 +18,7 @@ public enum ItemType
     /// <summary>Single-use item that restores a pool, reduces Dread or applies a timed combat effect.</summary>
     Consumable,
 
-    /// <summary>Crafting material consumed by a forge upgrade (T7.5).</summary>
+    /// <summary>Crafting material carried as loot or requested by a quest.</summary>
     Material,
 
     /// <summary>Story item that cannot be equipped or consumed.</summary>
@@ -67,9 +67,6 @@ public enum CatalystResource
 
     /// <summary>Adds Dread to <see cref="Components.StatsComponent.CurrentDread"/>.</summary>
     Dread,
-
-    /// <summary>Spends health from <see cref="Components.StatsComponent.CurrentHealth"/>.</summary>
-    Health,
 }
 
 /// <summary>
@@ -165,12 +162,6 @@ public sealed class ItemDefinition
     /// <summary>Frontal cone dot threshold of a catalyst cast; zero or less makes the cast radial (T17.2).</summary>
     public float CatalystConeDot { get; init; }
 
-    /// <summary>Seconds a catalyst burn lasts, or zero when the cast does not ignite (T17.2).</summary>
-    public float CatalystIgniteDuration { get; init; }
-
-    /// <summary>Burn damage per second a catalyst applies (T17.2).</summary>
-    public float CatalystIgniteDamagePerSecond { get; init; }
-
     /// <summary>Movement multiplier of the slow a catalyst applies (T17.2).</summary>
     public float CatalystSlowMultiplier { get; init; }
 
@@ -179,9 +170,6 @@ public sealed class ItemDefinition
 
     /// <summary>Seconds a catalyst staggers affected targets (T17.2).</summary>
     public float CatalystStaggerDuration { get; init; }
-
-    /// <summary>Guard meter damage a catalyst deals to guarded targets (T17.2).</summary>
-    public float CatalystGuardDamage { get; init; }
 
     /// <summary>Bow and crossbow need both hands, so equipping one frees the off-hand slot.</summary>
     public bool IsTwoHanded => WeaponType is WeaponType.Bow or WeaponType.Crossbow;
@@ -350,9 +338,8 @@ public static class ItemLoader
             || dto.MonsterDamageBonus < 0f || dto.IgniteDuration < 0f || dto.IgniteDamagePerSecond < 0f
             || dto.IgniteBurnDuration < 0f
             || dto.CatalystCost < 0f || dto.CatalystRange < 0f || dto.CatalystDamage < 0f
-            || dto.CatalystIgniteDuration < 0f || dto.CatalystIgniteDamagePerSecond < 0f
             || dto.CatalystSlowMultiplier < 0f || dto.CatalystSlowDuration < 0f
-            || dto.CatalystStaggerDuration < 0f || dto.CatalystGuardDamage < 0f
+            || dto.CatalystStaggerDuration < 0f
             || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0)
         {
             warn($"Skipping item '{id}' in {path}: stats and consumable effects cannot be negative.");
@@ -446,12 +433,9 @@ public static class ItemLoader
             CatalystRange = dto.CatalystRange,
             CatalystDamage = dto.CatalystDamage,
             CatalystConeDot = dto.CatalystConeDot,
-            CatalystIgniteDuration = dto.CatalystIgniteDuration,
-            CatalystIgniteDamagePerSecond = dto.CatalystIgniteDamagePerSecond,
             CatalystSlowMultiplier = dto.CatalystSlowMultiplier,
             CatalystSlowDuration = dto.CatalystSlowDuration,
             CatalystStaggerDuration = dto.CatalystStaggerDuration,
-            CatalystGuardDamage = dto.CatalystGuardDamage,
             Reach = dto.Reach,
             BackstabBonus = dto.BackstabBonus,
             RecoveryMultiplier = dto.RecoveryMultiplier > 0f ? dto.RecoveryMultiplier : 1f,
@@ -555,17 +539,11 @@ public static class ItemLoader
 
         public float CatalystConeDot { get; set; }
 
-        public float CatalystIgniteDuration { get; set; }
-
-        public float CatalystIgniteDamagePerSecond { get; set; }
-
         public float CatalystSlowMultiplier { get; set; }
 
         public float CatalystSlowDuration { get; set; }
 
         public float CatalystStaggerDuration { get; set; }
-
-        public float CatalystGuardDamage { get; set; }
 
         public float Reach { get; set; }
 

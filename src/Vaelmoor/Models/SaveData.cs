@@ -23,9 +23,6 @@ public sealed class InventoryItemSaveData
 
     /// <summary>Number of items in the stack; a non-positive quantity is ignored on load.</summary>
     public int Quantity { get; set; }
-
-    /// <summary>Forge upgrade of the stack in the <c>0..3</c> range (T7.5); old saves load it as zero.</summary>
-    public int UpgradeLevel { get; set; }
 }
 
 /// <summary>Saved equipment slots (T5.3). An empty id means the slot was free.</summary>

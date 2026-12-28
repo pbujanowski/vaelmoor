@@ -13,8 +13,6 @@ namespace Vaelmoor.Systems;
 /// ignites enemies and detonates oil barrels inside the cone.</item>
 /// <item><see cref="CatalystResource.Dread"/> (VoidIdol): a radial psychic shriek that staggers and slows nearby
 /// foes while adding Dread to the caster.</item>
-/// <item><see cref="CatalystResource.Health"/> (BloodChalice): a long narrow spine that deals heavy damage and guard
-/// meter damage, and breaks a full guard; refused when the cost would kill the caster.</item>
 /// </list>
 /// Everything is read from reusable sparse-set pools and item data, so the update allocates nothing per frame.
 /// </summary>
@@ -28,15 +26,12 @@ public sealed class PlayerAbilitySystem : ISystem
     private readonly ComponentPool<ActionStateComponent> _actions;
     private readonly ComponentPool<VelocityComponent> _velocities;
     private readonly ComponentPool<SlowComponent> _slows;
-    private readonly ComponentPool<BurnComponent> _burns;
-    private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
     private readonly InputService _input;
     private readonly EventBus _events;
     private readonly WorldPropSystem? _worldProps;
-    private readonly CombatTuningConfig _tuning;
 
     public PlayerAbilitySystem(
         EntityManager entities,
@@ -44,7 +39,6 @@ public sealed class PlayerAbilitySystem : ISystem
         IReadOnlyDictionary<string, ItemDefinition>? items,
         EventBus events,
         WorldPropSystem? worldProps = null,
-        CombatTuningConfig? combatConfig = null,
         IReadOnlyDictionary<string, RelicDefinition>? relics = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
@@ -59,15 +53,12 @@ public sealed class PlayerAbilitySystem : ISystem
         _actions = entities.GetPool<ActionStateComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
         _slows = entities.GetPool<SlowComponent>();
-        _burns = entities.GetPool<BurnComponent>();
-        _defenses = entities.GetPool<DefenseComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
         _input = input;
         _events = events;
         _worldProps = worldProps;
-        _tuning = combatConfig ?? DataLoader.CombatDefaults;
     }
 
     public void Update(float dt)
@@ -206,16 +197,6 @@ public sealed class PlayerAbilitySystem : ISystem
                 stats.CurrentDread = MathF.Min(StatsComponent.MaxDread, stats.CurrentDread + amount);
                 return true;
 
-            case CatalystResource.Health:
-                // The blood cost must never kill the caster; casting needs strictly more HP than the cost.
-                if (stats.CurrentHealth <= amount)
-                {
-                    return false;
-                }
-
-                stats.CurrentHealth -= amount;
-                return true;
-
             default:
                 return false;
         }
@@ -261,23 +242,6 @@ public sealed class PlayerAbilitySystem : ISystem
             }
         }
 
-        if (item.CatalystIgniteDuration > 0f && item.CatalystIgniteDamagePerSecond > 0f)
-        {
-            float remaining = item.CatalystIgniteDuration;
-            float damagePerSecond = item.CatalystIgniteDamagePerSecond * catalystPower;
-            float pending = 0f;
-
-            if (_burns.TryGet(target, out BurnComponent existing))
-            {
-                remaining = MathF.Max(existing.Remaining, remaining);
-                damagePerSecond = MathF.Max(existing.DamagePerSecond, damagePerSecond);
-                pending = existing.PendingDamage;
-            }
-
-            _burns.Add(target, new BurnComponent(source, remaining, damagePerSecond) { PendingDamage = pending });
-            targetStats.IsIgnited = true;
-        }
-
         if (item.CatalystSlowMultiplier > 0f && item.CatalystSlowMultiplier < 1f && item.CatalystSlowDuration > 0f)
         {
             ApplySlow(target, item.CatalystSlowMultiplier, item.CatalystSlowDuration);
@@ -286,11 +250,6 @@ public sealed class PlayerAbilitySystem : ISystem
         if (item.CatalystStaggerDuration > 0f && !died)
         {
             Stagger(target, item.CatalystStaggerDuration);
-        }
-
-        if (item.CatalystGuardDamage > 0f && _defenses.Contains(target) && !died)
-        {
-            ApplyGuardDamage(target, item.CatalystGuardDamage * catalystPower);
         }
     }
 
@@ -330,29 +289,6 @@ public sealed class PlayerAbilitySystem : ISystem
         action.HasHitThisSwing = false;
         action.BufferedAction = null;
         action.BufferTimer = 0f;
-    }
-
-    private void ApplyGuardDamage(int target, float guardDamage)
-    {
-        ref DefenseComponent defense = ref _defenses.Get(target);
-        float threshold = _tuning.Defense.GuardBreakThreshold > 0f
-            ? _tuning.Defense.GuardBreakThreshold
-            : DefenseSystem.GuardBreakThreshold;
-
-        defense.GuardBreakMeter = MathF.Min(defense.GuardBreakMeter + guardDamage, threshold);
-
-        if (defense.GuardBreakMeter < threshold || _actions.Contains(target)
-            && _actions.Get(target).CurrentState == ActionState.Staggered)
-        {
-            return;
-        }
-
-        defense.GuardBreakMeter = 0f;
-        defense.IsGuarding = false;
-        defense.GuardDropRemaining = MathF.Max(defense.GuardDropRemaining, _tuning.Defense.PostAttackGuardDrop);
-        Stagger(target, _tuning.Defense.GuardBreakStaggerDuration);
-        Vector2 position = _transforms.TryGet(target, out TransformComponent transform) ? transform.Position : Vector2.Zero;
-        _events.Publish(new GuardBreakEvent(target, position));
     }
 
     private static Vector2 NormalizeOrDown(Vector2 direction)
