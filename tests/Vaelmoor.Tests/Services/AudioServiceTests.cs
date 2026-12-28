@@ -351,7 +351,7 @@ public sealed class AudioServiceTests : IDisposable
         _audio.Update(1f);
 
         Assert.True(_audio.IsDreadPulseActive);
-        Assert.Equal(AudioService.DreadPulseCue, Assert.Single(_output.StartedLoops).key);
+        Assert.Contains(_output.StartedLoops, loop => loop.key == AudioService.DreadPulseCue);
         Assert.Equal(0.65f * 0.25f, _audio.DreadPulseVolume, precision: 3);
         Assert.Equal(_audio.DreadPulseVolume, _output.LoopVolumes[^1].volume, precision: 3);
     }
@@ -365,7 +365,7 @@ public sealed class AudioServiceTests : IDisposable
 
         Assert.False(_audio.IsDreadPulseActive);
         Assert.Equal(0f, _audio.DreadPulseVolume);
-        Assert.Empty(_output.StartedLoops);
+        Assert.DoesNotContain(_output.StartedLoops, loop => loop.key == AudioService.DreadPulseCue);
     }
 
     [Fact]
@@ -475,6 +475,249 @@ public sealed class AudioServiceTests : IDisposable
         Assert.Equal(expected, AudioService.GetDamagePitch(amount), precision: 3);
     }
 
+    [Theory]
+    [InlineData(true, true, 0f, MusicLayer.Boss)]
+    [InlineData(true, false, 100f, MusicLayer.Boss)]
+    [InlineData(false, true, 100f, MusicLayer.Combat)]
+    [InlineData(false, false, 100f, MusicLayer.Dread)]
+    [InlineData(false, false, 50f, MusicLayer.Explore)]
+    [InlineData(false, false, 0f, MusicLayer.Explore)]
+    public void SelectMusicLayerFollowsPriority(bool bossActive, bool combatActive, float dread, MusicLayer expected)
+    {
+        Assert.Equal(expected, AudioService.SelectMusicLayer(bossActive, combatActive, dread));
+    }
+
+    [Theory]
+    [InlineData(0f, 0f)]
+    [InlineData(49.9f, 0f)]
+    [InlineData(50f, 0f)]
+    [InlineData(75f, 0.5f)]
+    [InlineData(100f, 1f)]
+    [InlineData(150f, 1f)]
+    public void DreadMusicWeightRisesFrom50To100(float dread, float expected)
+    {
+        Assert.Equal(expected, AudioService.GetDreadMusicWeight(dread), precision: 3);
+    }
+
+    [Fact]
+    public void CrossfadeStepMovesLinearlyTowardTarget()
+    {
+        Assert.Equal(0.5f, AudioService.StepCrossfade(0f, 1f, 0.5f, 1f), precision: 3);
+        Assert.Equal(0.25f, AudioService.StepCrossfade(0.5f, 0f, 0.25f, 1f), precision: 3);
+        Assert.Equal(1f, AudioService.StepCrossfade(0.9f, 1f, 0.5f, 1f), precision: 3);
+        Assert.Equal(1f, AudioService.StepCrossfade(0f, 1f, 0.016f, 0f), precision: 3);
+        Assert.Equal(0f, AudioService.StepCrossfade(0f, 0f, -1f, 1f), precision: 3);
+    }
+
+    [Fact]
+    public void UpdateStartsTheExploreLayerByDefault()
+    {
+        CreatePlayer(Vector2.Zero);
+
+        _audio.Update(1f);
+
+        Assert.Equal(MusicLayer.Explore, _audio.ActiveMusicLayer);
+        Assert.Equal(1f, _audio.ExploreMusicVolume, precision: 3);
+        Assert.Equal(0f, _audio.CombatMusicVolume);
+        Assert.Contains(_output.StartedLoops, loop => loop.key == AudioService.MusicExploreKey);
+    }
+
+    [Fact]
+    public void AggroEnemyRaisesCombatLayerAndFadesExploreOut()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(800f, 0f), AIState.Chase, Faction.HostileBeast);
+
+        _audio.Update(0.5f);
+
+        Assert.Equal(MusicLayer.Combat, _audio.ActiveMusicLayer);
+        Assert.Equal(0.5f, _audio.CombatMusicVolume, precision: 3);
+        Assert.Equal(0f, _audio.ExploreMusicVolume, precision: 3);
+
+        _audio.Update(0.5f);
+
+        Assert.Equal(1f, _audio.CombatMusicVolume, precision: 3);
+    }
+
+    [Fact]
+    public void HostileProximityAloneCountsAsCombat()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(AudioService.CombatProximityDistance - 10f, 0f), AIState.Patrol, Faction.HostileMonster);
+
+        _audio.Update(1f);
+
+        Assert.Equal(MusicLayer.Combat, _audio.ActiveMusicLayer);
+        Assert.Equal(1f, _audio.CombatMusicVolume, precision: 3);
+    }
+
+    [Fact]
+    public void DistantIdleEnemyAndNeutralNpcStayInExplore()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(AudioService.CombatProximityDistance + 50f, 0f), AIState.Patrol, Faction.HostileBeast);
+        CreateEnemy(new Vector2(10f, 0f), AIState.Patrol, Faction.NeutralNPC);
+
+        _audio.Update(1f);
+
+        Assert.Equal(MusicLayer.Explore, _audio.ActiveMusicLayer);
+        Assert.Equal(1f, _audio.ExploreMusicVolume, precision: 3);
+        Assert.Equal(0f, _audio.CombatMusicVolume);
+    }
+
+    [Fact]
+    public void BossEncounterOverridesCombatLayer()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(20f, 0f), AIState.Chase, Faction.HostileMonster);
+        int boss = _entities.CreateEntity();
+        _entities.AddComponent(boss, new TransformComponent(new Vector2(50f, 0f)));
+        _entities.AddComponent(boss, new StatsComponent { CurrentHealth = 120f, MaxHealth = 120f });
+        _entities.AddComponent(boss, new BossComponent());
+
+        _audio.Update(1f);
+
+        Assert.Equal(MusicLayer.Boss, _audio.ActiveMusicLayer);
+        Assert.Equal(1f, _audio.BossMusicVolume, precision: 3);
+        Assert.Equal(0f, _audio.CombatMusicVolume);
+    }
+
+    [Fact]
+    public void DreadLayerRisesWithDreadWhileNotInCombat()
+    {
+        CreateDreadPlayer(75f, lanternLit: false, out StatsComponent stats);
+
+        _audio.Update(1f);
+
+        Assert.Equal(MusicLayer.Dread, _audio.ActiveMusicLayer);
+        Assert.Equal(0.5f, _audio.DreadMusicVolume, precision: 3);
+        Assert.Equal(0.5f, _audio.ExploreMusicVolume, precision: 3);
+    }
+
+    [Fact]
+    public void CampfireRestCutsMusicAndRespawnReturnsToExplore()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(1f);
+        Assert.Equal(1f, _audio.ExploreMusicVolume, precision: 3);
+
+        _events.Publish(new CampfireRestedEvent(0, player, Vector2.Zero, false));
+
+        Assert.True(_audio.IsMusicSilenced);
+        Assert.Equal(0f, _audio.ExploreMusicVolume);
+        Assert.Contains(AudioService.MusicExploreKey, _output.StoppedLoops);
+
+        _events.Publish(new PlayerRespawnedEvent(player, 0, Vector2.Zero));
+        _audio.Update(0f);
+
+        Assert.False(_audio.IsMusicSilenced);
+        Assert.Equal(1f, _audio.ExploreMusicVolume, precision: 3);
+    }
+
+    [Fact]
+    public void PlayerDeathMutesMusicImmediately()
+    {
+        int player = CreatePlayer(Vector2.Zero);
+        _audio.Update(1f);
+
+        _events.Publish(new PlayerDiedEvent(player, 0, 0, Vector2.Zero));
+
+        Assert.True(_audio.IsMusicSilenced);
+        Assert.Equal(0f, _audio.ExploreMusicVolume);
+        Assert.Equal(0f, _audio.CombatMusicVolume);
+        Assert.Contains(AudioService.MusicExploreKey, _output.StoppedLoops);
+    }
+
+    [Fact]
+    public void ZoneTransitionResetsMusicToExploreImmediately()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(20f, 0f), AIState.Chase, Faction.HostileBeast);
+        _audio.Update(1f);
+        Assert.Equal(1f, _audio.CombatMusicVolume, precision: 3);
+
+        SetEntityHealth(1, 0f);
+        _events.Publish(new ZoneChangedEvent("CursedWoods", "ambient_woods"));
+        _audio.Update(0f);
+
+        Assert.Equal(MusicLayer.Explore, _audio.ActiveMusicLayer);
+        Assert.Equal(1f, _audio.ExploreMusicVolume, precision: 3);
+        Assert.Equal(0f, _audio.CombatMusicVolume);
+        Assert.Contains(AudioService.MusicCombatKey, _output.StoppedLoops);
+    }
+
+    [Fact]
+    public void AmbientVolumeGainScalesMusicLayers()
+    {
+        CreatePlayer(Vector2.Zero);
+        _audio.MasterVolume = 0.5f;
+        _audio.AmbientVolumeGain = 0.25f;
+
+        _audio.Update(1f);
+
+        Assert.Equal(0.125f, _audio.ExploreMusicVolume, precision: 3);
+        Assert.Contains(
+            _output.StartedLoops,
+            loop => loop.key == AudioService.MusicExploreKey && MathF.Abs(loop.volume - 0.125f) < 0.001f);
+    }
+
+    [Fact]
+    public void MusicStateTickAllocatesNothing()
+    {
+        CreatePlayer(Vector2.Zero);
+        CreateEnemy(new Vector2(40f, 0f), AIState.Chase, Faction.HostileBeast);
+        CountingAudioOutput output = new();
+        using AudioService audio = new(_entities, _events, output, crossfadeSeconds: 1f);
+        _audio.Dispose();
+
+        for (int i = 0; i < 10; i++)
+        {
+            audio.Update(0.016f);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 200; i++)
+        {
+            audio.Update(0.016f);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0L, allocated);
+        Assert.True(audio.CombatMusicVolume > 0f);
+    }
+
+    [Theory]
+    [InlineData(AudioService.MusicExploreKey, "Audio/bgm_explore.ogg")]
+    [InlineData(AudioService.MusicCombatKey, "Audio/bgm_combat.ogg")]
+    [InlineData(AudioService.MusicDreadKey, "Audio/bgm_dread.ogg")]
+    [InlineData(AudioService.MusicBossKey, "Audio/bgm_boss.ogg")]
+    public void ManifestShipsTheFourMusicLayers(string key, string expectedPath)
+    {
+        AssetManifest manifest = AssetManifest.LoadFromDirectory(Path.Combine(
+            AppContext.BaseDirectory,
+            DataLoader.DataDirectoryName,
+            AssetManifest.AssetsFolderName));
+
+        Assert.True(manifest.TryGet(key, out AssetEntry entry));
+        Assert.Equal(expectedPath, entry.Path.Replace('\\', '/'));
+
+        string file = Path.Combine(
+            AssetManager.GetDefaultRawContentDirectory(),
+            entry.Path.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(file), $"Generated music file for '{key}' is missing: {file}");
+        Assert.True(new FileInfo(file).Length > 0);
+    }
+
+    private int CreateEnemy(Vector2 position, AIState state, Faction faction)
+    {
+        int enemy = CreateEntity(position);
+        _entities.AddComponent(enemy, new StatsComponent { CurrentHealth = 10f, MaxHealth = 10f });
+        _entities.AddComponent(enemy, new FactionComponent(faction));
+        _entities.AddComponent(enemy, new AIComponent { State = state });
+        return enemy;
+    }
+
     private int CreatePlayer(Vector2 position)
     {
         int player = _entities.CreateEntity();
@@ -497,6 +740,17 @@ public sealed class AudioServiceTests : IDisposable
         _entities.AddComponent(player, stats);
         _entities.AddComponent(player, new StealthComponent(lanternLit));
         return player;
+    }
+
+    private void SetEntityHealth(int entity, float health)
+    {
+        ComponentPool<StatsComponent> stats = _entities.GetPool<StatsComponent>();
+
+        if (stats.TryGet(entity, out StatsComponent component))
+        {
+            component.CurrentHealth = health;
+            stats.Get(entity) = component;
+        }
     }
 
     private void SetDread(float dread)

@@ -30,6 +30,22 @@ public interface IAudioOutput : IDisposable
     void StopAll();
 }
 
+/// <summary>Adaptive music layer selected from the game state (T24.2).</summary>
+public enum MusicLayer
+{
+    /// <summary>Default calm layer for exploration and camp.</summary>
+    Explore,
+
+    /// <summary>Layer for an aggroed or nearby hostile enemy.</summary>
+    Combat,
+
+    /// <summary>Layer that rises with Dread at or above the T21.2 threshold.</summary>
+    Dread,
+
+    /// <summary>Layer that overrides every other layer during a live boss encounter.</summary>
+    Boss,
+}
+
 /// <summary>
 /// Event-driven audio of the game (T5.1). It subscribes to <see cref="DamageDealtEvent"/>, <see cref="EntityDiedEvent"/>,
 /// <see cref="ItemCollectedEvent"/>, <see cref="HitDefendedEvent"/>, <see cref="ZoneChangedEvent"/> and
@@ -121,6 +137,24 @@ public sealed class AudioService : IDisposable
     /// <summary>Length of the ambient crossfade, in seconds.</summary>
     public const float DefaultCrossfadeSeconds = 1.5f;
 
+    /// <summary>Explore music layer key (T24.2).</summary>
+    public const string MusicExploreKey = "bgm_explore";
+
+    /// <summary>Combat music layer key (T24.2).</summary>
+    public const string MusicCombatKey = "bgm_combat";
+
+    /// <summary>Dread music layer key (T24.2).</summary>
+    public const string MusicDreadKey = "bgm_dread";
+
+    /// <summary>Boss music layer key (T24.2).</summary>
+    public const string MusicBossKey = "bgm_boss";
+
+    /// <summary>Dread at which the dread music layer starts to rise; same threshold as the T21.2 heartbeat.</summary>
+    public const float DreadMusicMinDread = StealthSystem.RattledDreadThreshold;
+
+    /// <summary>Distance in pixels at which an idle hostile enemy already counts as combat (T24.2).</summary>
+    public const float CombatProximityDistance = 420f;
+
     /// <summary>Distance in pixels at which a one-shot cue becomes silent.</summary>
     public const float DefaultHearingDistance = 900f;
 
@@ -131,6 +165,9 @@ public sealed class AudioService : IDisposable
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<StealthComponent> _stealths;
+    private readonly ComponentPool<AIComponent> _ais;
+    private readonly ComponentPool<BossComponent> _bosses;
+    private readonly ComponentPool<FactionComponent> _factions;
     private readonly EventBus _events;
     private readonly IAudioOutput _output;
     private readonly Action<DamageDealtEvent> _damageHandler;
@@ -149,6 +186,8 @@ public sealed class AudioService : IDisposable
     private readonly Action<PhantomSoundEvent> _phantomSoundHandler;
     private readonly Action<WorldPropMessageEvent> _worldPropMessageHandler;
     private readonly Action<CampfireRestedEvent> _campfireRestedHandler;
+    private readonly Action<PlayerDiedEvent> _playerDiedHandler;
+    private readonly Action<PlayerRespawnedEvent> _playerRespawnedHandler;
     private readonly float _crossfadeSeconds;
     private readonly Random _random = new();
 
@@ -162,6 +201,16 @@ public sealed class AudioService : IDisposable
     private bool _disposed;
     private bool _dreadPulseStarted;
     private bool _dreadPulseSuppressed;
+    private float _exploreMusicWeight;
+    private float _combatMusicWeight;
+    private float _dreadMusicWeight;
+    private float _bossMusicWeight;
+    private bool _exploreMusicStarted;
+    private bool _combatMusicStarted;
+    private bool _dreadMusicStarted;
+    private bool _bossMusicStarted;
+    private bool _musicSilenced;
+    private bool _musicSnap;
 
     public AudioService(EntityManager entities, EventBus events, IAudioOutput output, float crossfadeSeconds = DefaultCrossfadeSeconds)
     {
@@ -173,6 +222,9 @@ public sealed class AudioService : IDisposable
         _players = entities.GetPool<PlayerTagComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _stealths = entities.GetPool<StealthComponent>();
+        _ais = entities.GetPool<AIComponent>();
+        _bosses = entities.GetPool<BossComponent>();
+        _factions = entities.GetPool<FactionComponent>();
         _events = events;
         _output = output;
         _crossfadeSeconds = MathF.Max(crossfadeSeconds, 0f);
@@ -196,6 +248,8 @@ public sealed class AudioService : IDisposable
         _phantomSoundHandler = OnPhantomSound;
         _worldPropMessageHandler = OnWorldPropMessage;
         _campfireRestedHandler = OnCampfireRested;
+        _playerDiedHandler = OnPlayerDied;
+        _playerRespawnedHandler = OnPlayerRespawned;
 
         events.Subscribe(_damageHandler);
         events.Subscribe(_deathHandler);
@@ -213,13 +267,26 @@ public sealed class AudioService : IDisposable
         events.Subscribe(_phantomSoundHandler);
         events.Subscribe(_worldPropMessageHandler);
         events.Subscribe(_campfireRestedHandler);
+        events.Subscribe(_playerDiedHandler);
+        events.Subscribe(_playerRespawnedHandler);
     }
 
     /// <summary>Overall gain of every cue and loop, in the 0..1 range.</summary>
     public float MasterVolume
     {
         get => _masterVolume;
-        set => _masterVolume = ClampVolume(value);
+        set
+        {
+            float clamped = ClampVolume(value);
+
+            if (clamped == _masterVolume)
+            {
+                return;
+            }
+
+            _masterVolume = clamped;
+            RefreshAmbientVolumes();
+        }
     }
 
     /// <summary>Gain of one-shot cues on top of <see cref="MasterVolume"/>, in the 0..1 range.</summary>
@@ -247,6 +314,26 @@ public sealed class AudioService : IDisposable
         }
     }
 
+    /// <summary>Layer selected from the current game state (T24.2).</summary>
+    public MusicLayer ActiveMusicLayer { get; private set; }
+
+    /// <summary>True while campfire rest or player death cuts every music layer (T24.2).</summary>
+    public bool IsMusicSilenced => _musicSilenced;
+
+    /// <summary>Current gain of the explore music layer, scaled by the master and ambient settings (T24.2).</summary>
+    public float ExploreMusicVolume => Math.Clamp(_exploreMusicWeight * MusicGain, 0f, 1f);
+
+    /// <summary>Current gain of the combat music layer (T24.2).</summary>
+    public float CombatMusicVolume => Math.Clamp(_combatMusicWeight * MusicGain, 0f, 1f);
+
+    /// <summary>Current gain of the dread music layer (T24.2).</summary>
+    public float DreadMusicVolume => Math.Clamp(_dreadMusicWeight * MusicGain, 0f, 1f);
+
+    /// <summary>Current gain of the boss music layer (T24.2).</summary>
+    public float BossMusicVolume => Math.Clamp(_bossMusicWeight * MusicGain, 0f, 1f);
+
+    private float MusicGain => Math.Clamp(_masterVolume * _ambientVolumeGain, 0f, 1f);
+
     /// <summary>Distance in pixels at which a cue fades to silence.</summary>
     public float HearingDistance { get; }
 
@@ -273,6 +360,48 @@ public sealed class AudioService : IDisposable
 
     /// <summary>True while the high-Dread heartbeat loop is running (T21.2).</summary>
     public bool IsDreadPulseActive => _dreadPulseStarted;
+
+    /// <summary>Selects the music layer for the given state: boss overrides combat, combat overrides dread, dread overrides explore (T24.2).</summary>
+    public static MusicLayer SelectMusicLayer(bool bossActive, bool combatActive, float dread)
+    {
+        if (bossActive)
+        {
+            return MusicLayer.Boss;
+        }
+
+        if (combatActive)
+        {
+            return MusicLayer.Combat;
+        }
+
+        return GetDreadMusicWeight(dread) > 0f ? MusicLayer.Dread : MusicLayer.Explore;
+    }
+
+    /// <summary>Weight of the dread music layer for <paramref name="dread"/>: 0 below 50, linear rise to 1 at 100 Dread (T24.2).</summary>
+    public static float GetDreadMusicWeight(float dread)
+    {
+        if (!float.IsFinite(dread) || dread <= DreadMusicMinDread)
+        {
+            return 0f;
+        }
+
+        float span = StatsComponent.MaxDread - DreadMusicMinDread;
+        return span <= 0f ? 1f : Math.Clamp((dread - DreadMusicMinDread) / span, 0f, 1f);
+    }
+
+    /// <summary>Linear crossfade step: moves <paramref name="current"/> toward <paramref name="target"/> by <paramref name="dt"/> over the crossfade length (T24.2).</summary>
+    public static float StepCrossfade(float current, float target, float dt, float crossfadeSeconds)
+    {
+        if (!float.IsFinite(crossfadeSeconds) || crossfadeSeconds <= 0f)
+        {
+            return target;
+        }
+
+        float step = MathF.Max(dt, 0f) / crossfadeSeconds;
+        float delta = target - current;
+
+        return MathF.Abs(delta) <= step ? target : current + (MathF.Sign(delta) * step);
+    }
 
     /// <summary>
     /// Volume curve of the high-Dread pulse for <paramref name="dread"/>: 0 below 50, then a linear rise to
@@ -349,6 +478,7 @@ public sealed class AudioService : IDisposable
         float step = MathF.Max(dt, 0f);
         UpdateListener();
         UpdateDreadPulse(step);
+        UpdateMusic(step);
 
         if (_fadeElapsed >= _crossfadeSeconds)
         {
@@ -388,6 +518,7 @@ public sealed class AudioService : IDisposable
         _previousAmbientKey = _ambientKey;
         _ambientKey = key;
         _fadeElapsed = 0f;
+        ResetMusicToExploreImmediate();
 
         if (_ambientKey.Length > 0)
         {
@@ -428,6 +559,8 @@ public sealed class AudioService : IDisposable
         _events.Unsubscribe(_phantomSoundHandler);
         _events.Unsubscribe(_worldPropMessageHandler);
         _events.Unsubscribe(_campfireRestedHandler);
+        _events.Unsubscribe(_playerDiedHandler);
+        _events.Unsubscribe(_playerRespawnedHandler);
 
         _output.StopAll();
         _output.Dispose();
@@ -571,6 +704,22 @@ public sealed class AudioService : IDisposable
     {
         _dreadPulseSuppressed = true;
         CutDreadPulse();
+        _musicSilenced = true;
+        CutAllMusic();
+    }
+
+    /// <summary>Cuts every music layer at once when the player dies (T24.2).</summary>
+    private void OnPlayerDied(PlayerDiedEvent evt)
+    {
+        _musicSilenced = true;
+        CutAllMusic();
+    }
+
+    /// <summary>Returns to the explore layer at once after the player respawns (T24.2).</summary>
+    private void OnPlayerRespawned(PlayerRespawnedEvent evt)
+    {
+        _musicSilenced = false;
+        ResetMusicToExploreImmediate();
     }
 
     /// <summary>
@@ -737,22 +886,221 @@ public sealed class AudioService : IDisposable
         {
             PreviousAmbientVolume = 0f;
             AmbientVolume = EffectiveAmbientVolume(1f, _ambientKey);
+
+            if (_ambientKey.Length > 0)
+            {
+                _output.SetLoopVolume(_ambientKey, AmbientVolume);
+            }
+
+            if (_previousAmbientKey.Length > 0)
+            {
+                _output.SetLoopVolume(_previousAmbientKey, PreviousAmbientVolume);
+            }
         }
         else
         {
             ApplyAmbientVolumes(_fadeElapsed / _crossfadeSeconds);
+        }
+
+        RefreshMusicVolumes();
+    }
+
+    /// <summary>Reads pools and moves the four music layer weights toward the state targets with no allocations (T24.2).</summary>
+    private void UpdateMusic(float dt)
+    {
+        bool bossActive = IsBossEncounterActive();
+        bool combatActive = !bossActive && IsCombatActive();
+        float dread = ReadPlayerDread();
+
+        ActiveMusicLayer = SelectMusicLayer(bossActive, combatActive, dread);
+
+        if (_musicSilenced && (bossActive || combatActive))
+        {
+            _musicSilenced = false;
+        }
+
+        bool hasPlayer = _players.Entities.Length > 0;
+        float exploreTarget = 0f;
+        float combatTarget = 0f;
+        float dreadTarget = 0f;
+        float bossTarget = 0f;
+
+        if (hasPlayer && !_musicSilenced)
+        {
+            if (bossActive)
+            {
+                bossTarget = 1f;
+            }
+            else if (combatActive)
+            {
+                combatTarget = 1f;
+            }
+            else
+            {
+                dreadTarget = GetDreadMusicWeight(dread);
+                exploreTarget = 1f - dreadTarget;
+            }
+        }
+
+        bool snap = _musicSnap || _crossfadeSeconds <= 0f;
+        _exploreMusicWeight = snap ? exploreTarget : StepCrossfade(_exploreMusicWeight, exploreTarget, dt, _crossfadeSeconds);
+        _combatMusicWeight = snap ? combatTarget : StepCrossfade(_combatMusicWeight, combatTarget, dt, _crossfadeSeconds);
+        _dreadMusicWeight = snap ? dreadTarget : StepCrossfade(_dreadMusicWeight, dreadTarget, dt, _crossfadeSeconds);
+        _bossMusicWeight = snap ? bossTarget : StepCrossfade(_bossMusicWeight, bossTarget, dt, _crossfadeSeconds);
+        _musicSnap = false;
+
+        ApplyMusicLayer(MusicExploreKey, _exploreMusicWeight, ref _exploreMusicStarted);
+        ApplyMusicLayer(MusicCombatKey, _combatMusicWeight, ref _combatMusicStarted);
+        ApplyMusicLayer(MusicDreadKey, _dreadMusicWeight, ref _dreadMusicStarted);
+        ApplyMusicLayer(MusicBossKey, _bossMusicWeight, ref _bossMusicStarted);
+    }
+
+    private void ApplyMusicLayer(string key, float weight, ref bool started)
+    {
+        float volume = Math.Clamp(weight * MusicGain, 0f, 1f);
+
+        if (weight > 0f && MusicGain > 0f)
+        {
+            if (!started)
+            {
+                _output.StartLoop(key, volume);
+                started = true;
+            }
+            else
+            {
+                _output.SetLoopVolume(key, volume);
+            }
+        }
+        else if (started)
+        {
+            _output.StopLoop(key);
+            started = false;
+        }
+    }
+
+    private void CutAllMusic()
+    {
+        _exploreMusicWeight = 0f;
+        _combatMusicWeight = 0f;
+        _dreadMusicWeight = 0f;
+        _bossMusicWeight = 0f;
+        _musicSnap = false;
+        StopMusicLayer(MusicExploreKey, ref _exploreMusicStarted);
+        StopMusicLayer(MusicCombatKey, ref _combatMusicStarted);
+        StopMusicLayer(MusicDreadKey, ref _dreadMusicStarted);
+        StopMusicLayer(MusicBossKey, ref _bossMusicStarted);
+    }
+
+    private void ResetMusicToExploreImmediate()
+    {
+        _exploreMusicWeight = 1f;
+        _combatMusicWeight = 0f;
+        _dreadMusicWeight = 0f;
+        _bossMusicWeight = 0f;
+        _musicSnap = true;
+        StopMusicLayer(MusicCombatKey, ref _combatMusicStarted);
+        StopMusicLayer(MusicDreadKey, ref _dreadMusicStarted);
+        StopMusicLayer(MusicBossKey, ref _bossMusicStarted);
+    }
+
+    private void StopMusicLayer(string key, ref bool started)
+    {
+        if (!started)
+        {
             return;
         }
 
-        if (_ambientKey.Length > 0)
+        started = false;
+        _output.StopLoop(key);
+    }
+
+    private void RefreshMusicVolumes()
+    {
+        if (_exploreMusicStarted)
         {
-            _output.SetLoopVolume(_ambientKey, AmbientVolume);
+            _output.SetLoopVolume(MusicExploreKey, ExploreMusicVolume);
         }
 
-        if (_previousAmbientKey.Length > 0)
+        if (_combatMusicStarted)
         {
-            _output.SetLoopVolume(_previousAmbientKey, PreviousAmbientVolume);
+            _output.SetLoopVolume(MusicCombatKey, CombatMusicVolume);
         }
+
+        if (_dreadMusicStarted)
+        {
+            _output.SetLoopVolume(MusicDreadKey, DreadMusicVolume);
+        }
+
+        if (_bossMusicStarted)
+        {
+            _output.SetLoopVolume(MusicBossKey, BossMusicVolume);
+        }
+    }
+
+    private bool IsBossEncounterActive()
+    {
+        ReadOnlySpan<int> bosses = _bosses.Entities;
+
+        for (int i = 0; i < bosses.Length; i++)
+        {
+            if (_stats.TryGet(bosses[i], out StatsComponent stats) && stats.CurrentHealth > 0f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsCombatActive()
+    {
+        ReadOnlySpan<int> ais = _ais.Entities;
+        float proximitySq = CombatProximityDistance * CombatProximityDistance;
+
+        for (int i = 0; i < ais.Length; i++)
+        {
+            int entity = ais[i];
+
+            if (_factions.TryGet(entity, out FactionComponent faction)
+                && (faction.Faction == Faction.Player || faction.Faction == Faction.NeutralNPC))
+            {
+                continue;
+            }
+
+            if (_stats.TryGet(entity, out StatsComponent stats) && stats.CurrentHealth <= 0f)
+            {
+                continue;
+            }
+
+            if (_ais.TryGet(entity, out AIComponent ai)
+                && ai.State is AIState.Chase or AIState.Attack or AIState.Reposition or AIState.Retreat)
+            {
+                return true;
+            }
+
+            if (_transforms.TryGet(entity, out TransformComponent transform)
+                && Vector2.DistanceSquared(transform.Position, _listener) <= proximitySq)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private float ReadPlayerDread()
+    {
+        ReadOnlySpan<int> players = _players.Entities;
+
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (_stats.TryGet(players[i], out StatsComponent stats))
+            {
+                return stats.CurrentDread;
+            }
+        }
+
+        return 0f;
     }
 
     private float EffectiveAmbientVolume(float fadeFactor, string key)

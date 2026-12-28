@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T24.2 — Adaptive Music Layers (Explore / Combat / Dread / Boss)
+- **Task/PR:** T24.2
+- **What the player should feel or remember:** Each state has its own low-register motif so the ear reads danger before the HUD does: the explore layer turns a slow D-minor fifth figure over a warm hollow drone, combat slams an A1 ostinato with a muffled drum pulse, high Dread drags a semitone-rubbing drone under the mix, and a boss stamps a heavy E1 figure with a rising bell answer. Resting at a campfire or dying cuts the music clean; stepping through a portal drops straight back to the explore layer.
+- **Player decision it changes (or lantern/dread link):** The Dread layer follows the same `>=50` threshold as the heartbeat (T21.2) and weighs in with increasing Dread, so an unlit road audibly thickens while a lit lantern keeps the mix thinner; combat music pulls attention to nearby hostiles and fades as soon as the player breaks away, reinforcing whether to fight or slip past.
+- **Evidence (manual run / test name / telemetry):** `SelectMusicLayerFollowsPriority`, `DreadMusicWeightRisesFrom50To100`, `CrossfadeStepMovesLinearlyTowardTarget`, `UpdateStartsTheExploreLayerByDefault`, `AggroEnemyRaisesCombatLayerAndFadesExploreOut`, `HostileProximityAloneCountsAsCombat`, `BossEncounterOverridesCombatLayer`, `CampfireRestCutsMusicAndRespawnReturnsToExplore`, `PlayerDeathMutesMusicImmediately`, `ZoneTransitionResetsMusicToExploreImmediately`, `AmbientVolumeGainScalesMusicLayers`, `MusicStateTickAllocatesNothing`, `ManifestShipsTheFourMusicLayers`; filtered `dotnet test --filter FullyQualifiedName~AudioServiceTests`; no live audio-mix session in this environment.
+- **Verdict (keep / rework / cut):** Keep — needs a manual mix pass in CursedWoods and a boss fight to confirm the Dread layer and the T21.2 heartbeat do not crowd combat windup cues.
+
 ### T24.1 — First-Run Opening Sequence ("The Waking at Camp")
 - **Task/PR:** T24.1
 - **What the player should feel or remember:** The first 90 seconds should feel like waking from a bad sleep, not reading a manual. Four short campfire-voiced beats name the cold lantern, the last knuckle of heat in the embers, the grey edge of AshSwamp past the palisade, and the thing under the peat that already knows the player's name. The gate opens on a cold, small camp; the player should remember that the dark whispers before it bites.

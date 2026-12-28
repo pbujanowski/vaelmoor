@@ -5213,6 +5213,106 @@ def _ambient_bgm_swamp(length: int) -> list[float]:
     return buffer
 
 
+def _bgm_explore(length: int) -> list[float]:
+    """Explore music layer (T24.2): a slow D-minor wandering fifth motif over a warm hollow camp drone."""
+    rng = random.Random(0xE701)
+    buffer = [0.0] * length
+    motif = (73, 98, 87, 65)  # D2, A2, F2, C2: one recognizable open-fifth turn
+    note_span = AMBIENT_SECONDS / 16.0
+
+    for index in range(length):
+        time = index / AMBIENT_RATE
+        drone = (
+            math.sin(TAU * 36.0 * time) * 0.05
+            + math.sin(TAU * 55.0 * time + 0.5) * 0.04
+            + math.sin(TAU * 73.0 * time + 1.4) * 0.02
+        ) * (0.75 + 0.25 * math.sin(TAU * (2.0 / AMBIENT_SECONDS) * time))
+        step = int(time / note_span) % len(motif)
+        progress = (time / note_span) % 1.0
+        note = math.sin(TAU * motif[step] * time) * math.sin(math.pi * progress) ** 1.4 * 0.06
+        breath = math.sin(TAU * (3.0 / AMBIENT_SECONDS) * time + 0.8) * 0.008
+        buffer[index] = drone + note + breath
+
+    # Distant embers so the loop still breathes when the motif rests.
+    for _ in range(10):
+        start = rng.randrange(0, length)
+        _add_burst(
+            buffer,
+            start,
+            _crackle(rng.randrange(260, 620), rng, 420.0, 1400.0, rng.uniform(0.02, 0.05)),
+            wrap=True,
+        )
+
+    return buffer
+
+
+def _bgm_combat(length: int) -> list[float]:
+    """Combat music layer (T24.2): a driving low A1 ostinato with a muffled war-drum pulse."""
+    buffer = [0.0] * length
+    motif = (55, 55, 65, 55, 49, 55, 73, 65)  # A1 A1 C2 A1 G1 A1 D2 C2
+    step_span = AMBIENT_SECONDS / 32.0
+    beat_span = AMBIENT_SECONDS / 16.0
+
+    for index in range(length):
+        time = index / AMBIENT_RATE
+        step = int(time / step_span) % len(motif)
+        progress = (time / step_span) % 1.0
+        ostinato = math.sin(TAU * motif[step] * time) * (0.35 + 0.65 * math.sin(math.pi * progress) ** 0.7) * 0.07
+        ostinato += math.sin(TAU * motif[step] * 2.0 * time) * math.sin(math.pi * progress) ** 2.0 * 0.018
+        beat = (time / beat_span) % 1.0
+        thump = math.sin(TAU * 41.0 * time) * math.sin(math.pi * beat) ** 2.0 * 0.09
+        drone = math.sin(TAU * 41.0 * time + 0.3) * 0.035 + math.sin(TAU * 82.0 * time + 1.1) * 0.015
+        buffer[index] = ostinato + thump + drone
+
+    return buffer
+
+
+def _bgm_dread(length: int) -> list[float]:
+    """Dread music layer (T24.2): slow tritone and semitone rub over a sinking low drone."""
+    buffer = [0.0] * length
+    motif = (49, 52, 46, 55, 49, 51, 44, 52)  # G1/Eb1/Bb1 rub, flat ninth ache
+    note_span = AMBIENT_SECONDS / 8.0
+
+    for index in range(length):
+        time = index / AMBIENT_RATE
+        drone = (
+            math.sin(TAU * 37.0 * time) * 0.06
+            + math.sin(TAU * 39.0 * time + 0.9) * 0.03
+            + math.sin(TAU * 74.0 * time + 2.2) * 0.015
+        ) * (0.7 + 0.3 * math.sin(TAU * (1.0 / AMBIENT_SECONDS) * time))
+        step = int(time / note_span) % len(motif)
+        progress = (time / note_span) % 1.0
+        frequency = motif[step]
+        swell = math.sin(math.pi * progress) ** 1.2 * 0.065
+        note = (math.sin(TAU * frequency * time) + 0.4 * math.sin(TAU * (frequency + 1.0) * time)) * swell
+        whisper = math.sin(TAU * 147.0 * time + 0.4) * 0.006 * (0.5 + 0.5 * math.sin(TAU * (4.0 / AMBIENT_SECONDS) * time))
+        buffer[index] = drone + note + whisper
+
+    return buffer
+
+
+def _bgm_boss(length: int) -> list[float]:
+    """Boss music layer (T24.2): a heavy low E1 stamp with a rising bell-tone answer."""
+    buffer = [0.0] * length
+    motif = (41, 41, 49, 41, 55, 41, 62, 37)  # E1 E1 G1 E1 A1 E1 B1 C#1
+    step_span = AMBIENT_SECONDS / 16.0
+    beat_span = AMBIENT_SECONDS / 8.0
+
+    for index in range(length):
+        time = index / AMBIENT_RATE
+        step = int(time / step_span) % len(motif)
+        progress = (time / step_span) % 1.0
+        frequency = motif[step]
+        stamp = math.sin(TAU * frequency * time) * (0.25 + 0.75 * math.sin(math.pi * progress) ** 0.5) * 0.085
+        stamp += math.sin(TAU * frequency * 2.0 * time) * math.sin(math.pi * progress) ** 2.2 * 0.022
+        beat = (time / beat_span) % 1.0
+        pound = math.sin(TAU * 37.0 * time) * math.sin(math.pi * beat) ** 2.5 * 0.11
+        drone = math.sin(TAU * 41.0 * time + 0.2) * 0.035 + math.sin(TAU * 61.5 * time + 1.7) * 0.012
+        buffer[index] = stamp + pound + drone
+
+    return buffer
+
+
 def _sfx_sword_swing() -> list[float]:
     rng = random.Random(0x51A6)
     length = int(0.28 * AUDIO_RATE)
@@ -5882,6 +5982,10 @@ def build_audio() -> None:
         _encode_ambient("ambient_woods", _ambient_woods(length), work)
         _encode_ambient("ambient_swamp", _ambient_swamp(length), work)
         _encode_ambient("bgm_ash_swamp", _ambient_bgm_swamp(length), work)
+        _encode_ambient("bgm_explore", _bgm_explore(length), work)
+        _encode_ambient("bgm_combat", _bgm_combat(length), work)
+        _encode_ambient("bgm_dread", _bgm_dread(length), work)
+        _encode_ambient("bgm_boss", _bgm_boss(length), work)
 
 
 # ---------------------------------------------------------------------------
@@ -6082,7 +6186,7 @@ def main() -> int:
 
         build_audio()
 
-    print(f"Generated {len(sprites)} sprites and 23 audio assets.")
+    print(f"Generated {len(sprites)} sprites and 35 audio assets.")
     return 0
 
 
