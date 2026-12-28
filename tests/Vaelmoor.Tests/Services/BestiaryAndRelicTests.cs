@@ -89,7 +89,7 @@ public sealed class BestiaryAndRelicTests : IDisposable
 
         int player = CreatePlayer();
         int clue = CreateInspectionProp(WorldPropKind.CorpseClue, new Vector2(30f, 0f), "DireWolf");
-        int altar = CreateInspectionProp(WorldPropKind.LoreAltar, new Vector2(30f, 0f), "Cultist");
+        int altar = CreateInspectionProp(WorldPropKind.LoreAltar, new Vector2(30f, 0f), "CultistAcolyte");
 
         Step(system, Keys.E);
 
@@ -104,7 +104,7 @@ public sealed class BestiaryAndRelicTests : IDisposable
         Step(system, Keys.None);
         Step(system, Keys.E);
 
-        Assert.Equal(BestiaryService.CorpseClueKnowledgeAward, bestiary.GetKnowledge("Cultist"));
+        Assert.Equal(BestiaryService.CorpseClueKnowledgeAward, bestiary.GetKnowledge("CultistAcolyte"));
         Assert.True(_entities.GetPool<WorldPropComponent>().Get(altar).IsTriggered);
         Assert.Equal(altar, system.LastInspectedProp);
         Assert.Equal(2, messages.Count);

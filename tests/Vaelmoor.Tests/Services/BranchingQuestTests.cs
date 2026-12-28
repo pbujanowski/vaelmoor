@@ -433,7 +433,7 @@ public sealed class BranchingQuestTests : IDisposable
     public void ShippedFinaleQuestNamesWardenAndOffersEndingBranches()
     {
         IReadOnlyDictionary<string, QuestDefinition> quests = QuestLoader.LoadQuests();
-        QuestDefinition finale = quests["extinguishTheVoid"];
+        QuestDefinition finale = quests["ExtinguishTheVoid"];
 
         Assert.Equal("PurgeTheAshSwamp", finale.PrerequisiteQuestId);
         Assert.True(finale.CompletesCampaign);
@@ -464,8 +464,8 @@ public sealed class BranchingQuestTests : IDisposable
         _events.Publish(new QuestCompletedEvent(player, "HeartOfTheMire", branchConfirmed: true));
         Assert.Empty(victories);
 
-        Assert.True(service.AcceptQuest("extinguishTheVoid"));
-        Assert.Equal(QuestState.InProgress, service.GetState("extinguishTheVoid"));
+        Assert.True(service.AcceptQuest("ExtinguishTheVoid"));
+        Assert.Equal(QuestState.InProgress, service.GetState("ExtinguishTheVoid"));
 
         int shepherd = _entities.CreateEntity();
         _entities.AddComponent(shepherd, new StatsComponent("VoidShepherd", DefensiveStyle.ParryBlock)
@@ -474,14 +474,14 @@ public sealed class BranchingQuestTests : IDisposable
             MaxHealth = 100f,
         });
         _events.Publish(new EntityDiedEvent(shepherd, player));
-        Assert.Equal(QuestState.ReadyToTurnIn, service.GetState("extinguishTheVoid"));
+        Assert.Equal(QuestState.ReadyToTurnIn, service.GetState("ExtinguishTheVoid"));
 
-        Assert.True(service.TryResolveBranch(player, "extinguishTheVoid", "B"));
-        Assert.Equal(QuestState.Completed, service.GetState("extinguishTheVoid"));
+        Assert.True(service.TryResolveBranch(player, "ExtinguishTheVoid", "B"));
+        Assert.Equal(QuestState.Completed, service.GetState("ExtinguishTheVoid"));
         Assert.True(service.HasWorldFlag("ending_embrace_ash"));
         Assert.False(service.HasWorldFlag("ending_rekindle"));
 
-        _events.Publish(new QuestCompletedEvent(player, "extinguishTheVoid", branchConfirmed: true));
+        _events.Publish(new QuestCompletedEvent(player, "ExtinguishTheVoid", branchConfirmed: true));
         CampaignVictoryEvent victory = Assert.Single(victories);
         Assert.Equal(2, victory.QuestBranches);
         Assert.True(telemetry.HasVictory);
@@ -499,7 +499,7 @@ public sealed class BranchingQuestTests : IDisposable
         Assert.True(service.AcceptQuest("HeartOfTheMire"));
         _events.Publish(new ItemCollectedEvent(player, "SwampHeart", 1));
         Assert.True(service.TryResolveBranch(player, "HeartOfTheMire", "A"));
-        Assert.True(service.AcceptQuest("extinguishTheVoid"));
+        Assert.True(service.AcceptQuest("ExtinguishTheVoid"));
         int shepherd = _entities.CreateEntity();
         _entities.AddComponent(shepherd, new StatsComponent("VoidShepherd", DefensiveStyle.ParryBlock)
         {
@@ -507,7 +507,7 @@ public sealed class BranchingQuestTests : IDisposable
             MaxHealth = 100f,
         });
         _events.Publish(new EntityDiedEvent(shepherd, player));
-        Assert.True(service.TryResolveBranch(player, "extinguishTheVoid", "A"));
+        Assert.True(service.TryResolveBranch(player, "ExtinguishTheVoid", "A"));
 
         string saveDirectory = Path.Combine(Path.GetTempPath(), "vaelmoor-finale-save-" + Guid.NewGuid().ToString("N"));
         InventoryService inventoryService = new(_entities, new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));

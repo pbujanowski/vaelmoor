@@ -474,7 +474,7 @@ public sealed class HudRendererTests
         [
             "bestiary.direWolf.lore", "bestiary.direWolf.light",
             "bestiary.cursedStag.lore", "bestiary.cursedStag.light",
-            "bestiary.cultist.lore", "bestiary.cultist.light",
+            "bestiary.cultistAcolyte.lore", "bestiary.cultistAcolyte.light",
             "bestiary.deserterBandit.lore", "bestiary.deserterBandit.light",
             "bestiary.mireGhoul.lore", "bestiary.mireGhoul.light",
             "bestiary.swampLurker.lore", "bestiary.swampLurker.light",

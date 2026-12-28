@@ -161,7 +161,7 @@
 - [x] **T23.1:** Zone Faction Ecology Shifts (One Authored Shift per Zone + Omen Text & Prop Traces)
 - [x] **T23.2:** World-Flag Reactivity Pass (Camp NPCs, Merchant Stock & One Zone Variant)
 - [x] **T23.3:** Three Handcrafted Zone Set-Pieces (AshSwamp, SunkenCatacombs, BlackmireBastion)
-- [ ] **T23.4:** Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates) — run first
+- [x] **T23.4:** Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates) — run first
 - [ ] **T23.5:** Legacy Slop Audit (Shipped Content, Art & Audio; `docs/playtest/LEGACY_AUDIT.md`)
 - [ ] **T23.6:** Legacy System Consolidation & Prune (Catalysts → 2-cost Off-Hand, Fold Hex Totems/Deep-Darkness/Hunting Tiers/Noise, Single Ignition Path, Save Migration)
 
