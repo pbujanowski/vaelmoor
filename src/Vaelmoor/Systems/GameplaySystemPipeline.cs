@@ -70,7 +70,8 @@ public static class GameplaySystemPipeline
         PlayerDeathSystem death,
         GraphicsDevice? graphicsDevice = null,
         LocalizationService? localization = null,
-        TrialOfAshService? trialOfAsh = null)
+        TrialOfAshService? trialOfAsh = null,
+        ZoneSetPieceService? setPieces = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(input);
@@ -125,6 +126,12 @@ public static class GameplaySystemPipeline
         world.AddSystem(new MovementSystem(entities, input));
         world.AddSystem(new CollisionSystem(entities));
         world.AddSystem(worldProps);
+
+        if (setPieces is not null)
+        {
+            world.AddSystem(setPieces);
+        }
+
         world.AddSystem(new MeleeCombatSystem(entities, events, camera, items, bestiary: bestiary));
         world.AddSystem(new DefenseSystem(entities, events, input));
         world.AddSystem(new ProjectileSystem(entities, events, items, camera, bestiary: bestiary));

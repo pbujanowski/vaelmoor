@@ -195,6 +195,7 @@ public sealed class ArchitectureAuditTests
             _death = new PlayerDeathSystem(Entities, Events, Input);
 
             WorldPropSystem worldProps = new(Entities, Events, Input, _bestiary);
+            ZoneSetPieceService setPieces = new(Entities, zones, _enemies, _items, Events, Input, _quests, _warnings.Add);
             CampfireSystem campfire = new(Entities, Events, Input);
             ZoneTransitionService zoneTransitions = new(Entities, Events, zones, _enemies, _ => null, _warnings.Add);
 
@@ -214,7 +215,8 @@ public sealed class ArchitectureAuditTests
                 _telemetry,
                 campfire,
                 zoneTransitions,
-                _death);
+                _death,
+                setPieces: setPieces);
 
             _cleanup = pipeline.Cleanup;
         }

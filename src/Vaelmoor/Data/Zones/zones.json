@@ -163,6 +163,25 @@
           "transitionRule": { "type": "runSeedRoll", "chancePercent": 50 }
         }
       },
+      "setPiece": {
+        "id": "AshSwampDrownedChorus",
+        "titleKey": "setpiece.ashSwampChorus.title",
+        "loreKey": "setpiece.ashSwampChorus.lore",
+        "trigger": { "type": "proximity", "x": 17, "y": 13, "radius": 110 },
+        "oneShot": true,
+        "maxSpawns": 4,
+        "spawns": [
+          { "enemyId": "SwampLurker", "x": 15, "y": 11 },
+          { "enemyId": "DireWolf", "x": 19, "y": 12 },
+          { "enemyId": "MireGhoul", "x": 15, "y": 16 },
+          { "enemyId": "DireWolf", "x": 20, "y": 16 }
+        ],
+        "reward": {
+          "xp": 75,
+          "gold": 20,
+          "items": [ { "itemId": "LanternOil", "quantity": 1 } ]
+        }
+      },
       "ambientDarkness": 0.75,
       "lanternLightRadius": 240,
       "unlitLightRadius": 90,
@@ -224,6 +243,25 @@
           "transitionRule": { "type": "clearZone" }
         }
       },
+      "setPiece": {
+        "id": "SunkenCatacombsOssuary",
+        "titleKey": "setpiece.sunkenCatacombsOssuary.title",
+        "loreKey": "setpiece.sunkenCatacombsOssuary.lore",
+        "trigger": { "type": "interaction", "x": 19, "y": 11, "radius": 72 },
+        "oneShot": true,
+        "maxSpawns": 4,
+        "spawns": [
+          { "enemyId": "BoneShieldbearer", "x": 18, "y": 12, "elite": true },
+          { "enemyId": "BanditArcher", "x": 16, "y": 11 },
+          { "enemyId": "MireGhoul", "x": 21, "y": 11 },
+          { "enemyId": "MireGhoul", "x": 17, "y": 6 }
+        ],
+        "reward": {
+          "xp": 110,
+          "gold": 30,
+          "items": [ { "itemId": "SilverBolt", "quantity": 2 } ]
+        }
+      },
       "ambientDarkness": 0.8,
       "isSubterranean": true,
       "lanternLightRadius": 240,
@@ -238,7 +276,8 @@
         { "id": "CatacombsEmbers", "x": 17, "y": 14 }
       ],
       "props": [
-        { "kind": "OneWayGate", "x": 31, "y": 14, "shortcutId": "SunkenCatacombsGate", "side": "right" }
+        { "kind": "OneWayGate", "x": 31, "y": 14, "shortcutId": "SunkenCatacombsGate", "side": "right" },
+        { "kind": "CorpseClue", "x": 19, "y": 11, "archetypeId": "BoneShieldbearer" }
       ],
       "decor": [],
       "coverProps": [
@@ -340,6 +379,25 @@
           ],
           "omenKey": "ecology.blackmireBastion.omen",
           "transitionRule": { "type": "clearZone" }
+        }
+      },
+      "setPiece": {
+        "id": "BlackmireBastionGatehouse",
+        "titleKey": "setpiece.blackmireBastionGatehouse.title",
+        "loreKey": "setpiece.blackmireBastionGatehouse.lore",
+        "trigger": { "type": "zoneEntry" },
+        "oneShot": true,
+        "maxSpawns": 4,
+        "spawns": [
+          { "enemyId": "BoneShieldbearer", "x": 18, "y": 27 },
+          { "enemyId": "BoneShieldbearer", "x": 22, "y": 27 },
+          { "enemyId": "CultistAcolyte", "x": 20, "y": 26, "elite": true },
+          { "enemyId": "DireWolf", "x": 20, "y": 24 }
+        ],
+        "reward": {
+          "xp": 140,
+          "gold": 35,
+          "items": [ { "itemId": "FireOilFlask", "quantity": 1 } ]
         }
       },
       "ambientDarkness": 0.85,

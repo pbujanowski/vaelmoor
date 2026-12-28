@@ -90,6 +90,9 @@ public sealed class ZoneDefinition
     /// <summary>World-flag-gated prop variants spawned on zone load (T23.2).</summary>
     public IReadOnlyList<ZoneFlagVariantDefinition> FlagVariants { get; init; } = Array.Empty<ZoneFlagVariantDefinition>();
 
+    /// <summary>Handcrafted one-shot encounter of the zone (T23.3), or <see langword="null"/> when it has none.</summary>
+    public ZoneSetPieceDefinition? SetPiece { get; init; }
+
     /// <summary>True when the zone is a safe hub and never spawns enemies.</summary>
     public bool IsSafe => Kind == ZoneKind.Safe;
 }
@@ -144,6 +147,76 @@ public sealed class ZoneEcologyDefinition
     public EnemyArchetype? BaselineDominantFaction { get; init; }
 
     public ZoneEcologyShiftDefinition Shift { get; init; } = new();
+}
+
+/// <summary>How a handcrafted zone set-piece encounter is armed (T23.3).</summary>
+public enum ZoneSetPieceTriggerKind
+{
+    /// <summary>Fires the first frame the player stands inside the zone.</summary>
+    ZoneEntry,
+
+    /// <summary>Fires when the player walks inside the trigger radius of the trigger tile.</summary>
+    Proximity,
+
+    /// <summary>Fires when the player presses interact inside the radius, reusing the frontal cone of InteractionSystem.</summary>
+    Interaction,
+}
+
+/// <summary>One authored enemy spawn of a zone set-piece (T23.3).</summary>
+public sealed class ZoneSetPieceSpawnDefinition
+{
+    public string EnemyId { get; init; } = string.Empty;
+
+    public int TileX { get; init; }
+
+    public int TileY { get; init; }
+
+    public bool Elite { get; init; }
+}
+
+/// <summary>One item stack granted by a zone set-piece reward (T23.3).</summary>
+public sealed class ZoneSetPieceItemRewardDefinition
+{
+    public string ItemId { get; init; } = string.Empty;
+
+    public int Quantity { get; init; }
+}
+
+/// <summary>Reward granted once when a zone set-piece fires (T23.3).</summary>
+public sealed class ZoneSetPieceRewardDefinition
+{
+    public int Xp { get; init; }
+
+    public int Gold { get; init; }
+
+    public IReadOnlyList<ZoneSetPieceItemRewardDefinition> Items { get; init; } =
+        Array.Empty<ZoneSetPieceItemRewardDefinition>();
+}
+
+/// <summary>One handcrafted set-piece encounter of a zone (T23.3).</summary>
+public sealed class ZoneSetPieceDefinition
+{
+    public string Id { get; init; } = string.Empty;
+
+    public string TitleKey { get; init; } = string.Empty;
+
+    public string LoreKey { get; init; } = string.Empty;
+
+    public ZoneSetPieceTriggerKind TriggerKind { get; init; } = ZoneSetPieceTriggerKind.ZoneEntry;
+
+    public int TriggerTileX { get; init; }
+
+    public int TriggerTileY { get; init; }
+
+    public float TriggerRadius { get; init; }
+
+    public bool OneShot { get; init; } = true;
+
+    public int MaxSpawns { get; init; }
+
+    public IReadOnlyList<ZoneSetPieceSpawnDefinition> Spawns { get; init; } = Array.Empty<ZoneSetPieceSpawnDefinition>();
+
+    public ZoneSetPieceRewardDefinition Reward { get; init; } = new();
 }
 
 /// <summary>One portal of a zone: its map tile and the zone and entry tag the player arrives at.</summary>
@@ -756,6 +829,15 @@ public static class ZoneLoaderService
 
     /// <summary>Default interaction range of a lore tablet in pixels (T8.1).</summary>
     public const float DefaultLoreTabletRadius = 48f;
+
+    /// <summary>Hard cap on enemies one set-piece may spawn (T23.3).</summary>
+    public const int MaxSetPieceSpawns = 6;
+
+    /// <summary>Default proximity trigger radius in pixels of a set-piece (T23.3).</summary>
+    public const float DefaultSetPieceProximityRadius = 96f;
+
+    /// <summary>Default interaction trigger radius in pixels of a set-piece (T23.3).</summary>
+    public const float DefaultSetPieceInteractionRadius = 72f;
 
     private const string ZonesFolderName = "Zones";
 
@@ -2335,6 +2417,7 @@ public static class ZoneLoaderService
             CoverProps = CopyCoverProps(dto.CoverProps, id, path, warn),
             Ecology = CopyEcology(dto.Ecology, id, path, warn),
             FlagVariants = CopyFlagVariants(dto.FlagVariants, id, path, warn),
+            SetPiece = CopySetPiece(dto.SetPiece, id, path, warn),
         };
 
         return true;
@@ -2627,6 +2710,143 @@ public static class ZoneLoaderService
                 TraceProps = traceProps,
                 OmenKey = omenKey,
                 TransitionRule = rule,
+            },
+        };
+    }
+
+    private static ZoneSetPieceDefinition? CopySetPiece(
+        SetPieceDto? dto,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (dto is null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.Id)
+            || string.IsNullOrWhiteSpace(dto.TitleKey)
+            || string.IsNullOrWhiteSpace(dto.LoreKey))
+        {
+            warn($"Zone '{zoneId}' in {path}: set-piece needs 'id', 'titleKey' and 'loreKey'; it is skipped.");
+            return null;
+        }
+
+        string type = dto.Trigger?.Type?.Trim() ?? string.Empty;
+        ZoneSetPieceTriggerKind triggerKind;
+
+        if (string.Equals(type, "zoneEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            triggerKind = ZoneSetPieceTriggerKind.ZoneEntry;
+        }
+        else if (string.Equals(type, "proximity", StringComparison.OrdinalIgnoreCase))
+        {
+            triggerKind = ZoneSetPieceTriggerKind.Proximity;
+        }
+        else if (string.Equals(type, "interaction", StringComparison.OrdinalIgnoreCase))
+        {
+            triggerKind = ZoneSetPieceTriggerKind.Interaction;
+        }
+        else
+        {
+            warn($"Zone '{zoneId}' in {path}: set-piece '{dto.Id}' has unknown trigger type '{dto.Trigger?.Type}'; it is skipped.");
+            return null;
+        }
+
+        int triggerX = dto.Trigger?.X ?? 0;
+        int triggerY = dto.Trigger?.Y ?? 0;
+        float triggerRadius = dto.Trigger?.Radius ?? 0f;
+        float defaultRadius = triggerKind == ZoneSetPieceTriggerKind.Interaction
+            ? DefaultSetPieceInteractionRadius
+            : triggerKind == ZoneSetPieceTriggerKind.Proximity
+                ? DefaultSetPieceProximityRadius
+                : 0f;
+
+        if (triggerRadius <= 0f)
+        {
+            triggerRadius = defaultRadius;
+        }
+
+        List<ZoneSetPieceSpawnDefinition> spawns = new();
+
+        if (dto.Spawns is not null)
+        {
+            for (int i = 0; i < dto.Spawns.Length; i++)
+            {
+                SetPieceSpawnDto? spawn = dto.Spawns[i];
+
+                if (spawn is null || string.IsNullOrWhiteSpace(spawn.EnemyId))
+                {
+                    warn($"Zone '{zoneId}' in {path}: set-piece '{dto.Id}' spawn {i} has no enemy id; it is skipped.");
+                    continue;
+                }
+
+                spawns.Add(new ZoneSetPieceSpawnDefinition
+                {
+                    EnemyId = spawn.EnemyId.Trim(),
+                    TileX = spawn.X,
+                    TileY = spawn.Y,
+                    Elite = spawn.Elite,
+                });
+            }
+        }
+
+        if (spawns.Count == 0)
+        {
+            warn($"Zone '{zoneId}' in {path}: set-piece '{dto.Id}' has no valid spawns; it is skipped.");
+            return null;
+        }
+
+        int maxSpawns = dto.MaxSpawns > 0 ? dto.MaxSpawns : spawns.Count;
+        maxSpawns = Math.Min(maxSpawns, MaxSetPieceSpawns);
+        maxSpawns = Math.Min(maxSpawns, spawns.Count);
+
+        if (maxSpawns <= 0)
+        {
+            warn($"Zone '{zoneId}' in {path}: set-piece '{dto.Id}' has no allowed spawns; it is skipped.");
+            return null;
+        }
+
+        List<ZoneSetPieceItemRewardDefinition> items = new();
+
+        if (dto.Reward?.Items is not null)
+        {
+            for (int i = 0; i < dto.Reward.Items.Length; i++)
+            {
+                SetPieceItemRewardDto? item = dto.Reward.Items[i];
+
+                if (item is null || string.IsNullOrWhiteSpace(item.ItemId) || item.Quantity <= 0)
+                {
+                    warn($"Zone '{zoneId}' in {path}: set-piece '{dto.Id}' reward item {i} is invalid; it is skipped.");
+                    continue;
+                }
+
+                items.Add(new ZoneSetPieceItemRewardDefinition
+                {
+                    ItemId = item.ItemId.Trim(),
+                    Quantity = item.Quantity,
+                });
+            }
+        }
+
+        return new ZoneSetPieceDefinition
+        {
+            Id = dto.Id.Trim(),
+            TitleKey = dto.TitleKey.Trim(),
+            LoreKey = dto.LoreKey.Trim(),
+            TriggerKind = triggerKind,
+            TriggerTileX = triggerX,
+            TriggerTileY = triggerY,
+            TriggerRadius = triggerRadius,
+            OneShot = dto.OneShot ?? true,
+            MaxSpawns = maxSpawns,
+            Spawns = spawns.ToArray(),
+            Reward = new ZoneSetPieceRewardDefinition
+            {
+                Xp = Math.Max(dto.Reward?.Xp ?? 0, 0),
+                Gold = Math.Max(dto.Reward?.Gold ?? 0, 0),
+                Items = items.ToArray(),
             },
         };
     }
@@ -2999,6 +3219,65 @@ public static class ZoneLoaderService
         public EcologyDto? Ecology { get; set; }
 
         public FlagVariantDto?[]? FlagVariants { get; set; }
+
+        public SetPieceDto? SetPiece { get; set; }
+    }
+
+    private sealed class SetPieceDto
+    {
+        public string? Id { get; set; }
+
+        public string? TitleKey { get; set; }
+
+        public string? LoreKey { get; set; }
+
+        public SetPieceTriggerDto? Trigger { get; set; }
+
+        public bool? OneShot { get; set; }
+
+        public int MaxSpawns { get; set; }
+
+        public SetPieceSpawnDto?[]? Spawns { get; set; }
+
+        public SetPieceRewardDto? Reward { get; set; }
+    }
+
+    private sealed class SetPieceTriggerDto
+    {
+        public string? Type { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        public float Radius { get; set; }
+    }
+
+    private sealed class SetPieceSpawnDto
+    {
+        public string? EnemyId { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        public bool Elite { get; set; }
+    }
+
+    private sealed class SetPieceRewardDto
+    {
+        public int Xp { get; set; }
+
+        public int Gold { get; set; }
+
+        public SetPieceItemRewardDto?[]? Items { get; set; }
+    }
+
+    private sealed class SetPieceItemRewardDto
+    {
+        public string? ItemId { get; set; }
+
+        public int Quantity { get; set; }
     }
 
     private sealed class FlagVariantDto
