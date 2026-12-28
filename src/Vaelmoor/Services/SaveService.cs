@@ -144,6 +144,9 @@ public sealed class SaveService : IDisposable
     /// <summary>First-run hint step stored in the next snapshot (T11.4); 0 for a fresh run.</summary>
     public int OnboardingStep { get; set; }
 
+    /// <summary>True once the first-run opening sequence was finished or skipped (T24.1).</summary>
+    public bool IntroSeen { get; set; }
+
 
     /// <summary>Identifier of the save slot that is currently being played (T14.2).</summary>
     public string ActiveSlotId { get; set; } = string.Empty;
@@ -304,6 +307,7 @@ public sealed class SaveService : IDisposable
             }
         }
         data.OnboardingStep = Math.Clamp(OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
+        data.IntroSeen = IntroSeen;
         data.HasCompletedCampaign = HasCompletedCampaign;
 
         if (_telemetry is not null)
@@ -788,6 +792,9 @@ public sealed class SaveService : IDisposable
         AscensionTier = VowCatalog.ClampTier(data.AscensionTier);
         ActiveVowIds = CopyVowIds(data.ActiveVowIds);
         OnboardingStep = Math.Clamp(data.OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
+
+        // Saves that predate the opening flag but already moved past the first hint keep it from replaying (T24.1).
+        IntroSeen = data.IntroSeen || OnboardingStep > 0;
         HasCompletedCampaign |= data.HasCompletedCampaign;
 
         if (_telemetry is not null)
@@ -869,6 +876,7 @@ public sealed class SaveService : IDisposable
             AscensionTier = ascensionTier,
             ActiveVowIds = CopyVowIds(ascensionVowIds),
             HasCompletedCampaign = true,
+            IntroSeen = false,
             LastCampfireZoneId = string.IsNullOrWhiteSpace(lastCampfireZoneId) ? "VaelmoorCamp" : lastCampfireZoneId,
             CurrentHealth = maxHealth,
             MaxHealth = maxHealth,
@@ -904,10 +912,11 @@ public sealed class SaveService : IDisposable
         return next;
     }
 
-    /// <summary>Clears the persisted onboarding progress for a fresh New Game (T11.4).</summary>
+    /// <summary>Clears the persisted onboarding progress and opening flag for a fresh New Game (T11.4, T24.1).</summary>
     public void ResetOnboarding()
     {
         OnboardingStep = 0;
+        IntroSeen = false;
     }
 
     /// <summary>Removes the victory subscription. The event bus keeps no reference to the service afterwards.</summary>

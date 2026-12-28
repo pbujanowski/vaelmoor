@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T24.1 — First-Run Opening Sequence ("The Waking at Camp")
+- **Task/PR:** T24.1
+- **What the player should feel or remember:** The first 90 seconds should feel like waking from a bad sleep, not reading a manual. Four short campfire-voiced beats name the cold lantern, the last knuckle of heat in the embers, the grey edge of AshSwamp past the palisade, and the thing under the peat that already knows the player's name. The gate opens on a cold, small camp; the player should remember that the dark whispers before it bites.
+- **Player decision it changes (or lantern/dread link):** The opening frames the lantern before the first step out of camp: press F to light it, press F again to snuff it when oil is dear, and the unlit road brings the whispers closer. The first choice on the road becomes whether to spend oil or endure Dread, with rest at the campfire (E) named as the way to steady both. The intro is skippable with Esc/B and stays seen, so returning players are not held at the embers.
+- **Evidence (manual run / test name / telemetry):** `OpeningBeatsPlayInOrderThenCompleteAndUnlockInput`, `SkippingTheOpeningHidesTheBeatMarksItSeenAndReleasesInputLock`, `OpeningHoldsTutorialHintsUntilItEnds`, `LoadedSaveWithIntroSeenDoesNotReplayTheOpening`, `IntroSeenPersistsThroughSaveServiceAndClearsForNewGame`, `OpeningKeysExistInTheShippedLocalization`; filtered `dotnet test --filter FullyQualifiedName~OnboardingDirectorTests`; no live playthrough in this environment.
+- **Verdict (keep / rework / cut):** Keep — needs a manual first-run pass to confirm the four beats read at a natural pace before the player reaches the camp NPCs and that the shared dialogue panel hint (E continue / Esc skip) is clear.
+
 ### T23.6 — Legacy System Consolidation & Prune
 - **Task/PR:** T23.6
 - **What the player should feel or remember:** The dark rules read as one system now. Two off-hand catalysts only: the CinderCenser spends lantern oil for a burning cone and detonates oil barrels, and the Void Idol adds Dread to stagger and slow nearby foes. The retired BloodChalice is gone from the shop and its old saves convert to gold. Hex totems and their hidden aura are gone, so a CultistAcolyte is just a caster you interrupt with ordinary pressure. SunkenCatacombs is dark because its zone data has a 40u unlit halo and a 1.75x unlit Dread multiplier, not because of a separate visibility rule. Stealth has no hidden noise meter: if you are not in the enemy's vision cone you are unseen, and the lantern still decides how far that cone reaches.

@@ -166,7 +166,7 @@
 - [x] **T23.6:** Legacy System Consolidation & Prune (Catalysts → 2-cost Off-Hand, Fold Hex Totems/Deep-Darkness/Hunting Tiers/Noise, Single Ignition Path, Save Migration)
 
 ## Phase 24: First Ten Minutes, Adaptive Music & Accessibility
-- [ ] **T24.1:** First-Run Opening Sequence ("The Waking at Camp", Skippable & Persisted)
+- [x] **T24.1:** First-Run Opening Sequence ("The Waking at Camp", Skippable & Persisted)
 - [ ] **T24.2:** Adaptive Music Layers (Explore / Combat / Dread / Boss, Zero-Alloc Crossfade)
 - [ ] **T24.3:** Comfort & Accessibility Settings Pass (Shake/Flash Reduction, High-Contrast Telegraphs, UI Text Scale, Assist Preset)
 

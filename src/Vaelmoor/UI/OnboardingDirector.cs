@@ -28,6 +28,25 @@ public enum OnboardingStep
     Complete = 6,
 }
 
+/// <summary>Ordered first-run opening beats (T24.1). <see cref="Complete"/> means the opening ended.</summary>
+public enum IntroBeat
+{
+    /// <summary>Wake by the campfire: rest at it or speak with the camp NPCs.</summary>
+    WakingAtCamp = 0,
+
+    /// <summary>Light or snuff the lantern and learn what it does to Dread.</summary>
+    LanternAndDread = 1,
+
+    /// <summary>The first step past the palisade into AshSwamp.</summary>
+    IntoAshSwamp = 2,
+
+    /// <summary>The first Dread whisper hint from the mire.</summary>
+    FirstWhisper = 3,
+
+    /// <summary>The opening ended; no further opening beat is shown.</summary>
+    Complete = 4,
+}
+
 /// <summary>
 /// State and string cache of the contextual first-run hints (T11.4). It is decoupled from <c>GraphicsDevice</c> and
 /// <c>SpriteBatch</c> so xUnit can test it without an OpenGL context.
@@ -53,6 +72,34 @@ public sealed class OnboardingDirector : IDisposable
 
     /// <summary>Speed below which the move stick does not count as movement.</summary>
     public const float MoveInputEpsilon = 0.01f;
+
+    /// <summary>Number of opening beats before <see cref="IntroBeat.Complete"/> (T24.1).</summary>
+    public const int IntroBeatCount = 4;
+
+    /// <summary>Beat index stored when the opening ended (T24.1).</summary>
+    public const int IntroCompleteIndex = (int)IntroBeat.Complete;
+
+    /// <summary>Data id of the campfire voice that speaks the opening beats (T24.1).</summary>
+    public const string IntroSpeakerId = "Campfire";
+
+    /// <summary>Localization key of the continue/skip control hint shown with each opening beat (T24.1).</summary>
+    public const string IntroHintKey = "intro.hint";
+
+    private static readonly string[] _introSpeakerKeys =
+    {
+        "intro.waking.speaker",
+        "intro.lantern.speaker",
+        "intro.swamp.speaker",
+        "intro.whisper.speaker",
+    };
+
+    private static readonly string[] _introBodyKeys =
+    {
+        "intro.waking.body",
+        "intro.lantern.body",
+        "intro.swamp.body",
+        "intro.whisper.body",
+    };
 
     private static readonly string[] _titleKeys =
     {
@@ -88,13 +135,28 @@ public sealed class OnboardingDirector : IDisposable
     private bool _lanternToggled;
     private bool _lastZoneSafe = true;
     private bool _campfireInRange;
+    private DialogueOverlay? _dialogue;
+    private bool _introSeen = true;
+    private IntroBeat _introBeat = IntroBeat.Complete;
 
-    public OnboardingDirector(LocalizationService localization, int initialStep = 0)
+    public OnboardingDirector(
+        LocalizationService localization,
+        int initialStep = 0,
+        bool introSeen = true,
+        DialogueOverlay? dialogue = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
 
         _localization = localization;
+        _dialogue = dialogue;
+        _introSeen = introSeen;
         Step = (OnboardingStep)ClampStep(initialStep);
+
+        if (!introSeen)
+        {
+            StartIntro();
+        }
+
         RefreshPrompt();
         _localization.Changed += OnLocalizationChanged;
     }
@@ -109,7 +171,22 @@ public sealed class OnboardingDirector : IDisposable
     public bool IsComplete => Step == OnboardingStep.Complete;
 
     /// <summary>True while the current hint has a visible prompt.</summary>
-    public bool IsPromptVisible => _hintsEnabled && !_suppressed && !IsComplete && IsStepTriggered();
+    public bool IsPromptVisible => _hintsEnabled && !_suppressed && !IsComplete && !IsIntroActive && IsStepTriggered();
+
+    /// <summary>True once the first-run opening was finished or skipped (T24.1).</summary>
+    public bool IntroSeen => _introSeen;
+
+    /// <summary>Current opening beat (T24.1); <see cref="IntroBeat.Complete"/> when inactive or done.</summary>
+    public IntroBeat IntroBeat => _introBeat;
+
+    /// <summary>True while the first-run opening is playing (T24.1).</summary>
+    public bool IsIntroActive => !_introSeen && _introBeat != IntroBeat.Complete;
+
+    /// <summary>
+    /// True while the opening owns gameplay input, like an open conversation (T24.1). It becomes false when the
+    /// opening ends, is skipped or was already seen.
+    /// </summary>
+    public bool IsInputLocked => IsIntroActive;
 
     /// <summary>True when the persisted tutorial-hints setting is on.</summary>
     public bool HintsEnabled => _hintsEnabled;
@@ -136,6 +213,100 @@ public sealed class OnboardingDirector : IDisposable
     public void SetSuppressed(bool suppressed)
     {
         _suppressed = suppressed;
+    }
+
+    /// <summary>Binds the shared dialogue overlay that renders the first-run opening beats (T24.1).</summary>
+    public void AttachDialogue(DialogueOverlay? dialogue)
+    {
+        if (ReferenceEquals(_dialogue, dialogue))
+        {
+            return;
+        }
+
+        if (_dialogue is not null && _dialogue.Kind == DialogueKind.Opening && _dialogue.IsVisible)
+        {
+            _dialogue.Hide();
+        }
+
+        _dialogue = dialogue;
+
+        if (IsIntroActive)
+        {
+            ShowCurrentIntroBeat();
+        }
+    }
+
+    /// <summary>
+    /// Applies the persisted opening flag (T24.1). False starts the opening at the first beat; true ends it and
+    /// hides an opening beat that is still on screen.
+    /// </summary>
+    public void SetIntroSeen(bool seen)
+    {
+        if (seen)
+        {
+            bool wasActive = IsIntroActive;
+            _introSeen = true;
+            _introBeat = IntroBeat.Complete;
+
+            if (wasActive)
+            {
+                HideOpeningDialogue();
+            }
+
+            return;
+        }
+
+        _introSeen = false;
+
+        if (_introBeat == IntroBeat.Complete)
+        {
+            StartIntro();
+        }
+    }
+
+    /// <summary>
+    /// Drives the opening from live input: confirm/interact advances one beat and back/cancel skips the whole
+    /// opening (T24.1). Does nothing when the opening is inactive.
+    /// </summary>
+    public void UpdateIntro(InputService input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        UpdateIntro(input.IsConfirmPressed || input.IsInteractPressed, input.IsBackPressed);
+    }
+
+    /// <summary>Primitive-input overload for tests; never allocates.</summary>
+    public void UpdateIntro(bool advancePressed, bool skipPressed)
+    {
+        if (!IsIntroActive)
+        {
+            return;
+        }
+
+        if (skipPressed)
+        {
+            SkipIntro();
+            return;
+        }
+
+        if (advancePressed)
+        {
+            AdvanceIntro();
+        }
+    }
+
+    /// <summary>Skips the opening: marks it seen, hides the beat and releases the input lock (T24.1).</summary>
+    public bool SkipIntro()
+    {
+        if (!IsIntroActive)
+        {
+            return false;
+        }
+
+        _introSeen = true;
+        _introBeat = IntroBeat.Complete;
+        HideOpeningDialogue();
+        return true;
     }
 
     /// <summary>Restores a persisted step; sub-step progress restarts from zero.</summary>
@@ -244,6 +415,11 @@ public sealed class OnboardingDirector : IDisposable
             return;
         }
 
+        if (IsIntroActive)
+        {
+            return;
+        }
+
         switch (Step)
         {
             case OnboardingStep.CampArrival:
@@ -321,7 +497,61 @@ public sealed class OnboardingDirector : IDisposable
 
     private bool CanAdvance()
     {
-        return _hintsEnabled && !_suppressed && !IsComplete;
+        return _hintsEnabled && !_suppressed && !IsComplete && !IsIntroActive;
+    }
+
+    private void StartIntro()
+    {
+        _introBeat = IntroBeat.WakingAtCamp;
+        ShowCurrentIntroBeat();
+    }
+
+    private void AdvanceIntro()
+    {
+        int next = Math.Min((int)_introBeat + 1, IntroCompleteIndex);
+
+        if (next >= IntroCompleteIndex)
+        {
+            _introBeat = IntroBeat.Complete;
+            _introSeen = true;
+            HideOpeningDialogue();
+            return;
+        }
+
+        _introBeat = (IntroBeat)next;
+        ShowCurrentIntroBeat();
+    }
+
+    private void ShowCurrentIntroBeat()
+    {
+        if (_dialogue is null)
+        {
+            return;
+        }
+
+        int index = (int)_introBeat;
+
+        if (index < 0 || index >= IntroBeatCount)
+        {
+            return;
+        }
+
+        _dialogue.ShowDialogue(
+            DialogueKind.Opening,
+            IntroSpeakerId,
+            _introSpeakerKeys[index],
+            string.Empty,
+            string.Empty,
+            _introBodyKeys[index],
+            promptKey: IntroHintKey);
+    }
+
+    private void HideOpeningDialogue()
+    {
+        if (_dialogue is not null && _dialogue.IsVisible && _dialogue.Kind == DialogueKind.Opening)
+        {
+            _dialogue.Hide();
+        }
     }
 
     private bool IsStepTriggered()

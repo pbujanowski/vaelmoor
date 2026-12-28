@@ -230,6 +230,9 @@ public sealed class SaveData
 
     /// <summary>First-run hint step that was completed last (T11.4); 0 for a new game, 6 when all hints are done.</summary>
     public int OnboardingStep { get; set; }
+
+    /// <summary>True once the first-run opening sequence was finished or skipped (T24.1); old saves load it as false.</summary>
+    public bool IntroSeen { get; set; }
 }
 
 
