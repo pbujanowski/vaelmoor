@@ -72,6 +72,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private GameState _lastRoutedState = GameState.MainMenu;
     private RunTelemetry _telemetry = null!;
     private ZoneEcologyService _ecology = null!;
+    private ZoneSetPieceService _setPieces = null!;
     private ZoneTransitionService _zoneTransitions = null!;
     private WorldPropSystem _worldProps = null!;
     private LocalizationService _localization = null!;
@@ -235,6 +236,15 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades, _quests);
         _telemetry = new RunTelemetry(_world.Entities, _world.Events, _quests);
         _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
+        _setPieces = new ZoneSetPieceService(
+            _world.Entities,
+            _zones,
+            _enemies,
+            _items,
+            _world.Events,
+            _input,
+            _quests,
+            Warn);
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _trialOfAsh = new TrialOfAshService(_world.Entities, _world.Events, _enemies, _zoneTransitions, _quests);
@@ -272,7 +282,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _death,
             GraphicsDevice,
             _localization,
-            _trialOfAsh);
+            _trialOfAsh,
+            setPieces: _setPieces);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
         _interaction = pipeline.Interaction;

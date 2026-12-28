@@ -1,8 +1,10 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 
 using Vaelmoor.Components;
 using Vaelmoor.Models;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 
 using Xunit;
 
@@ -883,6 +885,532 @@ public sealed class ZoneLoaderServiceTests : IDisposable
         SaveData nextCycle = Assert.IsType<SaveData>(loadedSave.CreateNewGamePlusSave(data));
         Assert.Empty(nextCycle.ZoneEcologyStates);
         Assert.NotEqual(data.EcologyRunSeed, nextCycle.EcologyRunSeed);
+    }
+
+    [Fact]
+    public void ShippedSetPiecesDefineThreeDistinctEncountersWithValidIdsAndLocalization()
+    {
+        List<string> warnings = new();
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones(warnings.Add);
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies(warnings.Add);
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems(warnings.Add);
+        IReadOnlyDictionary<string, BestiaryDefinition> bestiary = BestiaryLoader.LoadBestiary(warnings.Add);
+        string localizationDirectory = Path.Combine(
+            AppContext.BaseDirectory,
+            DataLoader.DataDirectoryName,
+            "Localization");
+        LocalizationService english = LocalizationService.Load(localizationDirectory, "en", warnings.Add);
+        LocalizationService polish = LocalizationService.Load(localizationDirectory, "pl", warnings.Add);
+        Assert.Empty(warnings);
+
+        string[] setPieceZones = { "AshSwamp", "SunkenCatacombs", "BlackmireBastion" };
+        Assert.Equal(3, zones.Values.Count(zone => zone.SetPiece is not null));
+
+        HashSet<ZoneSetPieceTriggerKind> triggerKinds = new();
+        HashSet<string> factionSignatures = new(StringComparer.Ordinal);
+        HashSet<string> setPieceIds = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> titleKeys = new(StringComparer.Ordinal);
+        HashSet<string> loreKeys = new(StringComparer.Ordinal);
+
+        foreach (string zoneId in setPieceZones)
+        {
+            ZoneDefinition zone = zones[zoneId];
+            ZoneSetPieceDefinition piece = Assert.IsType<ZoneSetPieceDefinition>(zone.SetPiece);
+            Assert.True(setPieceIds.Add(piece.Id), $"Duplicate set-piece id '{piece.Id}'.");
+            Assert.True(piece.OneShot);
+            Assert.InRange(piece.MaxSpawns, 1, ZoneLoaderService.MaxSetPieceSpawns);
+            Assert.True(piece.MaxSpawns <= piece.Spawns.Count);
+            Assert.NotEmpty(piece.Spawns);
+            Assert.True(triggerKinds.Add(piece.TriggerKind), $"Trigger kind '{piece.TriggerKind}' is duplicated.");
+            Assert.True(titleKeys.Add(piece.TitleKey), $"Duplicate title key '{piece.TitleKey}'.");
+            Assert.True(loreKeys.Add(piece.LoreKey), $"Duplicate lore key '{piece.LoreKey}'.");
+            Assert.StartsWith("setpiece.", piece.TitleKey, StringComparison.Ordinal);
+            Assert.StartsWith("setpiece.", piece.LoreKey, StringComparison.Ordinal);
+            Assert.True(piece.Reward.Xp > 0);
+
+            if (piece.TriggerKind != ZoneSetPieceTriggerKind.ZoneEntry)
+            {
+                Assert.True(piece.TriggerTileX >= 0 && piece.TriggerTileY >= 0);
+                Assert.True(piece.TriggerRadius > 0f);
+            }
+
+            HashSet<string> factions = new(StringComparer.Ordinal);
+
+            foreach (ZoneSetPieceSpawnDefinition spawn in piece.Spawns)
+            {
+                Assert.True(enemies.TryGetValue(spawn.EnemyId, out EnemyDefinition? enemy), $"Unknown enemy '{spawn.EnemyId}'.");
+                Assert.False(DataLoader.IsBossEnemyId(spawn.EnemyId), $"Set-piece '{piece.Id}' duplicates a boss '{spawn.EnemyId}'.");
+                Assert.NotEqual(zone.BossEnemyId, spawn.EnemyId, StringComparer.OrdinalIgnoreCase);
+                Assert.True(spawn.TileX >= 0 && spawn.TileY >= 0);
+                factions.Add(enemy!.Archetype.ToString());
+            }
+
+            string signature = string.Join(",", factions.OrderBy(value => value, StringComparer.Ordinal));
+            Assert.True(factionSignatures.Add(signature), $"Zone '{zoneId}' repeats the faction mix '{signature}'.");
+
+            foreach (ZoneSetPieceItemRewardDefinition reward in piece.Reward.Items)
+            {
+                Assert.True(items.ContainsKey(reward.ItemId), $"Unknown reward item '{reward.ItemId}'.");
+                Assert.True(reward.Quantity > 0);
+            }
+
+            foreach (ZonePropDefinition prop in zone.Props)
+            {
+                Assert.True(Enum.IsDefined(prop.Kind), $"Zone '{zoneId}' has invalid prop kind '{prop.Kind}'.");
+                Assert.True(prop.TileX >= 0 && prop.TileY >= 0);
+
+                if (!string.IsNullOrWhiteSpace(prop.ArchetypeId))
+                {
+                    Assert.True(bestiary.ContainsKey(prop.ArchetypeId), $"Zone '{zoneId}' prop teaches unknown archetype '{prop.ArchetypeId}'.");
+                }
+            }
+
+            string enTitle = english.Get(piece.TitleKey);
+            string plTitle = polish.Get(piece.TitleKey);
+            string enLore = english.Get(piece.LoreKey);
+            string plLore = polish.Get(piece.LoreKey);
+
+            Assert.NotEqual(piece.TitleKey, enTitle);
+            Assert.NotEqual(piece.TitleKey, plTitle);
+            Assert.NotEqual(enTitle, plTitle);
+            Assert.NotEqual(piece.LoreKey, enLore);
+            Assert.NotEqual(piece.LoreKey, plLore);
+            Assert.NotEqual(enLore, plLore);
+            Assert.True(enTitle.Length >= 8);
+            Assert.True(plTitle.Length >= 8);
+            Assert.True(enLore.Length >= 100);
+            Assert.True(plLore.Length >= 100);
+            Assert.True(CountSentenceEndings(enLore) >= 2);
+            Assert.True(CountSentenceEndings(plLore) >= 2);
+
+            foreach (string text in new[] { enTitle, plTitle, enLore, plLore })
+            {
+                Assert.DoesNotContain("TODO", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("placeholder", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("lorem", text, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        Assert.Equal(3, triggerKinds.Count);
+        Assert.Equal(3, factionSignatures.Count);
+        Assert.Contains(zones["SunkenCatacombs"].Props, prop =>
+            prop.Kind == WorldPropKind.CorpseClue
+            && prop.TileX == zones["SunkenCatacombs"].SetPiece!.TriggerTileX
+            && prop.TileY == zones["SunkenCatacombs"].SetPiece!.TriggerTileY);
+    }
+
+    [Fact]
+    public void SetPieceLoaderCapsSpawnsAndSkipsUnknownTriggerTypes()
+    {
+        WriteZonesFile(
+            """
+            {
+              "zones": [
+                {
+                  "id": "AshSwamp",
+                  "kind": "Dark",
+                  "mapPath": "Maps/ash_swamp.png",
+                  "groundTextureKey": "zone_swamp_ground",
+                  "wallTextureKey": "wall_swamp",
+                  "ambientAudioKey": "ambient_swamp",
+                  "biomeTags": [ "Mire" ],
+                  "enemyWeights": { "Beast": 1 },
+                  "setPiece": {
+                    "id": "TooMany",
+                    "titleKey": "setpiece.ashSwampChorus.title",
+                    "loreKey": "setpiece.ashSwampChorus.lore",
+                    "trigger": { "type": "proximity", "x": 2, "y": 2 },
+                    "oneShot": true,
+                    "maxSpawns": 99,
+                    "spawns": [
+                      { "enemyId": "DireWolf", "x": 1, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 2, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 3, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 4, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 5, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 6, "y": 1 },
+                      { "enemyId": "DireWolf", "x": 7, "y": 1 }
+                    ],
+                    "reward": { "xp": 10, "gold": 1, "items": [] }
+                  }
+                }
+              ]
+            }
+            """);
+        List<string> warnings = new();
+        ZoneSetPieceDefinition piece = Assert.IsType<ZoneSetPieceDefinition>(
+            ZoneLoaderService.LoadZones(_directory, warnings.Add)["AshSwamp"].SetPiece);
+        Assert.Empty(warnings);
+        Assert.Equal(ZoneLoaderService.MaxSetPieceSpawns, piece.MaxSpawns);
+        Assert.Equal(7, piece.Spawns.Count);
+        Assert.Equal(ZoneLoaderService.DefaultSetPieceProximityRadius, piece.TriggerRadius);
+
+        WriteZonesFile(
+            """
+            {
+              "zones": [
+                {
+                  "id": "AshSwamp",
+                  "kind": "Dark",
+                  "mapPath": "Maps/ash_swamp.png",
+                  "groundTextureKey": "zone_swamp_ground",
+                  "wallTextureKey": "wall_swamp",
+                  "ambientAudioKey": "ambient_swamp",
+                  "biomeTags": [ "Mire" ],
+                  "enemyWeights": { "Beast": 1 },
+                  "setPiece": {
+                    "id": "BadTrigger",
+                    "titleKey": "setpiece.ashSwampChorus.title",
+                    "loreKey": "setpiece.ashSwampChorus.lore",
+                    "trigger": { "type": "teleport" },
+                    "spawns": [ { "enemyId": "DireWolf", "x": 1, "y": 1 } ]
+                  }
+                }
+              ]
+            }
+            """);
+        List<string> invalidWarnings = new();
+        ZoneDefinition invalid = ZoneLoaderService.LoadZones(_directory, invalidWarnings.Add)["AshSwamp"];
+        Assert.Null(invalid.SetPiece);
+        Assert.Contains(invalidWarnings, warning => warning.Contains("unknown trigger type 'teleport'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SetPieceFiresOnceRespectsSpawnCapAndGrantsRewardOnce()
+    {
+        Dictionary<string, EnemyDefinition> enemies = new(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, EnemyDefinition> shippedEnemies = DataLoader.LoadEnemies();
+
+        foreach (KeyValuePair<string, EnemyDefinition> pair in shippedEnemies)
+        {
+            enemies[pair.Key] = pair.Value;
+        }
+
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(
+            entities,
+            events,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            enemies);
+        ProgressionSystem progression = new(entities, events, enemies, CreateSkillCatalog());
+
+        try
+        {
+            ZoneSetPieceDefinition piece = new()
+            {
+                Id = "TestTrap",
+                TitleKey = "setpiece.ashSwampChorus.title",
+                LoreKey = "setpiece.ashSwampChorus.lore",
+                TriggerKind = ZoneSetPieceTriggerKind.Proximity,
+                TriggerTileX = 2,
+                TriggerTileY = 2,
+                TriggerRadius = 80f,
+                OneShot = true,
+                MaxSpawns = 2,
+                Spawns = new[]
+                {
+                    new ZoneSetPieceSpawnDefinition { EnemyId = "DireWolf", TileX = 3, TileY = 2 },
+                    new ZoneSetPieceSpawnDefinition { EnemyId = "MireGhoul", TileX = 4, TileY = 2, Elite = true },
+                    new ZoneSetPieceSpawnDefinition { EnemyId = "SwampLurker", TileX = 5, TileY = 2 },
+                },
+                Reward = new ZoneSetPieceRewardDefinition
+                {
+                    Xp = 25,
+                    Gold = 11,
+                    Items = new[] { new ZoneSetPieceItemRewardDefinition { ItemId = "HealingDraught", Quantity = 2 } },
+                },
+            };
+            Dictionary<string, ZoneDefinition> zones = new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["TestZone"] = CreateSetPieceZone("TestZone", piece),
+            };
+            ZoneSetPieceService service = new(entities, zones, enemies, items, events, null, quests);
+            int triggeredEvents = 0;
+            events.Subscribe<ZoneSetPieceTriggeredEvent>(evt =>
+            {
+                triggeredEvents++;
+                Assert.Equal("TestZone", evt.ZoneId);
+                Assert.Equal("TestTrap", evt.SetPieceId);
+                Assert.Equal(piece.TitleKey, evt.TitleKey);
+                Assert.Equal(piece.LoreKey, evt.LoreKey);
+            });
+
+            int player = CreateSetPiecePlayer(entities, new Vector2(2.5f * 64f, 2.5f * 64f), "TestZone");
+            service.Update(0.016f);
+
+            Assert.True(service.IsTriggered("TestZone"));
+            Assert.Equal(1, service.TriggeredCount);
+            Assert.Equal("TestTrap", service.LastTriggeredSetPieceId);
+            Assert.Equal(2, service.LastSpawnedCount);
+            Assert.Equal(2, entities.GetPool<FactionComponent>().Entities.Length);
+            Assert.Equal(1, triggeredEvents);
+            Assert.Equal(11, entities.GetPool<InventoryComponent>().Get(player).Gold);
+            Assert.Equal(25, entities.GetPool<StatsComponent>().Get(player).CurrentXP);
+            Assert.Contains(
+                entities.GetPool<InventoryComponent>().Get(player).Items,
+                slot => slot.ItemId == "HealingDraught" && slot.Quantity == 2);
+            int eliteCount = 0;
+            ReadOnlySpan<int> enemyEntities = entities.GetPool<StatsComponent>().Entities;
+
+            foreach (int entity in enemyEntities)
+            {
+                if (entities.GetPool<StatsComponent>().Get(entity).IsElite)
+                {
+                    eliteCount++;
+                }
+            }
+
+            Assert.Equal(1, eliteCount);
+
+            service.Update(0.016f);
+            Assert.False(service.Trigger(player, "TestZone"));
+            Assert.Equal(1, service.TriggeredCount);
+            Assert.Equal(2, entities.GetPool<FactionComponent>().Entities.Length);
+            Assert.Equal(1, triggeredEvents);
+            Assert.Equal(11, entities.GetPool<InventoryComponent>().Get(player).Gold);
+            Assert.Equal(25, entities.GetPool<StatsComponent>().Get(player).CurrentXP);
+
+            quests.ResetProgress();
+            Assert.False(service.IsTriggered("TestZone"));
+            service.Update(0.016f);
+
+            Assert.Equal(2, service.TriggeredCount);
+            Assert.Equal(4, entities.GetPool<FactionComponent>().Entities.Length);
+            Assert.Equal(22, entities.GetPool<InventoryComponent>().Get(player).Gold);
+            Assert.Equal(50, entities.GetPool<StatsComponent>().Get(player).CurrentXP);
+            Assert.Contains(
+                entities.GetPool<InventoryComponent>().Get(player).Items,
+                slot => slot.ItemId == "HealingDraught" && slot.Quantity == 4);
+        }
+        finally
+        {
+            progression.Dispose();
+            quests.Dispose();
+        }
+    }
+
+    [Fact]
+    public void SetPieceInteractionNeedsFacingAndInteractPressWhileZoneEntryFiresOnUpdate()
+    {
+        Dictionary<string, EnemyDefinition> enemies = new(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, EnemyDefinition> shippedEnemies = DataLoader.LoadEnemies();
+
+        foreach (KeyValuePair<string, EnemyDefinition> pair in shippedEnemies)
+        {
+            enemies[pair.Key] = pair.Value;
+        }
+
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(
+            entities,
+            events,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            enemies);
+        MutableInputSource source = new();
+        InputService input = new(source);
+        ZoneSetPieceDefinition interactionPiece = new()
+        {
+            Id = "InteractTrap",
+            TitleKey = "setpiece.sunkenCatacombsOssuary.title",
+            LoreKey = "setpiece.sunkenCatacombsOssuary.lore",
+            TriggerKind = ZoneSetPieceTriggerKind.Interaction,
+            TriggerTileX = 2,
+            TriggerTileY = 2,
+            TriggerRadius = 72f,
+            OneShot = true,
+            MaxSpawns = 1,
+            Spawns = new[] { new ZoneSetPieceSpawnDefinition { EnemyId = "DireWolf", TileX = 3, TileY = 2 } },
+        };
+        ZoneSetPieceDefinition entryPiece = new()
+        {
+            Id = "EntryTrap",
+            TitleKey = "setpiece.blackmireBastionGatehouse.title",
+            LoreKey = "setpiece.blackmireBastionGatehouse.lore",
+            TriggerKind = ZoneSetPieceTriggerKind.ZoneEntry,
+            OneShot = true,
+            MaxSpawns = 1,
+            Spawns = new[] { new ZoneSetPieceSpawnDefinition { EnemyId = "BoneShieldbearer", TileX = 4, TileY = 4 } },
+        };
+        Dictionary<string, ZoneDefinition> zones = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["InteractZone"] = CreateSetPieceZone("InteractZone", interactionPiece),
+            ["EntryZone"] = CreateSetPieceZone("EntryZone", entryPiece),
+        };
+        ZoneSetPieceService service = new(entities, zones, enemies, null, events, input, quests);
+
+        try
+        {
+            CreateSetPiecePlayer(entities, new Vector2(1.5f * 64f, 2.5f * 64f), "InteractZone", Vector2.UnitY);
+            source.Keyboard = new KeyboardState();
+            input.Update();
+            service.Update(0.016f);
+            Assert.False(service.IsTriggered("InteractZone"));
+
+            source.Keyboard = new KeyboardState(Keys.E);
+            input.Update();
+            service.Update(0.016f);
+            Assert.False(service.IsTriggered("InteractZone"));
+
+            source.Keyboard = new KeyboardState();
+            input.Update();
+            entities.GetPool<TransformComponent>().Get(entities.GetPool<PlayerTagComponent>().Entities[0]).FacingDirection = Vector2.UnitX;
+            source.Keyboard = new KeyboardState(Keys.E);
+            input.Update();
+            service.Update(0.016f);
+            Assert.True(service.IsTriggered("InteractZone"));
+
+            CreateSetPiecePlayer(entities, new Vector2(9f * 64f, 9f * 64f), "EntryZone");
+            source.Keyboard = new KeyboardState();
+            input.Update();
+            service.Update(0.016f);
+            Assert.True(service.IsTriggered("EntryZone"));
+        }
+        finally
+        {
+            quests.Dispose();
+        }
+    }
+
+    [Fact]
+    public void TriggeredSetPiecePersistsThroughSaveAndLoadAndClearsForNewRun()
+    {
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
+        string saveDirectory = Path.Combine(_directory, "setpiece-saves");
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(
+            entities,
+            events,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            enemies);
+        InventoryService inventory = new(entities, items);
+        ZoneSetPieceService setPieces = new(entities, zones, enemies, items, events, null, quests);
+        int player = CreateSetPiecePlayer(entities, new Vector2(100f, 100f), "AshSwamp");
+        Assert.True(setPieces.Trigger(player, "AshSwamp"));
+        Assert.True(setPieces.IsTriggered("AshSwamp"));
+        using SaveService save = new(entities, quests, inventory, saveDirectory);
+        Assert.True(save.Save(player, "AshSwamp"));
+
+        EntityManager loadedEntities = new();
+        EventBus loadedEvents = new();
+        QuestService loadedQuests = new(
+            loadedEntities,
+            loadedEvents,
+            new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, EnemyDefinition>(StringComparer.OrdinalIgnoreCase));
+        InventoryService loadedInventory = new(
+            loadedEntities,
+            new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase));
+        ZoneSetPieceService loadedSetPieces = new(loadedEntities, zones, enemies, items, loadedEvents, null, loadedQuests);
+        using SaveService loadedSave = new(loadedEntities, loadedQuests, loadedInventory, saveDirectory);
+        SaveData? data = loadedSave.Load();
+        Assert.NotNull(data);
+        int loadedPlayer = CreateSetPiecePlayer(loadedEntities, Vector2.Zero, "AshSwamp");
+
+        Assert.True(loadedSave.Apply(loadedPlayer, data!));
+        Assert.True(loadedSetPieces.IsTriggered("AshSwamp"));
+        Assert.False(loadedSetPieces.IsTriggered("SunkenCatacombs"));
+        Assert.False(loadedSetPieces.IsTriggered("BlackmireBastion"));
+        Assert.Contains(
+            ZoneSetPieceService.GetFlag("AshSwamp", zones["AshSwamp"].SetPiece!.Id),
+            data!.WorldFlags);
+
+        loadedQuests.ResetProgress();
+        Assert.False(loadedSetPieces.IsTriggered("AshSwamp"));
+        quests.Dispose();
+        loadedQuests.Dispose();
+    }
+
+    private static SkillCatalog CreateSkillCatalog()
+    {
+        return new SkillCatalog(
+            new Dictionary<string, SkillDefinition>(StringComparer.OrdinalIgnoreCase),
+            new LevelingDefinition
+            {
+                AttributePointsPerLevel = 2,
+                SkillPointsPerLevel = 1,
+                HealthPerLevel = 8f,
+                StaminaPerLevel = 5f,
+                HealthPerAttributePoint = 6f,
+                StaminaPerAttributePoint = 4f,
+                StaminaRegenPerEndurancePoint = 0.5f,
+                NextLevelXpMultiplier = 1.5f,
+                MaxLevel = 30,
+                HealOnLevelUp = true,
+            });
+    }
+
+    private static ZoneDefinition CreateSetPieceZone(string id, ZoneSetPieceDefinition piece)
+    {
+        return new ZoneDefinition
+        {
+            Id = id,
+            Kind = ZoneKind.Dark,
+            MapPath = "Maps/ash_swamp.png",
+            GroundTextureKey = "zone_swamp_ground",
+            WallTextureKey = "wall_swamp",
+            AmbientAudioKey = "ambient_swamp",
+            BiomeTags = new[] { "Mire" },
+            EnemyWeights = new Dictionary<EnemyArchetype, int>
+            {
+                [EnemyArchetype.Beast] = 1,
+                [EnemyArchetype.Human] = 1,
+                [EnemyArchetype.Monster] = 1,
+            },
+            SetPiece = piece,
+        };
+    }
+
+    private static int CreateSetPiecePlayer(
+        EntityManager entities,
+        Vector2 position,
+        string zoneId,
+        Vector2? facing = null)
+    {
+        int player = CreatePlayer(entities);
+        entities.GetPool<TransformComponent>().Get(player).Position = position;
+
+        if (facing.HasValue)
+        {
+            entities.GetPool<TransformComponent>().Get(player).FacingDirection = facing.Value;
+        }
+
+        entities.AddComponent(player, ZoneLoaderService.CreateZoneComponent(new ZoneDefinition
+        {
+            Id = zoneId,
+            Kind = ZoneKind.Dark,
+            MapPath = "Maps/ash_swamp.png",
+            GroundTextureKey = "zone_swamp_ground",
+            WallTextureKey = "wall_swamp",
+            AmbientAudioKey = "ambient_swamp",
+            BiomeTags = _expectedMireTags,
+        }));
+        entities.AddComponent(player, new InventoryComponent());
+        return player;
+    }
+
+    private sealed class MutableInputSource : IInputSource
+    {
+        public KeyboardState Keyboard { get; set; }
+
+        public MouseState Mouse { get; set; }
+
+        public GamePadState GamePad { get; set; }
+
+        public InputSnapshot Poll()
+        {
+            return new InputSnapshot
+            {
+                Keyboard = Keyboard,
+                Mouse = Mouse,
+                GamePad = GamePad,
+            };
+        }
     }
 
     private static int CreatePlayer(EntityManager entities)
