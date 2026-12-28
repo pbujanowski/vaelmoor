@@ -183,38 +183,38 @@ public sealed class ZoneSetPieceService : ISystem
                 return true;
 
             case ZoneSetPieceTriggerKind.Proximity:
-            {
-                Vector2 trigger = TileCenter(piece.TriggerTileX, piece.TriggerTileY);
-                float radius = MathF.Max(piece.TriggerRadius, 0f);
-                return Vector2.DistanceSquared(position, trigger) <= radius * radius;
-            }
+                {
+                    Vector2 trigger = TileCenter(piece.TriggerTileX, piece.TriggerTileY);
+                    float radius = MathF.Max(piece.TriggerRadius, 0f);
+                    return Vector2.DistanceSquared(position, trigger) <= radius * radius;
+                }
 
             case ZoneSetPieceTriggerKind.Interaction:
-            {
-                if (_input?.IsInteractPressed != true)
                 {
-                    return false;
+                    if (_input?.IsInteractPressed != true)
+                    {
+                        return false;
+                    }
+
+                    Vector2 trigger = TileCenter(piece.TriggerTileX, piece.TriggerTileY);
+                    Vector2 delta = trigger - position;
+                    float distanceSquared = delta.LengthSquared();
+                    float radius = MathF.Max(piece.TriggerRadius, 0f);
+
+                    if (distanceSquared > radius * radius)
+                    {
+                        return false;
+                    }
+
+                    if (distanceSquared <= 0f)
+                    {
+                        return true;
+                    }
+
+                    Vector2 facingVector = facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : Vector2.Zero;
+                    return facingVector.LengthSquared() <= 0f
+                        || Vector2.Dot(Vector2.Normalize(delta), facingVector) >= InteractionFacingDotThreshold;
                 }
-
-                Vector2 trigger = TileCenter(piece.TriggerTileX, piece.TriggerTileY);
-                Vector2 delta = trigger - position;
-                float distanceSquared = delta.LengthSquared();
-                float radius = MathF.Max(piece.TriggerRadius, 0f);
-
-                if (distanceSquared > radius * radius)
-                {
-                    return false;
-                }
-
-                if (distanceSquared <= 0f)
-                {
-                    return true;
-                }
-
-                Vector2 facingVector = facing.LengthSquared() > 0f ? Vector2.Normalize(facing) : Vector2.Zero;
-                return facingVector.LengthSquared() <= 0f
-                    || Vector2.Dot(Vector2.Normalize(delta), facingVector) >= InteractionFacingDotThreshold;
-            }
 
             default:
                 return false;
