@@ -13,7 +13,9 @@ namespace Vaelmoor.Tests.Integration;
 /// T23.6 consolidation guards: retired BloodChalice saves migrate to gold, legacy forge upgrade fields in old save
 /// JSON are ignored without a crash, and unknown removed item ids load safely.
 /// </summary>
+#pragma warning disable CA1707 // Type name follows the task spec.
 public sealed class T23_6ConsolidationTests : IDisposable
+#pragma warning restore CA1707
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "vaelmoor-t236-" + Guid.NewGuid().ToString("N"));
     private readonly EntityManager _entities = new();
