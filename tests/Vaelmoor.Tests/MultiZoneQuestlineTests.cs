@@ -126,8 +126,8 @@ public sealed class MultiZoneQuestlineTests
         Assert.Equal("BreakTheBandits", quests["CutOffTheCult"].PrerequisiteQuestId);
         Assert.Equal("GatherGraveMoss", quests["HeartOfTheMire"].PrerequisiteQuestId);
         Assert.True(quests["HeartOfTheMire"].CompletesCampaign);
-        Assert.Equal("PurgeTheAshSwamp", quests["extinguishTheVoid"].PrerequisiteQuestId);
-        Assert.True(quests["extinguishTheVoid"].CompletesCampaign);
+        Assert.Equal("PurgeTheAshSwamp", quests["ExtinguishTheVoid"].PrerequisiteQuestId);
+        Assert.True(quests["ExtinguishTheVoid"].CompletesCampaign);
 
         foreach (QuestDefinition quest in quests.Values)
         {
@@ -163,8 +163,8 @@ public sealed class MultiZoneQuestlineTests
         Assert.Equal(QuestState.Available, service.GetState("PurgeTheAshSwamp"));
         Assert.Equal("PurgeTheAshSwamp", service.GetNextQuestId("HuntTheDireWolves"));
         CompleteQuest(service, "PurgeTheAshSwamp", () => Kill(entities, events, player, "MireGhoul", 5));
-        Assert.Equal("extinguishTheVoid", service.GetNextQuestId("PurgeTheAshSwamp"));
-        Assert.Equal(QuestState.Available, service.GetState("extinguishTheVoid"));
+        Assert.Equal("ExtinguishTheVoid", service.GetNextQuestId("PurgeTheAshSwamp"));
+        Assert.Equal(QuestState.Available, service.GetState("ExtinguishTheVoid"));
 
         // Quartermaster chain: Humans -> CultistAcolyte kills.
         CompleteQuest(service, "BreakTheBandits", () => Kill(entities, events, player, "DeserterBandit", 3));

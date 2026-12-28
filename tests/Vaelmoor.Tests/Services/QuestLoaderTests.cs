@@ -33,7 +33,7 @@ public sealed class QuestLoaderTests : IDisposable
         Assert.True(quests.ContainsKey("CutOffTheCult"));
         Assert.True(quests.ContainsKey("GatherGraveMoss"));
         Assert.True(quests.ContainsKey("HeartOfTheMire"));
-        Assert.True(quests.ContainsKey("extinguishTheVoid"));
+        Assert.True(quests.ContainsKey("ExtinguishTheVoid"));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public sealed class QuestLoaderTests : IDisposable
         Assert.Equal("GatherGraveMoss", heart.PrerequisiteQuestId);
         Assert.True(heart.CompletesCampaign);
 
-        QuestDefinition finale = quests["extinguishTheVoid"];
+        QuestDefinition finale = quests["ExtinguishTheVoid"];
         Assert.Equal("PurgeTheAshSwamp", finale.PrerequisiteQuestId);
         Assert.True(finale.CompletesCampaign);
         Assert.Equal(QuestObjectiveType.KillEnemy, Assert.Single(finale.Objectives).Type);

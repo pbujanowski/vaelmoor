@@ -2,7 +2,7 @@
   "bestiary": [
     { "id": "DireWolf", "loreTextKey": "bestiary.direWolf.lore", "lightReactionKey": "bestiary.direWolf.light" },
     { "id": "CursedStag", "loreTextKey": "bestiary.cursedStag.lore", "lightReactionKey": "bestiary.cursedStag.light" },
-    { "id": "Cultist", "loreTextKey": "bestiary.cultist.lore", "lightReactionKey": "bestiary.cultist.light" },
+    { "id": "CultistAcolyte", "loreTextKey": "bestiary.cultistAcolyte.lore", "lightReactionKey": "bestiary.cultistAcolyte.light" },
     { "id": "DeserterBandit", "loreTextKey": "bestiary.deserterBandit.lore", "lightReactionKey": "bestiary.deserterBandit.light" },
     { "id": "MireGhoul", "loreTextKey": "bestiary.mireGhoul.lore", "lightReactionKey": "bestiary.mireGhoul.light" },
     { "id": "SwampLurker", "loreTextKey": "bestiary.swampLurker.lore", "lightReactionKey": "bestiary.swampLurker.light" },
@@ -20,7 +20,7 @@
       "boonId": "HollowwoodVigil",
       "nameKey": "bestiary.boon.hollowwoodVigil.name",
       "descriptionKey": "bestiary.boon.hollowwoodVigil.desc",
-      "archetypeIds": [ "DireWolf", "CursedStag", "DeserterBandit", "Cultist" ],
+      "archetypeIds": [ "DireWolf", "CursedStag", "DeserterBandit", "CultistAcolyte" ],
       "dryLanternDreadMultiplier": 0.5
     },
     {

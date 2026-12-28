@@ -184,7 +184,7 @@
       ]
     },
     {
-      "id": "extinguishTheVoid",
+      "id": "ExtinguishTheVoid",
       "titleKey": "quest.extinguishTheVoid.title",
       "descriptionKey": "quest.extinguishTheVoid.description",
       "introDialogueKey": "quest.extinguishTheVoid.intro",

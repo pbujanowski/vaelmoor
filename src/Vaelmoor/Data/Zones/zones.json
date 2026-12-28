@@ -93,7 +93,7 @@
       "props": [
         { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" },
         { "kind": "CorpseClue", "x": 12, "y": 8, "archetypeId": "DireWolf" },
-        { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "Cultist" },
+        { "kind": "LoreAltar", "x": 28, "y": 6, "archetypeId": "CultistAcolyte" },
         { "kind": "LoreTablet", "x": 5, "y": 5, "loreKey": "lore.woods.hunterNote" },
         { "kind": "LoreTablet", "x": 33, "y": 8, "loreKey": "lore.woods.graveMarker" }
       ],
@@ -156,7 +156,7 @@
           "dominantFaction": "Human",
           "spawnTableDelta": { "Human": 45, "Monster": -30, "Beast": -5 },
           "traceProps": [
-            { "kind": "CorpseClue", "x": 16, "y": 10, "archetypeId": "Cultist" },
+            { "kind": "CorpseClue", "x": 16, "y": 10, "archetypeId": "CultistAcolyte" },
             { "kind": "CorpseClue", "x": 28, "y": 10, "archetypeId": "MireGhoul" }
           ],
           "omenKey": "ecology.ashSwamp.omen",
