@@ -12,7 +12,6 @@ public sealed class StealthComponentTests
         StealthComponent stealth = new();
 
         Assert.False(stealth.IsLanternLit);
-        Assert.Equal(StealthComponent.IdleNoiseLevel, stealth.NoiseLevel);
         Assert.Equal(StealthComponent.LanternUnlitVisibilityMultiplier, stealth.VisibilityMultiplier);
     }
 

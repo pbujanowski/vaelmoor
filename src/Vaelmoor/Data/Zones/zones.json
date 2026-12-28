@@ -263,9 +263,9 @@
         }
       },
       "ambientDarkness": 0.8,
-      "isSubterranean": true,
+      "unlitDreadMultiplier": 1.75,
       "lanternLightRadius": 240,
-      "unlitLightRadius": 80,
+      "unlitLightRadius": 40,
       "entryPoints": {
         "default": { "x": 2, "y": 14 },
         "from_woods": { "x": 2, "y": 14 },

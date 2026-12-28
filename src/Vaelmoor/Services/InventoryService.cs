@@ -98,9 +98,6 @@ public sealed class InventoryService
         ref EquipmentComponent equipment = ref _equipment.Get(entityId);
         equipment.MainHandItemId = string.Empty;
         equipment.RecoveryMultiplier = 1f;
-        equipment.MainHandUpgradeLevel = 0;
-        equipment.MainHandDamageBonus = 0f;
-        equipment.MainHandWindupReduction = 0f;
         return true;
     }
 
@@ -344,9 +341,6 @@ public sealed class InventoryService
     {
         equipment.MainHandItemId = item.Id;
         equipment.RecoveryMultiplier = item.RecoveryMultiplier > 0f ? item.RecoveryMultiplier : 1f;
-        equipment.MainHandUpgradeLevel = 0;
-        equipment.MainHandDamageBonus = 0f;
-        equipment.MainHandWindupReduction = 0f;
 
         if (item.IsTwoHanded)
         {

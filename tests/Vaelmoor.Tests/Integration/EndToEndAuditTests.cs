@@ -706,7 +706,6 @@ public sealed class EndToEndAuditTests
         private readonly IReadOnlyDictionary<string, QuestDefinition> _questDefinitions;
         private readonly IReadOnlyDictionary<string, ItemDefinition> _items;
         private readonly IReadOnlyDictionary<string, ShopDefinition> _shops;
-        private readonly UpgradeCatalog _upgrades;
         private readonly SkillCatalog _skills;
         private readonly AssetManager _assets;
         private readonly AudioService _audio;
@@ -738,7 +737,6 @@ public sealed class EndToEndAuditTests
             _skills = SkillLoader.LoadSkills(_warnings.Add);
             _items = ItemLoader.LoadItems(_warnings.Add);
             _shops = ShopService.LoadShops(_warnings.Add);
-            _upgrades = UpgradeCatalog.Load(_warnings.Add);
 
             AssetManifest manifest = AssetManifest.LoadFromDirectory(
                 Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, AssetManifest.AssetsFolderName),
@@ -763,7 +761,7 @@ public sealed class EndToEndAuditTests
 
             _bestiary = new BestiaryService(_entities, _events);
             _inventory = new InventoryService(_entities, _items, RelicCatalog.Default);
-            _shop = new ShopService(_entities, _events, _shops, _items, _upgrades);
+            _shop = new ShopService(_entities, _events, _shops, _items);
             _worldProps = new WorldPropSystem(_entities, _events, _input, _bestiary);
             _loot = new LootSystem(_entities, _events, _enemies, _dropTables, _input, new Random(1337), _items);
             _progression = new ProgressionSystem(_entities, _events, _enemies, _skills);
@@ -1055,7 +1053,7 @@ public sealed class EndToEndAuditTests
             {
                 if (string.Equals(inventory.Items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
                 {
-                    inventory.Items[i] = new InventorySlot(itemId, inventory.Items[i].Quantity + quantity, inventory.Items[i].UpgradeLevel);
+                    inventory.Items[i] = new InventorySlot(itemId, inventory.Items[i].Quantity + quantity);
                     return;
                 }
             }
@@ -1329,7 +1327,7 @@ public sealed class EndToEndAuditTests
             {
                 if (string.Equals(inventory.Items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
                 {
-                    inventory.Items[i] = new InventorySlot(itemId, inventory.Items[i].Quantity + quantity, inventory.Items[i].UpgradeLevel);
+                    inventory.Items[i] = new InventorySlot(itemId, inventory.Items[i].Quantity + quantity);
                     return;
                 }
             }

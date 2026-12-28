@@ -56,8 +56,8 @@ public sealed class ZoneDefinition
     /// <summary>Radius in pixels of the narrow visibility halo while the Lantern is unlit (T6.5).</summary>
     public float UnlitLightRadius { get; init; } = ZoneLoaderService.DefaultUnlitLightRadius;
 
-    /// <summary>True for deep subterranean zones: unlit visibility shrinks and Dread rises faster (T18.2).</summary>
-    public bool IsSubterranean { get; init; }
+    /// <summary>Multiplier on Dread gain while the lantern is unlit in this zone; <c>1</c> is the baseline (T23.6).</summary>
+    public float UnlitDreadMultiplier { get; init; } = 1f;
 
     /// <summary>
     /// Named arrival tiles, keyed by entry tag (for example <c>from_camp</c>) with a case-insensitive comparer.
@@ -949,7 +949,7 @@ public static class ZoneLoaderService
             definition.AmbientDarkness,
             definition.LanternLightRadius,
             definition.UnlitLightRadius,
-            definition.IsSubterranean);
+            definition.UnlitDreadMultiplier);
     }
 
     /// <summary>
@@ -2407,7 +2407,7 @@ public static class ZoneLoaderService
             AmbientDarkness = Math.Clamp(dto.AmbientDarkness, 0f, 1f),
             LanternLightRadius = dto.LanternLightRadius > 0f ? dto.LanternLightRadius : DefaultLanternLightRadius,
             UnlitLightRadius = dto.UnlitLightRadius > 0f ? dto.UnlitLightRadius : DefaultUnlitLightRadius,
-            IsSubterranean = dto.IsSubterranean,
+            UnlitDreadMultiplier = dto.UnlitDreadMultiplier > 0f ? dto.UnlitDreadMultiplier : 1f,
             EntryPoints = CopyEntryPoints(dto.EntryPoints, id, path, warn),
             Portals = CopyPortals(dto.Portals, id, path, warn),
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
@@ -3200,7 +3200,7 @@ public static class ZoneLoaderService
 
         public float UnlitLightRadius { get; set; }
 
-        public bool IsSubterranean { get; set; }
+        public float UnlitDreadMultiplier { get; set; }
 
         public Dictionary<string, TileDto?>? EntryPoints { get; set; }
 

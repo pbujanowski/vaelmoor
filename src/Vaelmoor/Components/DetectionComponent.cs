@@ -2,7 +2,7 @@ namespace Vaelmoor.Components;
 
 /// <summary>
 /// Perception data of an enemy (T3.4). Pure data: <see cref="Systems.StealthSystem"/> fills the awareness meter
-/// from the vision cone and the hearing radius, and <see cref="Systems.AISystem"/> only lets an agent chase the
+/// from the vision cone only, and <see cref="Systems.AISystem"/> only lets an agent chase the
 /// player once the meter is full.
 /// </summary>
 public struct DetectionComponent
@@ -19,9 +19,6 @@ public struct DetectionComponent
     /// <summary>Dot product threshold of the vision cone; <c>0.5</c> matches the AGENTS.md frontal cone rule.</summary>
     public float VisionAngleDot;
 
-    /// <summary>Distance in pixels at which the entity may hear the player, before the player's noise scales it.</summary>
-    public float HearingRange;
-
     /// <summary>Current suspicion of the player in the <c>0..MaxAwareness</c> range.</summary>
     public float AwarenessMeter;
 
@@ -29,11 +26,10 @@ public struct DetectionComponent
     public int? SuspectedTargetId;
 
     /// <summary>Creates a fresh, unaware sensor with the given ranges and the default frontal cone.</summary>
-    public DetectionComponent(float visionRange, float hearingRange)
+    public DetectionComponent(float visionRange)
     {
         VisionRange = MathF.Max(visionRange, 0f);
         VisionAngleDot = DefaultVisionAngleDot;
-        HearingRange = MathF.Max(hearingRange, 0f);
         AwarenessMeter = 0f;
         SuspectedTargetId = null;
     }

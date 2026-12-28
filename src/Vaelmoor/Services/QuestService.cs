@@ -720,7 +720,7 @@ public sealed class QuestService : IDisposable
         {
             if (string.Equals(items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
             {
-                items[i] = new InventorySlot(items[i].ItemId, items[i].Quantity + quantity, items[i].UpgradeLevel);
+                items[i] = new InventorySlot(items[i].ItemId, items[i].Quantity + quantity);
                 return true;
             }
         }

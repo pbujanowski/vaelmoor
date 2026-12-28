@@ -1012,17 +1012,16 @@ public sealed class AssetIntegrityTests
     {
         IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
         Assert.True(zones.TryGetValue("SunkenCatacombs", out ZoneDefinition? catacombs));
-        Assert.True(catacombs!.IsSubterranean);
+        Assert.Equal(1.75f, catacombs!.UnlitDreadMultiplier, 3);
         ZoneComponent component = ZoneLoaderService.CreateZoneComponent(catacombs);
 
-        Assert.True(component.IsSubterranean);
+        Assert.Equal(1.75f, component.UnlitDreadMultiplier, 3);
         Assert.Equal(240f, RenderSystem.GetLightRadius(in component, isLanternLit: true), 3);
-        Assert.Equal(RenderSystem.SubterraneanUnlitLightRadius, RenderSystem.GetLightRadius(in component, isLanternLit: false), 3);
-        Assert.Equal(40f, RenderSystem.SubterraneanUnlitLightRadius, 3);
+        Assert.Equal(40f, RenderSystem.GetLightRadius(in component, isLanternLit: false), 3);
 
         foreach (string zoneId in new[] { "VaelmoorCamp", "CursedWoods", "AshSwamp" })
         {
-            Assert.False(zones[zoneId].IsSubterranean, $"Zone '{zoneId}' must not be subterranean.");
+            Assert.Equal(1f, zones[zoneId].UnlitDreadMultiplier, 3);
         }
     }
 
@@ -1143,7 +1142,6 @@ public sealed class AssetIntegrityTests
     {
         Assert.Equal("wpn_cinder_censer", EquipmentVisualRules.ResolveOffHandTextureKey("CinderCenser"));
         Assert.Equal("wpn_void_idol", EquipmentVisualRules.ResolveOffHandTextureKey("VoidIdol"));
-        Assert.Equal("wpn_blood_chalice", EquipmentVisualRules.ResolveOffHandTextureKey("BloodChalice"));
     }
 
     [Fact]

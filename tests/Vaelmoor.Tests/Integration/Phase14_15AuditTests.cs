@@ -147,7 +147,7 @@ public sealed class Phase14_15AuditTests
     }
 
     [Fact]
-    public void QuartermasterConversationAcceptsQuestAndOpensTradeAndForgeShop()
+    public void QuartermasterConversationAcceptsQuestAndOpensTradeShop()
     {
         EntityManager entities = new();
         EventBus events = new();
@@ -160,13 +160,12 @@ public sealed class Phase14_15AuditTests
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems(warnings.Add);
         IReadOnlyDictionary<string, ShopDefinition> shops = ShopService.LoadShops(warnings.Add);
         SkillCatalog skills = SkillLoader.LoadSkills(warnings.Add);
-        UpgradeCatalog upgrades = UpgradeCatalog.Load(warnings.Add);
         Assert.Empty(warnings);
 
         using QuestService quests = new(entities, events, questDefinitions, enemies);
         using ProgressionSystem progression = new(entities, events, enemies, skills);
         InventoryService inventory = new(entities, items, RelicCatalog.Default, events);
-        ShopService shopService = new(entities, events, shops, items, upgrades);
+        ShopService shopService = new(entities, events, shops, items);
         InteractionSystem interaction = new(entities, events, input, quests, progression, items);
         using ShopOverlay overlay = new(
             entities: entities,
@@ -202,7 +201,7 @@ public sealed class Phase14_15AuditTests
         Assert.Equal(QuestState.InProgress, quests.GetState("BreakTheBandits"));
         Assert.False(interaction.Dialogue.IsVisible);
 
-        // Talking again shows the in-progress chatter with the merchant [Trade & Forge] option.
+        // Talking again shows the in-progress chatter with the merchant [Trade] option.
         PressInteract(source, input, interaction);
         Assert.Equal(DialogueKind.InProgress, interaction.Dialogue.Kind);
         int tradeIndex = FindOption(interaction.Dialogue.Options, DialogueOverlay.TradeOptionId);

@@ -41,7 +41,6 @@ public sealed class DataIntegrityTests
         Assert.NotEmpty(Data.Relics);
         Assert.NotEmpty(Data.Shops);
         Assert.NotEmpty(Data.Skills.Skills);
-        Assert.True(Data.Upgrades.Count > 0);
         Assert.NotEqual(0, Data.Manifest.Count);
     }
 
@@ -616,34 +615,6 @@ public sealed class DataIntegrityTests
     }
 
     [Fact]
-    public void EveryUpgradeRecipeReferencesValidItemsAndLevels()
-    {
-        Assert.True(Data.Upgrades.Count > 0);
-        string upgradesPath = Path.Combine(_dataDirectory, "Items", "upgrades.json");
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(upgradesPath));
-
-        foreach (JsonElement upgrade in document.RootElement.GetProperty("upgrades").EnumerateArray())
-        {
-            string itemId = upgrade.GetProperty("itemId").GetString() ?? string.Empty;
-            int level = upgrade.GetProperty("level").GetInt32();
-
-            Assert.True(Data.Items.ContainsKey(itemId), $"Upgrade recipe references unknown item '{itemId}'.");
-            Assert.InRange(level, 1, UpgradeCatalog.MaxLevel);
-            Assert.True(
-                Data.Upgrades.TryGetRecipe(itemId, level, out _),
-                $"Upgrade catalog has no loaded recipe for '{itemId}' level {level}.");
-
-            foreach (JsonElement material in upgrade.GetProperty("materials").EnumerateArray())
-            {
-                string materialId = material.GetProperty("itemId").GetString() ?? string.Empty;
-                Assert.True(
-                    Data.Items.ContainsKey(materialId),
-                    $"Upgrade recipe '{itemId}' level {level} requires unknown material '{materialId}'.");
-            }
-        }
-    }
-
-    [Fact]
     public void EveryShopReferencesAKnownNpcAndValidItems()
     {
         HashSet<string> npcIds = CollectNpcIds();
@@ -1043,8 +1014,6 @@ public sealed class DataIntegrityTests
 
         public required IReadOnlyDictionary<string, RelicDefinition> Relics { get; init; }
 
-        public required UpgradeCatalog Upgrades { get; init; }
-
         public required IReadOnlyDictionary<string, ShopDefinition> Shops { get; init; }
 
         public required SkillCatalog Skills { get; init; }
@@ -1067,7 +1036,6 @@ public sealed class DataIntegrityTests
                 Zones = ZoneLoaderService.LoadZones(warnings.Add),
                 Bestiary = BestiaryLoader.LoadBestiary(warnings.Add),
                 Relics = RelicLoader.LoadRelics(warnings.Add),
-                Upgrades = UpgradeCatalog.Load(warnings.Add),
                 Shops = ShopService.LoadShops(warnings.Add),
                 Skills = SkillLoader.LoadSkills(warnings.Add),
                 Manifest = AssetManifest.LoadFromDirectory(

@@ -13,12 +13,11 @@ public sealed class ShopServiceTests
     private readonly EventBus _events = new();
     private readonly IReadOnlyDictionary<string, ItemDefinition> _items = ItemLoader.LoadItems();
     private readonly IReadOnlyDictionary<string, ShopDefinition> _shops = ShopService.LoadShops();
-    private readonly UpgradeCatalog _upgrades = UpgradeCatalog.Load();
     private readonly ShopService _service;
 
     public ShopServiceTests()
     {
-        _service = new ShopService(_entities, _events, _shops, _items, _upgrades);
+        _service = new ShopService(_entities, _events, _shops, _items);
     }
 
     private int CreatePlayer(int gold = 0, int maxSlots = 24)
@@ -29,10 +28,10 @@ public sealed class ShopServiceTests
         return entity;
     }
 
-    private static void AddItem(EntityManager entities, int entity, string itemId, int quantity, int upgradeLevel = 0)
+    private static void AddItem(EntityManager entities, int entity, string itemId, int quantity)
     {
         InventoryComponent inventory = entities.GetPool<InventoryComponent>().Get(entity);
-        inventory.Items.Add(new InventorySlot(itemId, quantity, upgradeLevel));
+        inventory.Items.Add(new InventorySlot(itemId, quantity));
     }
 
     [Fact]

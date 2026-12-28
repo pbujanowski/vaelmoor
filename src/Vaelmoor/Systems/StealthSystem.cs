@@ -8,7 +8,7 @@ namespace Vaelmoor.Systems;
 /// <summary>
 /// Stealth, perception and Lantern/Dread trade-off (T3.4, T15.6).
 /// <para>
-/// Toggles the lantern, derives the noise level and visibility multiplier, and feeds the vision cone and hearing
+/// Toggles the lantern, derives the visibility multiplier, and feeds the vision cone
 /// radius of every enemy's <see cref="DetectionComponent"/>. An unlit lantern halves the visibility-adjacent detection
 /// footprint, so extinguishing the lantern is the single stealth switch. Awareness fills up while the player is
 /// visible or audible and decays otherwise; at <see cref="DetectionComponent.MaxAwareness"/> the enemy switches its
@@ -40,9 +40,6 @@ public sealed class StealthSystem : ISystem
 
     /// <summary>Dread gained per second in a dark zone while the lantern is unlit.</summary>
     public const float DreadRisePerSecond = 6f;
-
-    /// <summary>Dread gain multiplier while the lantern is unlit in a subterranean zone (T18.2).</summary>
-    public const float SubterraneanDreadMultiplier = 1.75f;
 
     /// <summary>Lantern oil burnt per second while the lantern is lit (T6.4).</summary>
     public const float LanternFuelDrainPerSecond = 1.2f;
@@ -77,9 +74,6 @@ public sealed class StealthSystem : ISystem
     /// <summary>Awareness per second gained by a player in full view at the closest range.</summary>
     public const float VisionAwarenessPerSecond = 120f;
 
-    /// <summary>Awareness per second gained through the hearing radius.</summary>
-    public const float HearingAwarenessPerSecond = 80f;
-
     /// <summary>Awareness lost per second without any sight or sound stimulus.</summary>
     public const float AwarenessDecayPerSecond = 30f;
 
@@ -113,7 +107,6 @@ public sealed class StealthSystem : ISystem
     private readonly ComponentPool<EquipmentComponent> _equipments;
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<ThrownLanternComponent> _thrownLanterns;
-    private readonly ComponentPool<DreadTotemComponent> _totems;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
@@ -149,7 +142,6 @@ public sealed class StealthSystem : ISystem
         _equipments = entities.GetPool<EquipmentComponent>();
         _skills = entities.GetPool<SkillComponent>();
         _thrownLanterns = entities.GetPool<ThrownLanternComponent>();
-        _totems = entities.GetPool<DreadTotemComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
@@ -245,10 +237,6 @@ public sealed class StealthSystem : ISystem
                 : StealthComponent.LanternUnlitVisibilityMultiplier;
 
         stealth.VisibilityMultiplier = visibility;
-
-        stealth.NoiseLevel = _input.MoveDirection.LengthSquared() > 0f
-            ? StealthComponent.MovingNoiseLevel
-            : StealthComponent.IdleNoiseLevel;
 
         UpdateDread(player, ref stealth, dt);
         ExposeNearbyMonsters(player, in stealth, dt);
@@ -567,9 +555,9 @@ public sealed class StealthSystem : ISystem
         {
             float rise = DreadRisePerSecond * dt;
 
-            if (IsSubterraneanZone(player))
+            if (_zones.TryGet(player, out ZoneComponent darkZoneMultiplier))
             {
-                rise *= SubterraneanDreadMultiplier;
+                rise *= MathF.Max(darkZoneMultiplier.UnlitDreadMultiplier, 0f);
             }
 
             if (_skills.TryGet(player, out SkillComponent playerSkills) && playerSkills.GetRank("NightEyes") > 0)
@@ -601,8 +589,6 @@ public sealed class StealthSystem : ISystem
             dread += rise;
         }
 
-        dread += DreadTotemAuraGain(player, dt);
-
         float minDread = _stats.Contains(player) ? _stats.Get(player).MinDreadFloor : 0f;
         stats.CurrentDread = Math.Clamp(dread, minDread, StatsComponent.MaxDread);
 
@@ -627,42 +613,6 @@ public sealed class StealthSystem : ISystem
         }
     }
 
-    /// <summary>
-    /// Dread added by every living Dread Totem whose aura contains the player (T17.1). A totem at 0 health or a
-    /// destroyed totem entity stops radiating at once.
-    /// </summary>
-    private float DreadTotemAuraGain(int player, float dt)
-    {
-        if (!_transforms.Contains(player))
-        {
-            return 0f;
-        }
-
-        Vector2 playerPosition = _transforms.Get(player).Position;
-        float gain = 0f;
-        ReadOnlySpan<int> totems = _totems.Entities;
-
-        for (int i = 0; i < totems.Length; i++)
-        {
-            int totem = totems[i];
-
-            if (!_transforms.Contains(totem) || !_stats.Contains(totem) || _stats.Get(totem).CurrentHealth <= 0f)
-            {
-                continue;
-            }
-
-            DreadTotemComponent aura = _totems.Get(totem);
-            float radius = MathF.Max(aura.AuraRadius, 0f);
-
-            if (Vector2.DistanceSquared(playerPosition, _transforms.Get(totem).Position) <= radius * radius)
-            {
-                gain += MathF.Max(aura.DreadPerSecond, 0f) * dt;
-            }
-        }
-
-        return gain;
-    }
-
     private Vector2 GetPositionOrZero(int entity)
     {
         return _transforms.TryGet(entity, out TransformComponent transform) ? transform.Position : Vector2.Zero;
@@ -671,11 +621,6 @@ public sealed class StealthSystem : ISystem
     private bool IsDarkZone(int player)
     {
         return _zones.TryGet(player, out ZoneComponent zone) && zone.Kind == ZoneKind.Dark;
-    }
-
-    private bool IsSubterraneanZone(int player)
-    {
-        return _zones.TryGet(player, out ZoneComponent zone) && zone.IsSubterranean;
     }
 
     /// <summary>
@@ -789,7 +734,7 @@ public sealed class StealthSystem : ISystem
 
     /// <summary>
     /// Fills or decays the awareness of every sensor. Vision uses the effective range scaled by visibility and the
-    /// frontal cone; hearing uses the range scaled by the player's noise. Full awareness starts the chase.
+    /// frontal cone; full awareness starts the chase.
     /// </summary>
     private void UpdateDetection(int player, Vector2 playerPosition, in StealthComponent stealth, float dt)
     {
@@ -810,14 +755,9 @@ public sealed class StealthSystem : ISystem
 
             float gain = 0f;
 
-            if (IsHeard(in detection, distanceSquared, stealth.NoiseLevel))
-            {
-                gain = HearingAwarenessPerSecond;
-            }
-
             if (TryGetVisionFactor(in detection, in enemyTransform, playerPosition, stealth.VisibilityMultiplier, out float visionFactor))
             {
-                gain = MathF.Max(gain, VisionAwarenessPerSecond * visionFactor);
+                gain = VisionAwarenessPerSecond * visionFactor;
             }
 
             detection.AwarenessMeter = gain > 0f
@@ -826,12 +766,6 @@ public sealed class StealthSystem : ISystem
 
             ApplyAwarenessState(enemy, player, ref detection);
         }
-    }
-
-    private static bool IsHeard(in DetectionComponent detection, float distanceSquared, float noiseLevel)
-    {
-        float range = detection.HearingRange * MathF.Max(noiseLevel, 0f);
-        return range > 0f && distanceSquared <= range * range;
     }
 
     /// <summary>

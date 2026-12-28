@@ -2,8 +2,7 @@ namespace Vaelmoor.Components;
 
 /// <summary>
 /// Stealth light state of the player (T3.4, T15.6). Pure data: <see cref="Systems.StealthSystem"/> updates the
-/// lantern flag and derives <see cref="NoiseLevel"/> and <see cref="VisibilityMultiplier"/> every frame from the
-/// lantern state.
+/// lantern flag and derives <see cref="VisibilityMultiplier"/> every frame from the lantern state.
 /// </summary>
 public struct StealthComponent
 {
@@ -13,17 +12,8 @@ public struct StealthComponent
     /// <summary>Visibility multiplier of an unlit lantern: darkness hides most of the player.</summary>
     public const float LanternUnlitVisibilityMultiplier = 0.6f;
 
-    /// <summary>Normalized noise of a standing, stationary player.</summary>
-    public const float IdleNoiseLevel = 0.15f;
-
-    /// <summary>Normalized noise of a walking or running player; hearing radii are scaled by this value.</summary>
-    public const float MovingNoiseLevel = 1.0f;
-
     /// <summary>True while the off-hand lantern is lit.</summary>
     public bool IsLanternLit;
-
-    /// <summary>Noise in the <c>0..1</c> range multiplied into the hearing radius of nearby enemies.</summary>
-    public float NoiseLevel;
 
     /// <summary>Visibility multiplier applied to the vision cone of nearby enemies.</summary>
     public float VisibilityMultiplier;
@@ -41,7 +31,6 @@ public struct StealthComponent
     public StealthComponent(bool isLanternLit)
     {
         IsLanternLit = isLanternLit;
-        NoiseLevel = IdleNoiseLevel;
         VisibilityMultiplier = isLanternLit
             ? LanternLitVisibilityMultiplier
             : LanternUnlitVisibilityMultiplier;

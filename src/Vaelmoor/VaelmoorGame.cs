@@ -90,7 +90,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private IReadOnlyDictionary<string, QuestDefinition> _questDefinitions = new Dictionary<string, QuestDefinition>();
     private IReadOnlyDictionary<string, ItemDefinition> _items = new Dictionary<string, ItemDefinition>();
     private IReadOnlyDictionary<string, ShopDefinition> _shops = new Dictionary<string, ShopDefinition>();
-    private UpgradeCatalog _upgrades = UpgradeCatalog.Empty;
     private SkillCatalog _skills = SkillCatalog.Empty;
     private VowRunState _vows = new();
 
@@ -195,7 +194,6 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _skills = SkillLoader.LoadSkills(Warn);
         _items = ItemLoader.LoadItems(Warn);
         _shops = ShopService.LoadShops(Warn);
-        _upgrades = UpgradeCatalog.Load(Warn);
         _vows = new VowRunState(VowLoader.LoadVows(Warn));
         _localization = LocalizationService.Load(
             Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, LocalizationFolderName),
@@ -233,7 +231,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
         _inventory = new InventoryService(_world.Entities, _items, RelicCatalog.Default, _world.Events);
-        _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _upgrades, _quests);
+        _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _quests);
         _telemetry = new RunTelemetry(_world.Entities, _world.Events, _quests);
         _worldProps = new WorldPropSystem(_world.Entities, _world.Events, _input, _bestiary);
         _setPieces = new ZoneSetPieceService(
@@ -1316,7 +1314,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
     }
 
-    /// <summary>Opens the shop overlay when the player picks [Trade &amp; Forge] in a merchant dialogue (T14.3).</summary>
+    /// <summary>Opens the shop overlay when the player picks [Trade] in a merchant dialogue (T14.3).</summary>
     private void OnShopRequested(ShopOpenRequestedEvent evt)
     {
         _shopOverlay?.Open(evt.ShopId);

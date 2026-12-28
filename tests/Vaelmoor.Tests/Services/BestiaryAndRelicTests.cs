@@ -529,11 +529,11 @@ public sealed class BestiaryAndRelicTests : IDisposable
     public void CatalystRelicEmpowersCatalystDamage()
     {
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems();
-        ItemDefinition chalice = items["BloodChalice"];
+        ItemDefinition censer = items["CinderCenser"];
 
         int caster = CreatePlayer();
         _entities.AddComponent(caster, new FactionComponent(Faction.Player));
-        _entities.AddComponent(caster, new EquipmentComponent { OffHandItemId = "BloodChalice" });
+        _entities.AddComponent(caster, new EquipmentComponent { OffHandItemId = "CinderCenser" });
         _entities.GetPool<InventoryComponent>().Get(caster).EquippedRelicId = CatalystRelic;
 
         int target = _entities.CreateEntity();
@@ -546,9 +546,9 @@ public sealed class BestiaryAndRelicTests : IDisposable
         _entities.AddComponent(target, new FactionComponent(Faction.HostileMonster));
 
         PlayerAbilitySystem ability = new(_entities, _input, items, _events);
-        Assert.True(ability.TryCast(caster, chalice));
+        Assert.True(ability.TryCast(caster, censer));
 
-        float expected = 100f - (chalice.CatalystDamage * RelicCatalog.Default[CatalystRelic].CatalystPowerMultiplier);
+        float expected = 100f - (censer.CatalystDamage * RelicCatalog.Default[CatalystRelic].CatalystPowerMultiplier);
         Assert.Equal(expected, _entities.GetPool<StatsComponent>().Get(target).CurrentHealth, 3);
     }
 

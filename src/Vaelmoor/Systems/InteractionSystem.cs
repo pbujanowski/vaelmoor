@@ -127,7 +127,7 @@ public sealed class InteractionSystem : ISystem
     /// <summary>State the quest moved to on the last confirmed dialogue; only meaningful when <see cref="LastTransitionedQuestId"/> is set.</summary>
     public QuestState LastTransitionState { get; private set; }
 
-    /// <summary>Shop id requested through the [Trade &amp; Forge] dialogue option (T14.3).</summary>
+    /// <summary>Shop id requested through the [Trade] dialogue option (T14.3).</summary>
     public string LastRequestedShopId { get; private set; } = string.Empty;
 
     /// <summary>True when the open conversation belongs to a Trial of Ash brazier (T21.3).</summary>
@@ -584,7 +584,7 @@ public sealed class InteractionSystem : ISystem
             WithMerchantOption(npc, _leaveOptions));
     }
 
-    /// <summary>Appends the merchant [Trade &amp; Forge] option when the NPC hosts a shop (T14.3).</summary>
+    /// <summary>Appends the merchant [Trade] option when the NPC hosts a shop (T14.3).</summary>
     private static DialogueOption[] WithMerchantOption(NPCComponent npc, DialogueOption[] baseOptions)
     {
         if (string.IsNullOrWhiteSpace(npc.ShopId))

@@ -120,6 +120,6 @@ public sealed class RelicDefinition
     /// <summary>Extra damage multiplier at full Dread, scaling linearly from zero Dread (T22.2).</summary>
     public float DreadDamageMultiplierBonus { get; init; }
 
-    /// <summary>Scales off-hand catalyst damage, burn damage per second and guard damage (T22.2).</summary>
+    /// <summary>Scales off-hand catalyst damage (T22.2).</summary>
     public float CatalystPowerMultiplier { get; init; } = 1f;
 }

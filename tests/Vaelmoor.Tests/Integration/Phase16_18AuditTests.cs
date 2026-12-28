@@ -13,7 +13,7 @@ namespace Vaelmoor.Tests.Integration;
 
 /// <summary>
 /// V5 audit suite for Phase 16–18: hitstop timing, world lore notes and the journal lore tab, ritual catalyst
-/// resource costs, the Sunken Catacombs shortcut network, the BrazierWick oil economy and forge damage previews.
+/// resource costs, the Sunken Catacombs shortcut network, the BrazierWick oil economy and the consolidated catalyst costs.
 /// Runs fully headless without a GraphicsDevice.
 /// </summary>
 #pragma warning disable CA1707 // Type name follows the V5 task spec.
@@ -52,14 +52,26 @@ public sealed class Phase16_18AuditTests
     }
 
     [Fact]
-    public void CatalystsSpendLanternFuelDreadAndHealthAndRefuseUnaffordableCasts()
+    public void CatalystsSpendOnlyLanternFuelAndDreadAndRefuseUnaffordableOilCasts()
     {
         List<string> warnings = new();
         IReadOnlyDictionary<string, ItemDefinition> items = ItemLoader.LoadItems(warnings.Add);
         Assert.Empty(warnings);
         Assert.Equal(CatalystResource.LanternFuel, items["CinderCenser"].CatalystResource);
         Assert.Equal(CatalystResource.Dread, items["VoidIdol"].CatalystResource);
-        Assert.Equal(CatalystResource.Health, items["BloodChalice"].CatalystResource);
+        Assert.False(items.ContainsKey("BloodChalice"));
+
+        int catalystCount = 0;
+
+        foreach (ItemDefinition item in items.Values)
+        {
+            if (item.CatalystResource != CatalystResource.None)
+            {
+                catalystCount++;
+            }
+        }
+
+        Assert.Equal(2, catalystCount);
 
         EntityManager entities = new();
         EventBus events = new();
@@ -70,31 +82,21 @@ public sealed class Phase16_18AuditTests
         int player = CreatePlayer(entities, Vector2.Zero, health: 100f, lanternFuel: 100f, dread: 10f);
         int target = CreateEnemy(entities, new Vector2(30f, 0f), health: 50f);
 
-        // CinderCenser burns LanternFuel and ignites the target in the facing cone.
+        // CinderCenser burns LanternFuel and damages the cone target; ignition has one path only (FireOilFlask).
         Assert.True(abilities.TryCast(player, items["CinderCenser"]));
         Assert.Equal(85f, StatsOf(entities, player).LanternFuel, 3);
         Assert.Equal(42f, StatsOf(entities, target).CurrentHealth, 3);
-        Assert.True(entities.HasComponent<BurnComponent>(target));
+        Assert.False(entities.HasComponent<BurnComponent>(target));
 
         // VoidIdol adds Dread to the caster instead of spending it.
         Assert.True(abilities.TryCast(player, items["VoidIdol"]));
         Assert.Equal(28f, StatsOf(entities, player).CurrentDread, 3);
 
-        // BloodChalice pays with health and deals heavy damage in the narrow spine.
-        Assert.True(abilities.TryCast(player, items["BloodChalice"]));
-        Assert.Equal(86f, StatsOf(entities, player).CurrentHealth, 3);
-        Assert.Equal(18f, StatsOf(entities, target).CurrentHealth, 3);
-
-        // No oil, nearly empty flask: the censer refuses and spends nothing.
+        // No oil: the censer refuses and spends nothing.
         ref StatsComponent stats = ref entities.GetPool<StatsComponent>().Get(player);
         stats.LanternFuel = 0f;
         Assert.False(abilities.TryCast(player, items["CinderCenser"]));
         Assert.Equal(0f, StatsOf(entities, player).LanternFuel, 3);
-
-        // The blood cost never kills the caster, and a refused cast spends nothing.
-        stats.CurrentHealth = items["BloodChalice"].CatalystCost;
-        Assert.False(abilities.TryCast(player, items["BloodChalice"]));
-        Assert.Equal(items["BloodChalice"].CatalystCost, StatsOf(entities, player).CurrentHealth, 3);
     }
 
     [Fact]
@@ -197,9 +199,10 @@ public sealed class Phase16_18AuditTests
         Assert.Contains(catacombs.Portals, portal => portal.TargetZoneId == "VaelmoorCamp");
         Assert.Contains(catacombs.Portals, portal => portal.TargetZoneId == "CursedWoods");
 
-        Assert.True(catacombs.IsSubterranean);
-        Assert.False(camp.IsSubterranean);
-        Assert.False(woods.IsSubterranean);
+        Assert.Equal(1.75f, catacombs.UnlitDreadMultiplier, 3);
+        Assert.Equal(1f, camp.UnlitDreadMultiplier, 3);
+        Assert.Equal(1f, woods.UnlitDreadMultiplier, 3);
+        Assert.Equal(40f, catacombs.UnlitLightRadius, 3);
         Assert.True(catacombs.AmbientDarkness >= 0.8f);
         Assert.Equal("CryptWarden", catacombs.BossEnemyId);
 

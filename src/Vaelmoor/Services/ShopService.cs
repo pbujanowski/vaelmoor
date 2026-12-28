@@ -80,318 +80,6 @@ public sealed class ShopDefinition
     }
 }
 
-/// <summary>One material stack an upgrade recipe consumes (T7.5).</summary>
-public sealed class MaterialRequirement
-{
-    public string ItemId { get; init; } = string.Empty;
-
-    public int Quantity { get; init; }
-}
-
-/// <summary>
-/// One forge step loaded from <c>Data/Items/upgrades.json</c> (T7.5): the gold and materials needed to raise a
-/// weapon from <c>Level - 1</c> to <c>Level</c>, plus the damage and windup improvements of that step.
-/// </summary>
-public sealed class UpgradeRecipe
-{
-    public string ItemId { get; init; } = string.Empty;
-
-    /// <summary>Target upgrade level in the <c>1..InventorySlot.MaxUpgradeLevel</c> range.</summary>
-    public int Level { get; init; }
-
-    public int GoldCost { get; init; }
-
-    public IReadOnlyList<MaterialRequirement> Materials { get; init; } = Array.Empty<MaterialRequirement>();
-
-    /// <summary>Flat damage added to the weapon when this step is forged.</summary>
-    public float DamageBonus { get; init; }
-
-    /// <summary>Seconds removed from the attack windup when this step is forged.</summary>
-    public float WindupReduction { get; init; }
-}
-
-/// <summary>
-/// Read-only forge catalogue (T7.5). Recipes are keyed by weapon id and target level; the totals of every step up
-/// to a level are what <see cref="Components.EquipmentComponent"/> stores, so combat only reads one number.
-/// </summary>
-public sealed class UpgradeCatalog
-{
-    public const string UpgradesFileName = "upgrades.json";
-
-    /// <summary>Highest upgrade level a weapon can reach.</summary>
-    public const int MaxLevel = InventorySlot.MaxUpgradeLevel;
-
-    private readonly Dictionary<string, UpgradeRecipe> _recipes;
-
-    private UpgradeCatalog(Dictionary<string, UpgradeRecipe> recipes)
-    {
-        _recipes = recipes;
-    }
-
-    /// <summary>Catalogue with no recipes; every forge request fails gracefully.</summary>
-    public static UpgradeCatalog Empty { get; } = new(new Dictionary<string, UpgradeRecipe>(StringComparer.OrdinalIgnoreCase));
-
-    public int Count => _recipes.Count;
-
-    /// <summary>Loads the shipped recipes from <c>{AppContext.BaseDirectory}/Data/Items/upgrades.json</c>.</summary>
-    public static UpgradeCatalog Load(Action<string>? warningSink = null)
-    {
-        return Load(
-            Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Items"),
-            warningSink);
-    }
-
-    /// <summary>Loads every valid recipe; malformed entries are reported and skipped.</summary>
-    public static UpgradeCatalog Load(string itemsDirectory, Action<string>? warningSink = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(itemsDirectory);
-
-        Action<string> warn = warningSink ?? DefaultWarningSink;
-        Dictionary<string, UpgradeRecipe> recipes = new(StringComparer.OrdinalIgnoreCase);
-        string path = Path.Combine(itemsDirectory, UpgradesFileName);
-
-        if (!File.Exists(path))
-        {
-            warn($"Upgrade data file not found: {path}");
-            return Empty;
-        }
-
-        UpgradeFileDto? file = ReadFile(path, warn, out bool readFailed);
-
-        if (readFailed)
-        {
-            return Empty;
-        }
-
-        if (file?.Upgrades is null)
-        {
-            warn(file is null
-                ? $"Upgrade data file is empty or null: {path}"
-                : $"Upgrade data file has no 'upgrades' array: {path}");
-
-            return Empty;
-        }
-
-        for (int i = 0; i < file.Upgrades.Length; i++)
-        {
-            UpgradeRecipeDto? dto = file.Upgrades[i];
-
-            if (dto is null)
-            {
-                warn($"Skipping null upgrade entry at index {i} in {path}.");
-                continue;
-            }
-
-            if (!TryCreateRecipe(dto, i, path, warn, out UpgradeRecipe recipe))
-            {
-                continue;
-            }
-
-            string key = GetKey(recipe.ItemId, recipe.Level);
-
-            if (!recipes.TryAdd(key, recipe))
-            {
-                warn($"Skipping duplicate upgrade '{recipe.ItemId}' level {recipe.Level} in {path}; the first definition wins.");
-            }
-        }
-
-        return new UpgradeCatalog(recipes);
-    }
-
-    /// <summary>Recipe for one step, matched case-insensitively.</summary>
-    public bool TryGetRecipe(string itemId, int targetLevel, out UpgradeRecipe recipe)
-    {
-        if (string.IsNullOrWhiteSpace(itemId) || targetLevel < 1 || targetLevel > MaxLevel)
-        {
-            recipe = null!;
-            return false;
-        }
-
-        if (_recipes.TryGetValue(GetKey(itemId, targetLevel), out UpgradeRecipe? found))
-        {
-            recipe = found;
-            return true;
-        }
-
-        recipe = null!;
-        return false;
-    }
-
-    /// <summary>Total flat damage of every step up to <paramref name="upgradeLevel"/>.</summary>
-    public float GetDamageBonus(string itemId, int upgradeLevel)
-    {
-        float total = 0f;
-        int top = Math.Clamp(upgradeLevel, 0, MaxLevel);
-
-        for (int level = 1; level <= top; level++)
-        {
-            if (TryGetRecipe(itemId, level, out UpgradeRecipe recipe))
-            {
-                total += MathF.Max(recipe.DamageBonus, 0f);
-            }
-        }
-
-        return total;
-    }
-
-    /// <summary>Total windup reduction of every step up to <paramref name="upgradeLevel"/>.</summary>
-    public float GetWindupReduction(string itemId, int upgradeLevel)
-    {
-        float total = 0f;
-        int top = Math.Clamp(upgradeLevel, 0, MaxLevel);
-
-        for (int level = 1; level <= top; level++)
-        {
-            if (TryGetRecipe(itemId, level, out UpgradeRecipe recipe))
-            {
-                total += MathF.Max(recipe.WindupReduction, 0f);
-            }
-        }
-
-        return total;
-    }
-
-    private static string GetKey(string itemId, int level)
-    {
-        return itemId + ":" + level.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-
-    private static bool TryCreateRecipe(
-        UpgradeRecipeDto dto,
-        int index,
-        string path,
-        Action<string> warn,
-        out UpgradeRecipe recipe)
-    {
-        recipe = null!;
-
-        if (string.IsNullOrWhiteSpace(dto.ItemId))
-        {
-            warn($"Skipping upgrade entry at index {index} in {path}: missing 'itemId'.");
-            return false;
-        }
-
-        string itemId = dto.ItemId.Trim();
-
-        if (dto.Level < 1 || dto.Level > MaxLevel)
-        {
-            warn($"Skipping upgrade '{itemId}' in {path}: 'level' must be in the 1..{MaxLevel} range.");
-            return false;
-        }
-
-        if (dto.GoldCost < 0 || dto.DamageBonus < 0f || dto.WindupReduction < 0f)
-        {
-            warn($"Skipping upgrade '{itemId}' level {dto.Level} in {path}: gold, damage and windup values cannot be negative.");
-            return false;
-        }
-
-        MaterialRequirementDto?[]? materials = dto.Materials;
-        List<MaterialRequirement> requirements = new(materials?.Length ?? 0);
-
-        if (materials is not null)
-        {
-            for (int i = 0; i < materials.Length; i++)
-            {
-                MaterialRequirementDto? material = materials[i];
-
-                if (material is null
-                    || string.IsNullOrWhiteSpace(material.ItemId)
-                    || material.Quantity < 1)
-                {
-                    warn($"Skipping material {i} of upgrade '{itemId}' level {dto.Level} in {path}: it needs an item id and a positive quantity.");
-                    continue;
-                }
-
-                requirements.Add(new MaterialRequirement
-                {
-                    ItemId = material.ItemId.Trim(),
-                    Quantity = material.Quantity,
-                });
-            }
-        }
-
-        recipe = new UpgradeRecipe
-        {
-            ItemId = itemId,
-            Level = dto.Level,
-            GoldCost = dto.GoldCost,
-            Materials = requirements,
-            DamageBonus = dto.DamageBonus,
-            WindupReduction = dto.WindupReduction,
-        };
-
-        return true;
-    }
-
-    private static UpgradeFileDto? ReadFile(string path, Action<string> warn, out bool readFailed)
-    {
-        readFailed = false;
-
-        try
-        {
-            string json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<UpgradeFileDto>(json, _jsonOptions);
-        }
-        catch (JsonException exception)
-        {
-            warn($"Upgrade data file has invalid JSON ({path}): {exception.Message}");
-            readFailed = true;
-            return null;
-        }
-        catch (IOException exception)
-        {
-            warn($"Upgrade data file could not be read ({path}): {exception.Message}");
-            readFailed = true;
-            return null;
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            warn($"Upgrade data file could not be read ({path}): {exception.Message}");
-            readFailed = true;
-            return null;
-        }
-    }
-
-    private static void DefaultWarningSink(string message)
-    {
-        Debug.WriteLine("[UpgradeCatalog] " + message);
-    }
-
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
-    private sealed class UpgradeFileDto
-    {
-        public UpgradeRecipeDto?[]? Upgrades { get; set; }
-    }
-
-    private sealed class UpgradeRecipeDto
-    {
-        public string? ItemId { get; set; }
-
-        public int Level { get; set; }
-
-        public int GoldCost { get; set; }
-
-        public MaterialRequirementDto?[]? Materials { get; set; }
-
-        public float DamageBonus { get; set; }
-
-        public float WindupReduction { get; set; }
-    }
-
-    private sealed class MaterialRequirementDto
-    {
-        public string? ItemId { get; set; }
-
-        public int Quantity { get; set; }
-    }
-}
-
 /// <summary>
 /// Data-driven merchant service (T7.5, T15.6).
 /// <para>
@@ -424,7 +112,6 @@ public sealed class ShopService
         EventBus events,
         IReadOnlyDictionary<string, ShopDefinition> shops,
         IReadOnlyDictionary<string, ItemDefinition> items,
-        UpgradeCatalog? upgrades = null,
         QuestService? quests = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
@@ -437,7 +124,6 @@ public sealed class ShopService
         _shops = shops;
         _items = items;
         _quests = quests;
-        _ = upgrades;
         _inventories = entities.GetPool<InventoryComponent>();
     }
 
@@ -844,8 +530,7 @@ public sealed class ShopService
         for (int i = 0; i < slots.Count; i++)
         {
             if (slots[i].Quantity <= 0
-                || !string.Equals(slots[i].ItemId, item.Id, StringComparison.OrdinalIgnoreCase)
-                || slots[i].UpgradeLevel != 0)
+                || !string.Equals(slots[i].ItemId, item.Id, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -867,8 +552,7 @@ public sealed class ShopService
         for (int i = 0; i < slots.Count; i++)
         {
             if (slots[i].Quantity <= 0
-                || !string.Equals(slots[i].ItemId, item.Id, StringComparison.OrdinalIgnoreCase)
-                || slots[i].UpgradeLevel != 0)
+                || !string.Equals(slots[i].ItemId, item.Id, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -878,7 +562,7 @@ public sealed class ShopService
                 continue;
             }
 
-            slots[i] = new InventorySlot(slots[i].ItemId, slots[i].Quantity + quantity, slots[i].UpgradeLevel);
+            slots[i] = new InventorySlot(slots[i].ItemId, slots[i].Quantity + quantity);
             return;
         }
 
@@ -903,7 +587,7 @@ public sealed class ShopService
 
             if (removed < slots[i].Quantity)
             {
-                slots[i] = new InventorySlot(slots[i].ItemId, slots[i].Quantity - removed, slots[i].UpgradeLevel);
+                slots[i] = new InventorySlot(slots[i].ItemId, slots[i].Quantity - removed);
             }
             else
             {

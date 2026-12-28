@@ -436,7 +436,6 @@ public sealed class MeleeCombatSystem : ISystem
         if (_equipments.TryGet(attacker, out EquipmentComponent equipment))
         {
             damage += GetEquippedItemDamage(equipment.MainHandItemId);
-            damage += MathF.Max(equipment.MainHandDamageBonus, 0f);
         }
 
         if (!_stats.Contains(attacker))

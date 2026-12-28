@@ -68,7 +68,7 @@
           "removedItemIds": [ "SedativeTincture" ],
           "stock": [
             { "itemId": "HealingDraught", "buyPrice": 40, "sellPrice": 15 },
-            { "itemId": "BloodChalice", "buyPrice": 190, "sellPrice": 75 }
+            { "itemId": "VoidIdol", "buyPrice": 170, "sellPrice": 65 }
           ]
         }
       ]
