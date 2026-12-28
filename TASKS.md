@@ -167,7 +167,7 @@
 
 ## Phase 24: First Ten Minutes, Adaptive Music & Accessibility
 - [x] **T24.1:** First-Run Opening Sequence ("The Waking at Camp", Skippable & Persisted)
-- [ ] **T24.2:** Adaptive Music Layers (Explore / Combat / Dread / Boss, Zero-Alloc Crossfade)
+- [x] **T24.2:** Adaptive Music Layers (Explore / Combat / Dread / Boss, Zero-Alloc Crossfade)
 - [ ] **T24.3:** Comfort & Accessibility Settings Pass (Shake/Flash Reduction, High-Contrast Telegraphs, UI Text Scale, Assist Preset)
 
 ## Phase 25: Demo / Vertical Slice & Release Readiness

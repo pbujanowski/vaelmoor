@@ -71,6 +71,22 @@
       "path": "Audio/bgm_ash_swamp.ogg"
     },
     {
+      "key": "bgm_boss",
+      "path": "Audio/bgm_boss.ogg"
+    },
+    {
+      "key": "bgm_combat",
+      "path": "Audio/bgm_combat.ogg"
+    },
+    {
+      "key": "bgm_dread",
+      "path": "Audio/bgm_dread.ogg"
+    },
+    {
+      "key": "bgm_explore",
+      "path": "Audio/bgm_explore.ogg"
+    },
+    {
       "key": "boss_ashen_inquisitor",
       "path": "Sprites/boss_ashen_inquisitor.png"
     },
