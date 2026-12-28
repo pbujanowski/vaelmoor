@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T23.5 — Legacy Slop Audit (Shipped Content, Art & Audio)
+- **Task/PR:** T23.5
+- **What the player should feel or remember:** The audit separates what already works from what is filler. Zone identity is strongest in CursedWoods (distinct tiles, watchfire, flag variants) and in the authored set-pieces; AshSwamp, SunkenCatacombs, CharredAbbey and BlackmireBastion borrow the same swamp tiles and ambience, so they currently feel like one place with different spawn tables. All six zones, seven quests, world flags, and the character/boss/prop contact sheets were ruled keep/rework/cut in `docs/playtest/LEGACY_AUDIT.md`.
+- **Player decision it changes (or lantern/dread link):** Three one-off rules currently sit off the lantern/dread axis and confuse it: BloodChalice adds a health-spend catalyst, hex totems add an unexplained Dread aura, and hidden stealth noise breaks the read of "lit = seen". `T23.6` is confirmed to fold them back: catalysts to oil + Dread only, totems into Caster guard-break or out, deep-darkness into the zone darkness multiplier, hunting tiers into the T22.4 boon track, noise out, and one ignition path (FireOilFlask + oil barrel).
+- **Evidence (manual run / test name / telemetry):** Verdicts come from a content/data/code/contact-sheet audit, not a live 30–60 minute playthrough (no interactive session in this environment). Dead-key prune: 35 unused keys removed from `en.json` and `pl.json` (parity held); `HudRendererTests` wrap list updated. Filtered `DataIntegrityTests|LocalizationServiceTests` and full `dotnet test Vaelmoor.sln` passed.
+- **Verdict (keep / rework / cut):** Mixed — keep CursedWoods identity, quest branches and combat/dread SFX; rework shared zone tiles/ambience (T24.2/later art), noise/deep-darkness/totems/catalysts (T23.6); cut dead localization keys and the separate hunting-tier/BloodChalice layers. Manual playthrough still needed to confirm feel.
+
 ### T23.4 — Prose, Lore & Naming Editorial Pass (Bestiary/Items/Quests Voice, ID Audit, Quality Gates)
 - **Task/PR:** T23.4
 - **What the player should feel or remember:** Every bestiary entry now reads as a real field note instead of a one-line label: the wolves test your lantern before they commit, the Crypt Warden still counts its drowned cells, and the Ashen Inquisitor reads scripture in the ash of the fallen. Item descriptions carry a second sentence of mire voice (the poker in the pack still smells of wet peat, the Swamp Heart beats slow from the Mire Sovereign's chest), and the six lore notes end on a human detail instead of a flat instruction.

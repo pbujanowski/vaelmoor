@@ -480,7 +480,6 @@ public sealed class HudRendererTests
             "bestiary.swampLurker.lore", "bestiary.swampLurker.light",
             "bestiary.mireSovereign.lore", "bestiary.mireSovereign.light",
             "bestiary.cryptWarden.lore", "bestiary.cryptWarden.light",
-            "hud.bestiary.guardBreak",
         ];
         string[] journalKeys =
         [
