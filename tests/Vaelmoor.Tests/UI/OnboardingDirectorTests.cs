@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 
+using Vaelmoor;
 using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.UI;
@@ -257,7 +258,7 @@ public sealed class OnboardingDirectorTests
         }
     }
 
-    private static OnboardingDirector CreateDirector(int initialStep = 0)
+    private static OnboardingDirector CreateDirector(int initialStep = 0, bool introSeen = true, DialogueOverlay? dialogue = null)
     {
         LocalizationService localization = new(new Dictionary<string, string>
         {
@@ -273,8 +274,208 @@ public sealed class OnboardingDirectorTests
             ["onboarding.inventory.body"] = "Press Tab to open your inventory.",
             ["onboarding.campfire.title"] = "Campfire Rest",
             ["onboarding.campfire.body"] = "Rest at the campfire. Press F to save lantern oil.",
+            ["intro.waking.speaker"] = "The Embers",
+            ["intro.waking.body"] = "{playerName}, the fire is nearly ash. Rest with E or speak with the Warden.",
+            ["intro.lantern.speaker"] = "The Cold Lantern",
+            ["intro.lantern.body"] = "Press F to light or snuff the lantern. Light pushes Dread back.",
+            ["intro.swamp.speaker"] = "The Palisade",
+            ["intro.swamp.body"] = "AshSwamp begins past the palisade. Keep your lantern fed.",
+            ["intro.whisper.speaker"] = "The Whisper",
+            ["intro.whisper.body"] = "When the lantern gutters, something in the mire speaks your name.",
+            ["intro.hint"] = "E: continue   Esc: skip the waking",
         });
 
-        return new OnboardingDirector(localization, initialStep);
+        return new OnboardingDirector(localization, initialStep, introSeen, dialogue);
+    }
+
+    [Fact]
+    public void OpeningBeatsPlayInOrderThenCompleteAndUnlockInput()
+    {
+        DialogueOverlay dialogue = new();
+        using OnboardingDirector director = CreateDirector(introSeen: false, dialogue: dialogue);
+
+        Assert.True(director.IsIntroActive);
+        Assert.True(director.IsInputLocked);
+        Assert.False(director.IsPromptVisible);
+        Assert.True(dialogue.IsVisible);
+        Assert.Equal(DialogueKind.Opening, dialogue.Kind);
+        Assert.Equal(OnboardingDirector.IntroSpeakerId, dialogue.NpcId);
+        Assert.Equal(OnboardingDirector.IntroHintKey, dialogue.PromptKey);
+
+        director.UpdateIntro(advancePressed: false, skipPressed: false);
+        Assert.Equal(IntroBeat.WakingAtCamp, director.IntroBeat);
+        Assert.Equal("intro.waking.body", dialogue.TextKey);
+
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+        Assert.Equal(IntroBeat.LanternAndDread, director.IntroBeat);
+        Assert.Equal("intro.lantern.body", dialogue.TextKey);
+        Assert.True(dialogue.IsVisible);
+
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+        Assert.Equal(IntroBeat.IntoAshSwamp, director.IntroBeat);
+        Assert.Equal("intro.swamp.body", dialogue.TextKey);
+
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+        Assert.Equal(IntroBeat.FirstWhisper, director.IntroBeat);
+        Assert.Equal("intro.whisper.body", dialogue.TextKey);
+        Assert.True(director.IsInputLocked);
+
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+
+        Assert.Equal(IntroBeat.Complete, director.IntroBeat);
+        Assert.True(director.IntroSeen);
+        Assert.False(director.IsIntroActive);
+        Assert.False(director.IsInputLocked);
+        Assert.False(dialogue.IsVisible);
+    }
+
+    [Fact]
+    public void SkippingTheOpeningHidesTheBeatMarksItSeenAndReleasesInputLock()
+    {
+        DialogueOverlay dialogue = new();
+        using OnboardingDirector director = CreateDirector(introSeen: false, dialogue: dialogue);
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+        Assert.Equal(IntroBeat.LanternAndDread, director.IntroBeat);
+
+        director.UpdateIntro(advancePressed: false, skipPressed: true);
+
+        Assert.True(director.IntroSeen);
+        Assert.Equal(IntroBeat.Complete, director.IntroBeat);
+        Assert.False(director.IsIntroActive);
+        Assert.False(director.IsInputLocked);
+        Assert.False(dialogue.IsVisible);
+        Assert.False(director.SkipIntro());
+
+        director.UpdateIntro(advancePressed: true, skipPressed: false);
+        Assert.Equal(IntroBeat.Complete, director.IntroBeat);
+        Assert.False(dialogue.IsVisible);
+
+        // The tutorial hint panel is available again once the opening lock is gone.
+        Assert.True(director.IsPromptVisible);
+    }
+
+    [Fact]
+    public void OpeningHoldsTutorialHintsUntilItEnds()
+    {
+        DialogueOverlay dialogue = new();
+        using OnboardingDirector director = CreateDirector(introSeen: false, dialogue: dialogue);
+
+        director.Update(0.016f, isMoving: true, lanternPressed: true, attackPressed: true, blockHeld: true, footworkPressed: true, inventoryPressed: true, isZoneSafe: false, campfireInRange: true);
+        director.NotifyNpcInteracted();
+
+        Assert.Equal(OnboardingStep.CampArrival, director.Step);
+        Assert.False(director.IsPromptVisible);
+
+        director.UpdateIntro(advancePressed: false, skipPressed: true);
+        director.NotifyNpcInteracted();
+
+        Assert.Equal(OnboardingStep.DarknessLantern, director.Step);
+    }
+
+    [Fact]
+    public void LoadedSaveWithIntroSeenDoesNotReplayTheOpening()
+    {
+        DialogueOverlay dialogue = new();
+        using OnboardingDirector seen = CreateDirector(dialogue: dialogue);
+        seen.SetIntroSeen(true);
+
+        Assert.True(seen.IntroSeen);
+        Assert.False(seen.IsIntroActive);
+        Assert.False(seen.IsInputLocked);
+        Assert.False(dialogue.IsVisible);
+        seen.UpdateIntro(advancePressed: true, skipPressed: true);
+        Assert.False(dialogue.IsVisible);
+
+        // A fresh run starts the opening, and restoring the seen flag still cuts an active beat short.
+        seen.SetIntroSeen(false);
+        Assert.True(seen.IsIntroActive);
+        Assert.True(dialogue.IsVisible);
+        Assert.Equal("intro.waking.body", dialogue.TextKey);
+
+        seen.SetIntroSeen(true);
+        Assert.False(seen.IsIntroActive);
+        Assert.False(seen.IsInputLocked);
+        Assert.False(dialogue.IsVisible);
+    }
+
+    [Fact]
+    public void IntroSeenPersistsThroughSaveServiceAndClearsForNewGame()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "vaelmoor-intro-" + Guid.NewGuid().ToString("N"));
+        EntityManager entities = new();
+        EventBus events = new();
+        QuestService quests = new(entities, events, new Dictionary<string, QuestDefinition>(), new Dictionary<string, EnemyDefinition>());
+        InventoryService inventory = new(entities, new Dictionary<string, ItemDefinition>());
+        SaveService service = new(entities, quests, inventory, directory);
+
+        try
+        {
+            service.OnboardingStep = 2;
+            service.IntroSeen = true;
+            SaveData written = new() { ClassId = "Vanguard", OnboardingStep = service.OnboardingStep, IntroSeen = service.IntroSeen };
+            Assert.True(service.Save(written));
+
+            SaveData loaded = Assert.IsType<SaveData>(service.Load());
+            Assert.True(loaded.IntroSeen);
+
+            DialogueOverlay dialogue = new();
+            using OnboardingDirector restored = CreateDirector(initialStep: loaded.OnboardingStep, introSeen: loaded.IntroSeen, dialogue: dialogue);
+            Assert.False(restored.IsIntroActive);
+            Assert.False(dialogue.IsVisible);
+
+            service.ResetOnboarding();
+            Assert.False(service.IntroSeen);
+            Assert.Equal(0, service.OnboardingStep);
+        }
+        finally
+        {
+            service.Dispose();
+            quests.Dispose();
+
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("pl")]
+    public void OpeningKeysExistInTheShippedLocalization(string language)
+    {
+        LocalizationService localization = LocalizationService.Load(
+            Path.Combine(AppContext.BaseDirectory, "Data", "Localization"),
+            language,
+            _ => { });
+        DialogueOverlay dialogue = new();
+        using OnboardingDirector director = new(localization, introSeen: false, dialogue: dialogue);
+        director.SetPlayerProfile("Patryk", CharacterGender.Male);
+
+        for (int beat = 0; beat < OnboardingDirector.IntroBeatCount; beat++)
+        {
+            Assert.True(dialogue.IsVisible);
+            Assert.Equal(DialogueKind.Opening, dialogue.Kind);
+            string speaker = localization.Get(dialogue.NpcNameKey);
+            Assert.False(string.IsNullOrWhiteSpace(speaker));
+            Assert.NotEqual(dialogue.NpcNameKey, speaker);
+            string body = localization.FormatForPlayer(dialogue.TextKey, "Patryk", CharacterGender.Male);
+            Assert.False(string.IsNullOrWhiteSpace(body));
+            Assert.NotEqual(dialogue.TextKey, body);
+
+            if (beat == 0)
+            {
+                Assert.Contains("Patryk", body, StringComparison.Ordinal);
+            }
+
+            string hint = localization.Get(dialogue.PromptKey);
+            Assert.False(string.IsNullOrWhiteSpace(hint));
+            Assert.NotEqual(dialogue.PromptKey, hint);
+
+            director.UpdateIntro(advancePressed: true, skipPressed: false);
+        }
+
+        Assert.False(dialogue.IsVisible);
+        Assert.True(director.IntroSeen);
     }
 }

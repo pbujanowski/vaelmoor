@@ -368,6 +368,18 @@ public sealed class HudRenderer : IDisposable
         _onboarding.SetStep(stepIndex);
     }
 
+    /// <summary>Restores the persisted first-run opening flag (T24.1); false starts the opening.</summary>
+    public void SetIntroSeen(bool seen)
+    {
+        _onboarding.SetIntroSeen(seen);
+    }
+
+    /// <summary>Routes confirm/back input to the active first-run opening beat (T24.1).</summary>
+    public void UpdateIntro(InputService input)
+    {
+        _onboarding.UpdateIntro(input);
+    }
+
     /// <summary>Shows or hides the first-run hints from the persisted settings (T11.4).</summary>
     public void SetTutorialHintsEnabled(bool enabled)
     {

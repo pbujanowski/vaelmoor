@@ -22,6 +22,9 @@ public enum DialogueKind
 
     /// <summary>Branching quest resolution picker (T8.2 branch defs).</summary>
     BranchChoice,
+
+    /// <summary>First-run opening beat shown through the shared dialogue panel (T24.1).</summary>
+    Opening,
 }
 
 /// <summary>One selectable line of a dialogue prompt. Pure data (T10.8).</summary>
@@ -135,7 +138,8 @@ public sealed class DialogueOverlay
         IReadOnlyList<DialogueOption>? options = null,
         string objectiveTargetId = "",
         int objectiveCurrent = 0,
-        int objectiveRequired = 0)
+        int objectiveRequired = 0,
+        string promptKey = "")
     {
         Kind = kind;
         NpcId = npcId ?? string.Empty;
@@ -143,7 +147,7 @@ public sealed class DialogueOverlay
         PortraitKey = portraitKey ?? string.Empty;
         QuestId = questId ?? string.Empty;
         TextKey = textKey ?? string.Empty;
-        PromptKey = string.Empty;
+        PromptKey = promptKey ?? string.Empty;
         ObjectiveTargetId = objectiveTargetId ?? string.Empty;
         ObjectiveCurrent = objectiveCurrent;
         ObjectiveRequired = objectiveRequired;

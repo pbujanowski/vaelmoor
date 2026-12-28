@@ -296,6 +296,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _world.Events.Subscribe<CampaignVictoryEvent>(OnCampaignVictory);
 
         _hud = new HudRenderer(_world.Entities, GraphicsDevice, _localization, _items, _inventory, _quests, _world.Events, _viewportManager, _zones, _assets.GetTexture);
+        _hud.Onboarding.AttachDialogue(_interaction.Dialogue);
         _renderer = new RenderSystem(_world.Entities, GraphicsDevice, _camera, _assets.GetTexture, events: _world.Events, localization: _localization, input: _input)
         {
             FloorLayer = _zoneTransitions.ActiveFloorLayer,
@@ -634,6 +635,13 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         SpawnPlayerIfNeeded();
         _audio.Update(dt);
 
+        // The first-run opening plays through the shared dialogue panel and freezes the world like a talk (T24.1).
+        if (_hud.Onboarding.IsIntroActive)
+        {
+            _hud.UpdateIntro(_input);
+            return;
+        }
+
         // The open shop overlay owns the input and freezes the world, like the inventory overlay.
         if (_shopOverlay.IsOpen)
         {
@@ -680,6 +688,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _renderer.Update(dt);
         _hud.Update(dt, _input);
         _save.OnboardingStep = _hud.OnboardingStep;
+        _save.IntroSeen = _hud.Onboarding.IntroSeen;
     }
 
     /// <summary>Opens the tier-5 either/or capstone prompt when the player has an undecided exclusive group (T22.3).</summary>
@@ -850,6 +859,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         }
 
         _hud.SetOnboardingStep(_save.OnboardingStep);
+        _hud.SetIntroSeen(_save.IntroSeen);
 
         // A continued save wakes up in the zone of its last rest, not in the start zone. A fresh run or a return
         // from the victory screen also reloads the zone so no entity of the previous run survives (T8.5).
@@ -979,6 +989,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         if (savePlayer && player != EntityManager.InvalidEntity)
         {
             _save.OnboardingStep = _hud.OnboardingStep;
+            _save.IntroSeen = _hud.Onboarding.IntroSeen;
         }
 
         if (savePlayer && player != EntityManager.InvalidEntity && !_save.Save(player, _lastCampfireZoneId))
@@ -1296,6 +1307,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private void OnAutoSaveRequested(AutoSaveRequestedEvent evt)
     {
         _save.OnboardingStep = _hud.OnboardingStep;
+        _save.IntroSeen = _hud.Onboarding.IntroSeen;
 
         if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
         {
@@ -1307,6 +1319,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private void OnQuestCompleted(QuestCompletedEvent evt)
     {
         _save.OnboardingStep = _hud.OnboardingStep;
+        _save.IntroSeen = _hud.Onboarding.IntroSeen;
 
         if (!_save.Save(evt.PlayerId, _lastCampfireZoneId))
         {
@@ -1348,6 +1361,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
 
             _save.Apply(player, next);
             _hud.SetOnboardingStep(_save.OnboardingStep);
+            _hud.SetIntroSeen(_save.IntroSeen);
             _zoneTransitions.NewGamePlusCycle = next.NewGamePlusCycle;
             _telemetry.NewGamePlusCycle = next.NewGamePlusCycle;
             SyncVowRuntime();
