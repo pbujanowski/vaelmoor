@@ -26,6 +26,9 @@ public struct HallucinationComponent
     /// <summary>Seconds until the next shadow stalker may spawn; the system reloads it after every attempt.</summary>
     public float StalkerSpawnTimer;
 
+    /// <summary>Seconds until the next authored variant may spawn (T26.3).</summary>
+    public float VariantSpawnTimer;
+
     /// <summary>True while the player is in the Terrified Dread band of a dark zone and may hallucinate.</summary>
     public bool IsHallucinating;
 
@@ -36,6 +39,7 @@ public struct HallucinationComponent
         Intensity = 0f;
         PhantomSoundTimer = 0f;
         StalkerSpawnTimer = 0f;
+        VariantSpawnTimer = 0f;
         IsHallucinating = false;
     }
 }

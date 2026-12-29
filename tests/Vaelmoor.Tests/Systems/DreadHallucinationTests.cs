@@ -1,7 +1,10 @@
+using System.Text.Json;
+
 using Microsoft.Xna.Framework;
 
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
 
@@ -356,6 +359,237 @@ public sealed class DreadHallucinationTests
         Assert.Equal(0, allocated);
     }
 
+    [Theory]
+    [InlineData(79f, ZoneKind.Dark)]
+    [InlineData(100f, ZoneKind.Safe)]
+    public void BelowThresholdOrInASafeZoneNoVariantSpawns(float dread, ZoneKind kind)
+    {
+        CreatePlayer(dread: dread, kind, lanternLit: false);
+
+        int highest = 0;
+
+        for (int i = 0; i < 60 * 60; i++)
+        {
+            _system.Update(FrameTime);
+            highest = Math.Max(highest, _system.ActiveVariantCount);
+        }
+
+        Assert.Equal(0, highest);
+    }
+
+    [Fact]
+    public void TerrifiedDarkZoneSpawnsAtMostOneVariantAtATime()
+    {
+        CreatePlayer(dread: 100f, ZoneKind.Dark, lanternLit: false, lightRadius: 160f);
+
+        int highest = 0;
+
+        for (int i = 0; i < 60 * 40; i++)
+        {
+            _system.Update(FrameTime);
+            highest = Math.Max(highest, _system.ActiveVariantCount);
+            Assert.True(_system.ActiveVariantCount <= DreadHallucinationSystem.MaxActiveVariants);
+        }
+
+        Assert.InRange(highest, 1, DreadHallucinationSystem.MaxActiveVariants);
+    }
+
+    [Fact]
+    public void SameSeedProducesTheSameVariantSequenceAndPositions()
+    {
+        List<VariantSnapshot> first = RunVariantScenario(0x1234_5678u, new Vector2(500f, 0f));
+        List<VariantSnapshot> second = RunVariantScenario(0x1234_5678u, new Vector2(500f, 0f));
+
+        Assert.NotEmpty(first);
+        Assert.Equal(first, second);
+    }
+
+    [Theory]
+    [InlineData(HallucinationVariantKind.FalseLoot)]
+    [InlineData(HallucinationVariantKind.MimicShade)]
+    [InlineData(HallucinationVariantKind.WhisperHint)]
+    public void LanternLightVanishesAVariantImmediately(HallucinationVariantKind kind)
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: true, lightRadius: 200f);
+        int variant = CreateVariant(player, kind, new Vector2(100f, 0f));
+
+        _system.Update(FrameTime);
+
+        Assert.False(_entities.IsAlive(variant));
+        Assert.Equal(0, _system.ActiveVariantCount);
+    }
+
+    [Theory]
+    [InlineData(HallucinationVariantKind.FalseLoot)]
+    [InlineData(HallucinationVariantKind.MimicShade)]
+    [InlineData(HallucinationVariantKind.WhisperHint)]
+    public void UnlitLanternKeepsAVariantOutsideTheLightAlive(HallucinationVariantKind kind)
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 200f);
+        int variant = CreateVariant(player, kind, new Vector2(500f, 0f));
+
+        _system.Update(FrameTime);
+
+        Assert.True(_entities.IsAlive(variant));
+        HallucinationVariantComponent component = _entities.GetPool<HallucinationVariantComponent>().Get(variant);
+        Assert.False(component.IsDissolving);
+    }
+
+    [Theory]
+    [InlineData(HallucinationVariantKind.FalseLoot)]
+    [InlineData(HallucinationVariantKind.MimicShade)]
+    [InlineData(HallucinationVariantKind.WhisperHint)]
+    public void CampfireCalmBelowThresholdVanishesAVariantImmediately(HallucinationVariantKind kind)
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 200f);
+        int variant = CreateVariant(player, kind, new Vector2(500f, 0f));
+
+        _system.Update(FrameTime);
+        Assert.True(_entities.IsAlive(variant));
+
+        // CampfireSystem clears Dread to zero before publishing CampfireRestedEvent.
+        _entities.GetPool<StatsComponent>().Get(player).CurrentDread = 0f;
+        _system.Update(FrameTime);
+
+        Assert.False(_entities.IsAlive(variant));
+        Assert.Equal(0, _system.ActiveVariantCount);
+    }
+
+    [Fact]
+    public void FalseLootDissolvesWhenThePlayerApproaches()
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 200f);
+        int variant = CreateVariant(player, HallucinationVariantKind.FalseLoot, new Vector2(500f, 0f));
+
+        _system.Update(FrameTime);
+        Assert.False(_entities.GetPool<HallucinationVariantComponent>().Get(variant).IsDissolving);
+
+        _entities.GetPool<TransformComponent>().Get(player).Position = new Vector2(
+            500f - (DreadHallucinationSystem.FalseLootApproachRadius * 0.5f),
+            0f);
+        _system.Update(FrameTime);
+
+        Assert.True(_entities.GetPool<HallucinationVariantComponent>().Get(variant).IsDissolving);
+
+        Step(DreadHallucinationSystem.VariantDissolveSeconds + 0.2f);
+        Assert.False(_entities.IsAlive(variant));
+    }
+
+    [Fact]
+    public void MimicShadeMirrorsOwnerMovementAndIsInert()
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 200f);
+        _entities.GetPool<VelocityComponent>().Get(player).Velocity = new Vector2(120f, -60f);
+        int variant = CreateVariant(player, HallucinationVariantKind.MimicShade, new Vector2(600f, 400f));
+
+        _system.Update(FrameTime);
+
+        Assert.Equal(
+            new Vector2(120f, -60f),
+            _entities.GetPool<VelocityComponent>().Get(variant).Velocity);
+        Assert.False(_entities.GetPool<ColliderComponent>().Get(variant).IsSolid);
+        Assert.False(_entities.HasComponent<WorldDropComponent>(variant));
+        Assert.False(_entities.HasComponent<StatsComponent>(variant));
+        Assert.False(_entities.HasComponent<FactionComponent>(variant));
+        Assert.False(_entities.HasComponent<AIComponent>(variant));
+    }
+
+    [Fact]
+    public void WhisperHintPointsTowardTheNearestPortal()
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 200f);
+        int portal = _entities.CreateEntity();
+        _entities.AddComponent(portal, new TransformComponent(new Vector2(500f, 0f)));
+        _entities.AddComponent(portal, new ZonePortalComponent("NextZone", "default"));
+        int variant = CreateVariant(player, HallucinationVariantKind.WhisperHint, new Vector2(80f, 0f));
+
+        _system.Update(FrameTime);
+
+        Vector2 velocity = _entities.GetPool<VelocityComponent>().Get(variant).Velocity;
+        Assert.True(velocity.X > 0f);
+        Assert.Equal(0f, velocity.Y, precision: 3);
+        Assert.True(_entities.IsAlive(variant));
+    }
+
+    [Fact]
+    public void VariantsNeverGrantLootExperienceOrQuestsAndNeverBlockCollisions()
+    {
+        List<ItemCollectedEvent> items = new();
+        List<ExperienceRequestedEvent> experience = new();
+        List<QuestCompletedEvent> quests = new();
+        _events.Subscribe<ItemCollectedEvent>(items.Add);
+        _events.Subscribe<ExperienceRequestedEvent>(experience.Add);
+        _events.Subscribe<QuestCompletedEvent>(quests.Add);
+        int player = CreatePlayer(dread: 100f, ZoneKind.Dark, lanternLit: false, lightRadius: 160f);
+
+        Step(60f);
+
+        Assert.Empty(items);
+        Assert.Empty(experience);
+        Assert.Empty(quests);
+        Assert.Equal(0, _entities.GetPool<WorldDropComponent>().Count);
+
+        ReadOnlySpan<int> alive = _entities.GetPool<HallucinationVariantComponent>().Entities;
+
+        for (int i = 0; i < alive.Length; i++)
+        {
+            int variant = alive[i];
+            Assert.False(_entities.GetPool<ColliderComponent>().Get(variant).IsSolid);
+            Assert.False(_entities.HasComponent<WorldDropComponent>(variant));
+        }
+    }
+
+    [Fact]
+    public void VariantUpdatesAllocateNothing()
+    {
+        int player = CreatePlayer(dread: 95f, ZoneKind.Dark, lanternLit: false, lightRadius: 160f);
+        CreateVariant(player, HallucinationVariantKind.FalseLoot, new Vector2(500f, 0f), lifetime: 100f);
+        CreateVariant(player, HallucinationVariantKind.MimicShade, new Vector2(600f, 0f), lifetime: 100f);
+        CreateVariant(player, HallucinationVariantKind.WhisperHint, new Vector2(700f, 0f), lifetime: 100f);
+
+        ref HallucinationComponent hallucination = ref _entities.GetPool<HallucinationComponent>().Get(player);
+        hallucination.IsHallucinating = true;
+        hallucination.PhantomSoundTimer = 1000f;
+        hallucination.StalkerSpawnTimer = 1000f;
+        hallucination.VariantSpawnTimer = 1000f;
+
+        for (int i = 0; i < 10; i++)
+        {
+            _system.Update(FrameTime);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int i = 0; i < 60; i++)
+        {
+            _system.Update(FrameTime);
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void EveryVariantHasLocalizedAuthoredNameAndFlavorInBothLanguages()
+    {
+        Dictionary<string, string> english = LoadLocalization("en");
+        Dictionary<string, string> polish = LoadLocalization("pl");
+
+        for (int i = 0; i < HallucinationVariantCatalog.VariantCount; i++)
+        {
+            HallucinationVariantDefinition definition = HallucinationVariantCatalog.Get((HallucinationVariantKind)i);
+
+            Assert.True(english.TryGetValue(definition.NameKey, out string? enName), definition.NameKey);
+            Assert.True(english.TryGetValue(definition.FlavorKey, out string? enFlavor), definition.FlavorKey);
+            Assert.True(polish.TryGetValue(definition.NameKey, out string? plName), definition.NameKey);
+            Assert.True(polish.TryGetValue(definition.FlavorKey, out string? plFlavor), definition.FlavorKey);
+            Assert.False(string.IsNullOrWhiteSpace(enName));
+            Assert.False(string.IsNullOrWhiteSpace(plName));
+            Assert.True(CountSentences(enFlavor!) >= 2, definition.FlavorKey);
+            Assert.True(CountSentences(plFlavor!) >= 2, definition.FlavorKey);
+        }
+    }
+
     private static Scenario RunScenario(uint seed)
     {
         EntityManager entities = new();
@@ -480,6 +714,100 @@ public sealed class DreadHallucinationTests
             _system.Update(FrameTime);
         }
     }
+
+    private int CreateVariant(
+        int owner,
+        HallucinationVariantKind kind,
+        Vector2 position,
+        float lifetime = 10f)
+    {
+        int variant = _entities.CreateEntity();
+
+        _entities.AddComponent(variant, new TransformComponent(position));
+        _entities.AddComponent(variant, new VelocityComponent(0f));
+        _entities.AddComponent(variant, new ColliderComponent(
+            (int)DreadHallucinationSystem.PhantomColliderSize,
+            (int)DreadHallucinationSystem.PhantomColliderSize,
+            isSolid: false));
+        _entities.AddComponent(variant, new SpriteComponent(HallucinationVariantCatalog.Get(kind).SpriteKey));
+        _entities.AddComponent(variant, new HallucinationVariantComponent(owner, kind, lifetime));
+
+        return variant;
+    }
+
+    private static List<VariantSnapshot> RunVariantScenario(uint seed, Vector2 portalPosition)
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        DreadHallucinationSystem system = new(entities, events);
+        CreatePlayer(
+            entities,
+            dread: 95f,
+            ZoneKind.Dark,
+            lanternLit: false,
+            lightRadius: 160f,
+            position: Vector2.Zero,
+            seed: seed);
+
+        int portal = entities.CreateEntity();
+        entities.AddComponent(portal, new TransformComponent(portalPosition));
+        entities.AddComponent(portal, new ZonePortalComponent("NextZone", "default"));
+
+        List<VariantSnapshot> snapshots = new();
+        HashSet<int> seen = new();
+        ComponentPool<HallucinationVariantComponent> variants = entities.GetPool<HallucinationVariantComponent>();
+        ComponentPool<TransformComponent> transforms = entities.GetPool<TransformComponent>();
+
+        for (int frame = 0; frame < 30 * 60; frame++)
+        {
+            system.Update(FrameTime);
+            ReadOnlySpan<int> active = variants.Entities;
+
+            for (int i = 0; i < active.Length; i++)
+            {
+                if (seen.Add(active[i]))
+                {
+                    snapshots.Add(new VariantSnapshot(
+                        variants.Get(active[i]).Kind,
+                        transforms.Get(active[i]).Position,
+                        frame));
+                }
+            }
+        }
+
+        return snapshots;
+    }
+
+    private static Dictionary<string, string> LoadLocalization(string language)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Data", "Localization", language + ".json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        Dictionary<string, string> strings = new(StringComparer.Ordinal);
+
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            strings[property.Name] = property.Value.GetString() ?? string.Empty;
+        }
+
+        return strings;
+    }
+
+    private static int CountSentences(string text)
+    {
+        int count = 0;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] is '.' or '!' or '?')
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private readonly record struct VariantSnapshot(HallucinationVariantKind Kind, Vector2 Position, int Frame);
 
     private readonly record struct CueSnapshot(string CueKey, float Pitch, Vector2 Position);
 
