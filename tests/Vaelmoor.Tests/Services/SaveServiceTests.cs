@@ -215,6 +215,83 @@ public sealed class SaveServiceTests : IDisposable
     }
 
     [Fact]
+    public void PersonalRecordsUpdateOnlyOnImprovementAndRoundTrip()
+    {
+        int player = CreatePlayer();
+        _service.ActiveSlotId = "records-slot";
+
+        Assert.True(_service.RecordRunOutcome(player, "Vanguard", 120f, 10, 1, out PersonalRecordUpdate first));
+        Assert.True(first.AnyImproved);
+        Assert.True(first.NewBestTime);
+        Assert.True(first.NewMostKills);
+        Assert.True(first.NewHighestCycle);
+
+        // Slower, fewer kills and a lower cycle must not replace any record.
+        Assert.False(_service.RecordRunOutcome(player, "Vanguard", 150f, 5, 0, out PersonalRecordUpdate worse));
+        Assert.False(worse.AnyImproved);
+        PersonalRecordSaveData afterWorse = Assert.IsType<PersonalRecordSaveData>(PersonalRecordRules.Find(_service.PersonalRecords, "Vanguard"));
+        Assert.Equal(120f, afterWorse.BestTimeSeconds, 3);
+        Assert.Equal(10, afterWorse.MostKills);
+        Assert.Equal(1, afterWorse.HighestNewGamePlusCycle);
+
+        Assert.True(_service.RecordRunOutcome(player, "Vanguard", 90f, 14, 2, out PersonalRecordUpdate second));
+        Assert.True(second.NewBestTime);
+        Assert.True(second.NewMostKills);
+        Assert.True(second.NewHighestCycle);
+
+        // A partial improvement updates only the improved field.
+        Assert.True(_service.RecordRunOutcome(player, "Vanguard", 80f, 14, 1, out PersonalRecordUpdate partial));
+        Assert.True(partial.NewBestTime);
+        Assert.False(partial.NewMostKills);
+        Assert.False(partial.NewHighestCycle);
+        Assert.True(partial.AnyImproved);
+
+        // Records are stored per class inside the same slot.
+        Assert.True(_service.RecordRunOutcome(player, "Stalker", 200f, 7, 0, out _));
+
+        SaveData data = Assert.IsType<SaveData>(_service.LoadSlot("records-slot"));
+        PersonalRecordSaveData vanguard = Assert.IsType<PersonalRecordSaveData>(PersonalRecordRules.Find(data.ClassRecords, "Vanguard"));
+        Assert.Equal(80f, vanguard.BestTimeSeconds, 3);
+        Assert.Equal(14, vanguard.MostKills);
+        Assert.Equal(2, vanguard.HighestNewGamePlusCycle);
+        PersonalRecordSaveData stalker = Assert.IsType<PersonalRecordSaveData>(PersonalRecordRules.Find(data.ClassRecords, "Stalker"));
+        Assert.Equal(200f, stalker.BestTimeSeconds, 3);
+        Assert.Equal(7, stalker.MostKills);
+        Assert.Equal(0, stalker.HighestNewGamePlusCycle);
+    }
+
+    [Fact]
+    public void PersonalRecordsAreMigrationSafeAndRoundTripThroughApplyAndCapture()
+    {
+        Directory.CreateDirectory(_saveDirectory);
+        File.WriteAllText(_service.SaveFilePath, "{ \"version\": 1, \"classId\": \"Vanguard\", \"level\": 3 }");
+
+        SaveData legacy = Assert.IsType<SaveData>(_service.Load());
+        Assert.NotNull(legacy.ClassRecords);
+        Assert.Empty(legacy.ClassRecords);
+
+        int player = CreatePlayer();
+        Assert.True(_service.Apply(player, legacy));
+        Assert.Empty(_service.PersonalRecords);
+        string slotId = _service.ActiveSlotId;
+        Assert.False(string.IsNullOrWhiteSpace(slotId));
+        Assert.True(_service.RecordRunOutcome(player, "Vanguard", 60f, 8, 1, out _));
+
+        SaveData captured = Assert.IsType<SaveData>(_service.Capture(player));
+        PersonalRecordSaveData capturedRecord = Assert.IsType<PersonalRecordSaveData>(PersonalRecordRules.Find(captured.ClassRecords, "Vanguard"));
+        Assert.Equal(60f, capturedRecord.BestTimeSeconds, 3);
+        Assert.Equal(8, capturedRecord.MostKills);
+        Assert.Equal(1, capturedRecord.HighestNewGamePlusCycle);
+
+        SaveData reloaded = Assert.IsType<SaveData>(_service.LoadSlot(slotId));
+        Assert.True(_service.Apply(player, reloaded));
+        PersonalRecordSaveData applied = Assert.IsType<PersonalRecordSaveData>(PersonalRecordRules.Find(_service.PersonalRecords, "Vanguard"));
+        Assert.Equal(60f, applied.BestTimeSeconds, 3);
+        Assert.Equal(8, applied.MostKills);
+        Assert.Equal(1, applied.HighestNewGamePlusCycle);
+    }
+
+    [Fact]
     public void LoadReturnsNullWithoutASaveFile()
     {
         Assert.Null(_service.Load());

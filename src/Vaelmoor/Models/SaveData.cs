@@ -45,6 +45,22 @@ public sealed class ActiveQuestSaveData
     public int[] ObjectiveProgress { get; set; } = Array.Empty<int>();
 }
 
+/// <summary>Best personal records of one class inside a save slot (T26.5).</summary>
+public sealed class PersonalRecordSaveData
+{
+    /// <summary>Data-driven class id these records belong to, for example <c>Vanguard</c>.</summary>
+    public string ClassId { get; set; } = string.Empty;
+
+    /// <summary>Fastest completed or ended run in seconds; zero when no time was recorded.</summary>
+    public float BestTimeSeconds { get; set; }
+
+    /// <summary>Highest enemies slain in a single run.</summary>
+    public int MostKills { get; set; }
+
+    /// <summary>Highest Ashen Pilgrimage cycle reached.</summary>
+    public int HighestNewGamePlusCycle { get; set; }
+}
+
 /// <summary>
 /// Serializable save game of one player (T5.3). Pure data transfer object: it holds no gameplay rules and no
 /// references to ECS entities, so <see cref="Services.SaveService"/> can write it with <c>System.Text.Json</c>.
@@ -236,6 +252,9 @@ public sealed class SaveData
 
     /// <summary>True once the first-run opening sequence was finished or skipped (T24.1); old saves load it as false.</summary>
     public bool IntroSeen { get; set; }
+
+    /// <summary>Personal records keyed by class id inside this save slot (T26.5); old saves load it as empty.</summary>
+    public Dictionary<string, PersonalRecordSaveData> ClassRecords { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 

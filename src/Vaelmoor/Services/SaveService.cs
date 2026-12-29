@@ -154,6 +154,9 @@ public sealed class SaveService : IDisposable
     /// <summary>Identifier of the save slot that is currently being played (T14.2).</summary>
     public string ActiveSlotId { get; set; } = string.Empty;
 
+    /// <summary>Personal records of this slot keyed by class id (T26.5), loaded with the slot and written on save.</summary>
+    public Dictionary<string, PersonalRecordSaveData> PersonalRecords { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Directory that holds the save files.</summary>
     public string SaveDirectory { get; }
 
@@ -336,6 +339,7 @@ public sealed class SaveService : IDisposable
             _telemetry.CopyZoneTimes(data.ZoneTimeSeconds);
         }
 
+        PersonalRecordRules.CopyTo(data.ClassRecords, PersonalRecords);
         return data;
     }
 
@@ -360,6 +364,39 @@ public sealed class SaveService : IDisposable
 
         data.SlotId = ActiveSlotId;
         return Save(data);
+    }
+
+    /// <summary>
+    /// Compares a finished run against the personal records of its class and writes the slot only when a record
+    /// improved (T26.5). The best time is the lowest positive run time, most kills and highest NG+ cycle beat the
+    /// stored values. Returns <see langword="false"/> when no record changed or the file could not be written.
+    /// </summary>
+    public bool RecordRunOutcome(
+        int playerId,
+        string classId,
+        float timeSeconds,
+        int kills,
+        int newGamePlusCycle,
+        out PersonalRecordUpdate update)
+    {
+        update = PersonalRecordRules.Update(PersonalRecords, classId, timeSeconds, kills, newGamePlusCycle);
+
+        if (!update.AnyImproved)
+        {
+            return false;
+        }
+
+        SaveData? snapshot = !string.IsNullOrWhiteSpace(ActiveSlotId) ? LoadSlot(ActiveSlotId) : null;
+        snapshot ??= Capture(playerId);
+
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        snapshot.ClassRecords ??= new Dictionary<string, PersonalRecordSaveData>(StringComparer.OrdinalIgnoreCase);
+        PersonalRecordRules.MergeInto(snapshot.ClassRecords, PersonalRecords);
+        return Save(snapshot);
     }
 
     /// <summary>Writes a snapshot to the slot. Creates the save directory when it is missing.</summary>
@@ -797,6 +834,7 @@ public sealed class SaveService : IDisposable
         NewGamePlusCycle = Math.Max(data.NewGamePlusCycle, 0);
         AscensionTier = VowCatalog.ClampTier(data.AscensionTier);
         ActiveVowIds = CopyVowIds(data.ActiveVowIds);
+        PersonalRecordRules.CopyTo(PersonalRecords, data.ClassRecords);
         OnboardingStep = Math.Clamp(data.OnboardingStep, 0, Vaelmoor.UI.OnboardingDirector.CompletedStepIndex);
 
         // Saves that predate the opening flag but already moved past the first hint keep it from replaying (T24.1).
@@ -898,6 +936,8 @@ public sealed class SaveService : IDisposable
             EcologyRunSeed = unchecked(current.EcologyRunSeed + 1),
         };
 
+        PersonalRecordRules.CopyTo(next.ClassRecords, current.ClassRecords);
+        PersonalRecordRules.MergeInto(next.ClassRecords, PersonalRecords);
         NewGamePlusCycle = nextCycle;
         AscensionTier = ascensionTier;
         ActiveVowIds = CopyVowIds(ascensionVowIds);

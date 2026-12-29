@@ -253,6 +253,24 @@ public sealed class HudRenderer : IDisposable
     private string _victoryFlagsLine = string.Empty;
     private string _victoryEndingTitle = string.Empty;
     private string _victoryEndingSummary = string.Empty;
+    private string _summaryTimeLabel = string.Empty;
+    private string _summaryKillsLabel = string.Empty;
+    private string _summaryDamageDealtLabel = string.Empty;
+    private string _summaryDamageTakenLabel = string.Empty;
+    private string _summaryGoldLabel = string.Empty;
+    private string _summaryVowsLabel = string.Empty;
+    private string _summaryVowsNoneLabel = string.Empty;
+    private string _summaryCycleLabel = string.Empty;
+    private string _summaryZoneLabel = string.Empty;
+    private string _summaryBestTimeLabel = string.Empty;
+    private string _summaryMostKillsLabel = string.Empty;
+    private string _summaryHighestCycleLabel = string.Empty;
+    private string _summaryNewRecordLabel = string.Empty;
+    private readonly List<string> _gameOverSummaryLines = new();
+    private readonly List<string> _victorySummaryLines = new();
+    private RunSummary? _runSummary;
+    private PersonalRecordSaveData? _runRecord;
+    private PersonalRecordUpdate _runRecordUpdate;
 
     private int _victoryCycle;
     private int _victoryEnemies;
@@ -1148,8 +1166,15 @@ public sealed class HudRenderer : IDisposable
         BeginUiBatch(out Point viewport);
 
         int widest = Math.Max(MeasureTextWidth(_gameOverTitleLabel), MeasureTextWidth(_gameOverRespawnLabel));
+        int summaryLines = _gameOverSummaryLines.Count;
+
+        for (int i = 0; i < summaryLines; i++)
+        {
+            widest = Math.Max(widest, MeasureTextWidth(_gameOverSummaryLines[i]));
+        }
+
         int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(260));
-        int panelHeight = (PanelPadding * 2) + (LineHeight * 3) + ScaleUi(8);
+        int panelHeight = (PanelPadding * 2) + (LineHeight * (3 + summaryLines)) + ScaleUi(12);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
         _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), GetVeilColor());
@@ -1162,7 +1187,14 @@ public sealed class HudRenderer : IDisposable
         int x = DrawText(_gameOverXpLostLabel, panel.X + PanelPadding, y, _hintColor);
         DrawNumber(lostXp, x + ScaleUi(6), y, _labelColor);
 
-        y += LineHeight;
+        for (int i = 0; i < summaryLines; i++)
+        {
+            y += LineHeight;
+            string line = _gameOverSummaryLines[i];
+            DrawText(line, panel.X + ((panelWidth - MeasureTextWidth(line)) / 2), y, _labelColor);
+        }
+
+        y += LineHeight + ScaleUi(4);
         DrawText(_gameOverRespawnLabel, panel.X + ((panelWidth - MeasureTextWidth(_gameOverRespawnLabel)) / 2), y, _labelColor);
 
         _spriteBatch.End();
@@ -1191,9 +1223,16 @@ public sealed class HudRenderer : IDisposable
         widest = Math.Max(widest, MeasureTextWidth(_victoryActionNewGamePlusLabel));
         widest = Math.Max(widest, MeasureTextWidth(_victoryActionMenuLabel));
 
+        int summaryLines = _victorySummaryLines.Count;
+
+        for (int i = 0; i < summaryLines; i++)
+        {
+            widest = Math.Max(widest, MeasureTextWidth(_victorySummaryLines[i]));
+        }
+
         int panelWidth = Math.Max(widest + (PanelPadding * 2), ScaleUi(360));
         int endingLines = _victoryEndingTitle.Length > 0 ? 2 : 0;
-        int panelHeight = (PanelPadding * 2) + (LineHeight * (13 + endingLines)) + ScaleUi(16);
+        int panelHeight = (PanelPadding * 2) + (LineHeight * (13 + endingLines + summaryLines)) + ScaleUi(16);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
         _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), GetVeilColor());
@@ -1228,12 +1267,32 @@ public sealed class HudRenderer : IDisposable
         DrawText(_victoryBranchesLine, panel.X + PanelPadding, y, _labelColor);
         y += LineHeight;
         DrawText(_victoryFlagsLine, panel.X + PanelPadding, y, _labelColor);
+
+        for (int i = 0; i < summaryLines; i++)
+        {
+            y += LineHeight;
+            string line = _victorySummaryLines[i];
+            DrawText(line, panel.X + ((panelWidth - MeasureTextWidth(line)) / 2), y, _labelColor);
+        }
+
         y += LineHeight + ScaleUi(8);
         DrawVictoryAction(panel, panelWidth, y, VictoryActionNewGamePlus, _victoryActionNewGamePlusLabel);
         y += LineHeight + ScaleUi(4);
         DrawVictoryAction(panel, panelWidth, y, VictoryActionReturnToMenu, _victoryActionMenuLabel);
 
         _spriteBatch.End();
+    }
+
+    /// <summary>
+    /// Sets the post-run summary shown by the death or victory screen (T26.5). The lines are formatted once here,
+    /// so <see cref="DrawGameOver"/> and <see cref="DrawVictory"/> still allocate nothing.
+    /// </summary>
+    public void SetRunSummary(RunSummary summary, PersonalRecordSaveData? record, PersonalRecordUpdate recordUpdate)
+    {
+        _runSummary = summary ?? throw new ArgumentNullException(nameof(summary));
+        _runRecord = record;
+        _runRecordUpdate = recordUpdate;
+        RebuildRunSummaryLines();
     }
 
     /// <summary>
@@ -1359,6 +1418,170 @@ public sealed class HudRenderer : IDisposable
 
         _victoryEndingTitle = string.Empty;
         _victoryEndingSummary = string.Empty;
+    }
+
+    private void RebuildRunSummaryLines()
+    {
+        _gameOverSummaryLines.Clear();
+        _victorySummaryLines.Clear();
+
+        if (_runSummary is null)
+        {
+            return;
+        }
+
+        RunSummary summary = _runSummary;
+        List<string> target = summary.IsVictory ? _victorySummaryLines : _gameOverSummaryLines;
+
+        if (!summary.IsVictory)
+        {
+            target.Add(_summaryTimeLabel + ": " + FormatPlayTime(summary.PlayTimeSeconds));
+        }
+
+        target.Add(FormatKillsLine(summary));
+        target.Add(_summaryDamageDealtLabel + ": " + ((int)MathF.Round(summary.DamageDealt)).ToString(CultureInfo.InvariantCulture));
+
+        if (!summary.IsVictory)
+        {
+            target.Add(_summaryDamageTakenLabel + ": " + ((int)MathF.Round(summary.DamageTaken)).ToString(CultureInfo.InvariantCulture));
+        }
+
+        target.Add(_summaryGoldLabel + ": " + summary.GoldEarned.ToString(CultureInfo.InvariantCulture));
+        target.Add(_summaryVowsLabel + ": " + FormatActiveVows(summary));
+        target.Add(_summaryCycleLabel + ": " + summary.NewGamePlusCycle.ToString(CultureInfo.InvariantCulture));
+        target.Add(_summaryZoneLabel + ": " + FormatZoneReached(summary.ZoneReached));
+
+        PersonalRecordSaveData? record = _runRecord;
+
+        if (record is not null)
+        {
+            target.Add(_summaryBestTimeLabel + ": " + FormatRecordTime(record.BestTimeSeconds) + NewRecordSuffix(_runRecordUpdate.NewBestTime));
+            target.Add(_summaryMostKillsLabel + ": " + Math.Max(record.MostKills, 0).ToString(CultureInfo.InvariantCulture) + NewRecordSuffix(_runRecordUpdate.NewMostKills));
+            target.Add(_summaryHighestCycleLabel + ": " + Math.Max(record.HighestNewGamePlusCycle, 0).ToString(CultureInfo.InvariantCulture) + NewRecordSuffix(_runRecordUpdate.NewHighestCycle));
+        }
+
+        AddWrappedSummaryLine(target, _localization.Get(summary.ClosingLineKey));
+    }
+
+    private string NewRecordSuffix(bool improved)
+    {
+        return improved ? " (" + _summaryNewRecordLabel + ")" : string.Empty;
+    }
+
+    private static string FormatRecordTime(float seconds)
+    {
+        return float.IsFinite(seconds) && seconds > 0f ? FormatPlayTime(seconds) : "--:--";
+    }
+
+    private string FormatKillsLine(RunSummary summary)
+    {
+        StringBuilder builder = new();
+        builder.Append(_summaryKillsLabel);
+        builder.Append(": ");
+        builder.Append(Math.Max(summary.EnemiesSlain, 0).ToString(CultureInfo.InvariantCulture));
+        IReadOnlyList<EnemyKillCount> kills = summary.KillsByEnemy;
+
+        if (kills.Count == 0)
+        {
+            return builder.ToString();
+        }
+
+        List<EnemyKillCount> ranked = new(kills.Count);
+
+        for (int i = 0; i < kills.Count; i++)
+        {
+            if (kills[i].Count > 0)
+            {
+                ranked.Add(kills[i]);
+            }
+        }
+
+        if (ranked.Count == 0)
+        {
+            return builder.ToString();
+        }
+
+        ranked.Sort((left, right) => right.Count.CompareTo(left.Count));
+        builder.Append(" (");
+        int shown = Math.Min(ranked.Count, 3);
+
+        for (int i = 0; i < shown; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append(", ");
+            }
+
+            builder.Append(ranked[i].EnemyId);
+            builder.Append(' ');
+            builder.Append(ranked[i].Count.ToString(CultureInfo.InvariantCulture));
+        }
+
+        builder.Append(')');
+        return builder.ToString();
+    }
+
+    private string FormatActiveVows(RunSummary summary)
+    {
+        if (!summary.HasActiveVows)
+        {
+            return _summaryVowsNoneLabel;
+        }
+
+        StringBuilder builder = new();
+
+        for (int i = 0; i < summary.ActiveVows.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append(", ");
+            }
+
+            string vowId = summary.ActiveVows[i];
+            builder.Append(VowCatalog.TryGet(null, vowId, out VowDefinition vow)
+                ? _localization.Get(vow.NameKey)
+                : vowId);
+        }
+
+        return builder.ToString();
+    }
+
+    private string FormatZoneReached(string zoneId)
+    {
+        return string.IsNullOrWhiteSpace(zoneId) ? _summaryVowsNoneLabel : _localization.Get("zone." + zoneId);
+    }
+
+    private static void AddWrappedSummaryLine(List<string> target, string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        const int maxWidth = 520;
+        int lineStart = 0;
+        int lastSpace = -1;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == ' ')
+            {
+                lastSpace = i;
+            }
+
+            if (MeasureTextWidth(text.AsSpan(lineStart, i - lineStart + 1).ToString()) <= maxWidth || lastSpace <= lineStart)
+            {
+                continue;
+            }
+
+            target.Add(text.Substring(lineStart, lastSpace - lineStart));
+            lineStart = lastSpace + 1;
+        }
+
+        if (lineStart < text.Length)
+        {
+            target.Add(text.Substring(lineStart));
+        }
     }
 
     private void FormatVictoryLines()
@@ -1512,6 +1735,24 @@ public sealed class HudRenderer : IDisposable
         _victoryFlagsLabel = _localization.Get("ui.victory.worldFlags");
         _victoryActionNewGamePlusLabel = _localization.Get("ui.victory.action.newGamePlus");
         _victoryActionMenuLabel = _localization.Get("ui.victory.action.returnToMenu");
+        _summaryTimeLabel = _localization.Get("ui.runSummary.time");
+        _summaryKillsLabel = _localization.Get("ui.runSummary.kills");
+        _summaryDamageDealtLabel = _localization.Get("ui.runSummary.damageDealt");
+        _summaryDamageTakenLabel = _localization.Get("ui.runSummary.damageTaken");
+        _summaryGoldLabel = _localization.Get("ui.runSummary.gold");
+        _summaryVowsLabel = _localization.Get("ui.runSummary.vows");
+        _summaryVowsNoneLabel = _localization.Get("ui.runSummary.vowsNone");
+        _summaryCycleLabel = _localization.Get("ui.runSummary.cycle");
+        _summaryZoneLabel = _localization.Get("ui.runSummary.zone");
+        _summaryBestTimeLabel = _localization.Get("ui.runSummary.record.bestTime");
+        _summaryMostKillsLabel = _localization.Get("ui.runSummary.record.mostKills");
+        _summaryHighestCycleLabel = _localization.Get("ui.runSummary.record.highestCycle");
+        _summaryNewRecordLabel = _localization.Get("ui.runSummary.record.new");
+
+        if (_runSummary is not null)
+        {
+            RebuildRunSummaryLines();
+        }
 
         if (_hasVictoryData && _victoryEndingTitle.Length > 0)
         {

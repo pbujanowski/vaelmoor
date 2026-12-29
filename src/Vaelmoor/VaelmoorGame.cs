@@ -1286,6 +1286,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     {
         _camera.SnapTo(evt.DeathPosition);
         _camera.IsLocked = true;
+        PublishRunSummary(isVictory: false);
     }
 
     /// <summary>
@@ -1350,7 +1351,33 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// <summary>Freezes the world behind the victory summary screen when the campaign completes (T8.5).</summary>
     private void OnCampaignVictory(CampaignVictoryEvent evt)
     {
+        PublishRunSummary(isVictory: true);
         _states.SetState(GameState.Victory);
+    }
+
+    /// <summary>
+    /// Builds the post-run summary from telemetry, updates the personal records of the class and hands both to the
+    /// death or victory screen (T26.5). The record write happens only when a value improved.
+    /// </summary>
+    private void PublishRunSummary(bool isVictory)
+    {
+        ReadOnlySpan<int> players = _world.Entities.GetPool<PlayerTagComponent>().Entities;
+        int player = players.Length > 0 ? players[0] : EntityManager.InvalidEntity;
+        string classId = player != EntityManager.InvalidEntity
+            && _world.Entities.GetPool<StatsComponent>().TryGet(player, out StatsComponent stats)
+            && !string.IsNullOrWhiteSpace(stats.ClassId)
+                ? stats.ClassId!
+                : string.Empty;
+        RunSummary summary = RunSummary.FromTelemetry(_telemetry, classId, _save.ActiveSlotId, isVictory, _save.ActiveVowIds);
+        PersonalRecordUpdate update = default;
+
+        if (player != EntityManager.InvalidEntity && !string.IsNullOrWhiteSpace(classId))
+        {
+            _save.RecordRunOutcome(player, classId, summary.PlayTimeSeconds, summary.EnemiesSlain, summary.NewGamePlusCycle, out update);
+        }
+
+        PersonalRecordSaveData? record = PersonalRecordRules.Find(_save.PersonalRecords, classId);
+        _hud.SetRunSummary(summary, record, update);
     }
 
     /// <summary>Applies the victory summary choice: start the next Ashen Pilgrimage cycle or return to the menu (T8.5).</summary>

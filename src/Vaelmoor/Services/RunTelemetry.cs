@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 
 namespace Vaelmoor.Services;
 
@@ -31,6 +32,7 @@ public sealed class RunTelemetry : ISystem, IDisposable
     private readonly QuestService? _quests;
     private readonly List<int> _countedDeaths = new(InitialCountedCapacity);
     private readonly List<ZoneTimeRecord> _zoneTimes = new(4);
+    private readonly List<EnemyKillCount> _killsByEnemy = new(4);
     private readonly List<PlayerResourceRecord> _resources = new(1);
     private string _currentZoneId = string.Empty;
     private int _currentZoneIndex = -1;
@@ -110,6 +112,12 @@ public sealed class RunTelemetry : ISystem, IDisposable
 
     /// <summary>Zone ids seen during this run, in visit order.</summary>
     public int TrackedZoneCount => _zoneTimes.Count;
+
+    /// <summary>Last zone id visited during this run, or empty when no zone was entered (T26.5).</summary>
+    public string ZoneReached => _zoneTimes.Count > 0 ? _zoneTimes[_zoneTimes.Count - 1].ZoneId : string.Empty;
+
+    /// <summary>Kills grouped by enemy archetype id for this run (T26.5).</summary>
+    public IReadOnlyList<EnemyKillCount> KillsByEnemy => _killsByEnemy;
 
     /// <summary>Current Ashen Pilgrimage cycle; zero for the first run.</summary>
     public int NewGamePlusCycle { get; set; }
@@ -198,6 +206,7 @@ public sealed class RunTelemetry : ISystem, IDisposable
         GoldSpent = 0;
         HighestDread = 0f;
         _zoneTimes.Clear();
+        _killsByEnemy.Clear();
         _resources.Clear();
         _currentZoneId = string.Empty;
         _currentZoneIndex = -1;
@@ -258,6 +267,7 @@ public sealed class RunTelemetry : ISystem, IDisposable
             }
         }
 
+        _killsByEnemy.Clear();
         _resources.Clear();
         _victoryPublished = false;
         _countedDeaths.Clear();
@@ -305,6 +315,7 @@ public sealed class RunTelemetry : ISystem, IDisposable
         _events.Unsubscribe<ZoneChangedEvent>(OnZoneChanged);
         _countedDeaths.Clear();
         _zoneTimes.Clear();
+        _killsByEnemy.Clear();
         _resources.Clear();
     }
 
@@ -440,6 +451,10 @@ public sealed class RunTelemetry : ISystem, IDisposable
 
         _countedDeaths.Add(dead);
         EnemiesSlain++;
+        string enemyId = _stats.TryGet(dead, out StatsComponent deadStats) && !string.IsNullOrWhiteSpace(deadStats.ClassId)
+            ? deadStats.ClassId
+            : "Unknown";
+        RecordKill(enemyId);
 
         if (_bosses.Contains(dead))
         {
@@ -447,6 +462,20 @@ public sealed class RunTelemetry : ISystem, IDisposable
             // Boss death is only a world event (T11.6); the campaign ends through the quest turn-in path.
             _events.Publish(new BossDefeatedEvent(dead, evt.KillerId));
         }
+    }
+
+    private void RecordKill(string enemyId)
+    {
+        for (int i = 0; i < _killsByEnemy.Count; i++)
+        {
+            if (string.Equals(_killsByEnemy[i].EnemyId, enemyId, StringComparison.OrdinalIgnoreCase))
+            {
+                _killsByEnemy[i].Count++;
+                return;
+            }
+        }
+
+        _killsByEnemy.Add(new EnemyKillCount(enemyId) { Count = 1 });
     }
 
     private void OnHitDefended(HitDefendedEvent evt)
