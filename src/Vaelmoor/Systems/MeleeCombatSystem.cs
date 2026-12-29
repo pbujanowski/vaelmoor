@@ -93,6 +93,7 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<EliteAffixComponent> _affixes;
     private readonly BestiaryService? _bestiary;
     private readonly EntityManager _entities;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
@@ -138,6 +139,7 @@ public sealed class MeleeCombatSystem : ISystem
         _inventories = entities.GetPool<InventoryComponent>();
         _stealths = entities.GetPool<StealthComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _affixes = entities.GetPool<EliteAffixComponent>();
         _bestiary = bestiary;
         _entities = entities;
         _items = items;
@@ -426,6 +428,7 @@ public sealed class MeleeCombatSystem : ISystem
 
             if (_players.Contains(hit.TargetId))
             {
+                ApplyAffixLeech(hit.SourceId, hit.Amount);
                 _events.Publish(new PlayerDamagedEvent(hit.TargetId, hit.Amount, hit.HitDirection));
             }
 
@@ -436,6 +439,22 @@ public sealed class MeleeCombatSystem : ISystem
         }
 
         _pendingHits.Clear();
+    }
+
+    /// <summary>Heals a Leeching elite attacker for a capped fraction of the damage it just landed (T26.1).</summary>
+    private void ApplyAffixLeech(int attacker, float damage)
+    {
+        if (!_affixes.TryGet(attacker, out EliteAffixComponent affix) || !_stats.TryGet(attacker, out StatsComponent attackerStats))
+        {
+            return;
+        }
+
+        float heal = AffixLoader.ComputeLeechHeal(damage, attackerStats.MaxHealth, in affix);
+
+        if (heal > 0f && attackerStats.CurrentHealth > 0f)
+        {
+            attackerStats.CurrentHealth = MathF.Min(attackerStats.CurrentHealth + heal, attackerStats.MaxHealth);
+        }
     }
 
     private float CalculateDamage(int attacker)

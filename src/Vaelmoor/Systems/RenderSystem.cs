@@ -151,6 +151,7 @@ public sealed class RenderSystem : IDisposable
     private readonly ComponentPool<VisualTransformComponent> _visuals;
     private readonly ComponentPool<EquipmentComponent> _equipment;
     private readonly ComponentPool<NPCComponent> _npcs;
+    private readonly ComponentPool<EliteAffixComponent> _affixes;
     private readonly ComponentPool<CampfireComponent> _campfires;
     private readonly ComponentPool<WorldPropComponent> _worldProps;
     private readonly ComponentPool<WorldDropComponent> _worldDrops;
@@ -263,6 +264,7 @@ public sealed class RenderSystem : IDisposable
         _visuals = entities.GetPool<VisualTransformComponent>();
         _equipment = entities.GetPool<EquipmentComponent>();
         _npcs = entities.GetPool<NPCComponent>();
+        _affixes = entities.GetPool<EliteAffixComponent>();
         _campfires = entities.GetPool<CampfireComponent>();
         _worldProps = entities.GetPool<WorldPropComponent>();
         _worldDrops = entities.GetPool<WorldDropComponent>();
@@ -2041,6 +2043,35 @@ public sealed class RenderSystem : IDisposable
             _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, pillWidth, pillHeight), new Color(18, 16, 22, 191));
             int textY = pillY + 3;
             HudRenderer.DrawOverlayText(_spriteBatch, _pixel, name, pillX + 8, textY, new Color(207, 198, 180));
+        }
+
+        // Affixed elite nameplates: a tinted pill names the affix within nameplate range (T26.1).
+        ReadOnlySpan<int> affixed = _affixes.Entities;
+        for (int i = 0; i < affixed.Length; i++)
+        {
+            int entity = affixed[i];
+            if (!_transforms.Contains(entity))
+            {
+                continue;
+            }
+
+            Vector2 pos = _transforms.Get(entity).Position;
+            if (Vector2.Distance(playerPosition, pos) > NameplateRange)
+            {
+                continue;
+            }
+
+            EliteAffixComponent affix = _affixes.Get(entity);
+            Vector2 screen = WorldToScreen(new Vector2(pos.X, pos.Y - NameplateYOffset), _camera);
+            string name = _localization?.Get(affix.NameKey) ?? affix.NameKey;
+            int nameWidth = HudRenderer.MeasureTextWidth(name);
+            int pillWidth = nameWidth + 16;
+            int pillHeight = HudRenderer.ScaledGlyphHeight + 6;
+            int pillX = (int)MathF.Round(screen.X - pillWidth * 0.5f);
+            int pillY = (int)MathF.Round(screen.Y - pillHeight * 0.5f);
+            _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, pillWidth, pillHeight), new Color(18, 16, 22, 210));
+            _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, 3, pillHeight), affix.Tint);
+            HudRenderer.DrawOverlayText(_spriteBatch, _pixel, name, pillX + 8, pillY + 3, affix.Tint);
         }
 
         // Interaction badge

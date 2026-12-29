@@ -1041,7 +1041,8 @@ public static class ZoneLoaderService
         bool allowBoss = true,
         VowEffects vowEffects = default,
         bool ecologyShiftActive = false,
-        QuestService? quests = null)
+        QuestService? quests = null,
+        IReadOnlyDictionary<string, EliteAffixDefinition>? eliteAffixes = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(zone);
@@ -1164,7 +1165,7 @@ public static class ZoneLoaderService
             }
         }
 
-        MarkElites(entities, spawnedEnemies, rng);
+        MarkElites(entities, spawnedEnemies, rng, eliteAffixes ?? AffixLoader.Shipped);
 
         return new ZoneSpawnResult(
             wallCount,
@@ -1255,8 +1256,13 @@ public static class ZoneLoaderService
         return candidates;
     }
 
-    /// <summary>Flags one or two spawned enemies of a hostile zone as elites (T8.4).</summary>
-    private static void MarkElites(EntityManager entities, List<int> spawnedEnemies, Random rng)
+    /// <summary>Flags one or two spawned enemies of a hostile zone as elites (T8.4) and rolls one authored
+    /// affix for each elite (T26.1). The boss is never in <paramref name="spawnedEnemies"/>.</summary>
+    private static void MarkElites(
+        EntityManager entities,
+        List<int> spawnedEnemies,
+        Random rng,
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes)
     {
         if (spawnedEnemies.Count == 0)
         {
@@ -1265,14 +1271,87 @@ public static class ZoneLoaderService
 
         int eliteCount = spawnedEnemies.Count == 1 ? 1 : 1 + rng.Next(2);
         eliteCount = Math.Min(eliteCount, spawnedEnemies.Count);
+        int marked = 0;
 
-        for (int i = 0; i < eliteCount; i++)
+        while (marked < eliteCount && spawnedEnemies.Count > 0)
         {
             int pick = rng.Next(spawnedEnemies.Count);
-            DataLoader.MakeElite(entities, spawnedEnemies[pick]);
+            int eliteId = spawnedEnemies[pick];
             spawnedEnemies[pick] = spawnedEnemies[^1];
             spawnedEnemies.RemoveAt(spawnedEnemies.Count - 1);
+            bool hasAi = entities.GetPool<AIComponent>().Contains(eliteId);
+            EnemyRole role = hasAi ? entities.GetPool<AIComponent>().Get(eliteId).Role : EnemyRole.Boss;
+
+            if (role == EnemyRole.Boss || entities.GetPool<BossComponent>().Contains(eliteId))
+            {
+                continue;
+            }
+
+            EliteAffixDefinition? affix = SelectAffix(role, affixes, rng);
+            DataLoader.MakeElite(entities, eliteId, affix);
+            marked++;
         }
+    }
+
+    /// <summary>
+    /// Deterministically picks at most one affix for an elite of <paramref name="role"/>: affixes are sorted by
+    /// id, filtered by role, and rolled by weighted <see cref="EliteAffixDefinition.Chance"/>. Bosses and roles
+    /// with no matching affix return <c>null</c>. Called only at spawn time.
+    /// </summary>
+    public static EliteAffixDefinition? SelectAffix(
+        EnemyRole role,
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes,
+        Random rng)
+    {
+        ArgumentNullException.ThrowIfNull(affixes);
+        ArgumentNullException.ThrowIfNull(rng);
+
+        if (role == EnemyRole.Boss || affixes.Count == 0)
+        {
+            return null;
+        }
+
+        List<EliteAffixDefinition> eligible = new(affixes.Count);
+
+        foreach (EliteAffixDefinition affix in affixes.Values)
+        {
+            if (affix is null
+                || !(affix.Chance > 0f)
+                || !affix.Tags.Contains(AffixLoader.EliteTag, StringComparer.OrdinalIgnoreCase)
+                || !affix.Roles.Contains(role))
+            {
+                continue;
+            }
+
+            eligible.Add(affix);
+        }
+
+        if (eligible.Count == 0)
+        {
+            return null;
+        }
+
+        eligible.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
+        double total = 0d;
+
+        for (int i = 0; i < eligible.Count; i++)
+        {
+            total += eligible[i].Chance;
+        }
+
+        double roll = rng.NextDouble() * total;
+
+        for (int i = 0; i < eligible.Count; i++)
+        {
+            if (roll < eligible[i].Chance)
+            {
+                return eligible[i];
+            }
+
+            roll -= eligible[i].Chance;
+        }
+
+        return eligible[^1];
     }
 
     /// <summary>Picks the enemy spawn farthest from the player spawn for the zone boss, or the first one.</summary>

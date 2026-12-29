@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T26.1 — Elite Affixes (Ashen, Frenzied, Leeching)
+- **Task/PR:** T26.1
+- **What the player should feel or remember:** Elites now carry one of three named affixes on their nameplate and sprite. *Ashen* swings with a long, wheezing pause and a heavy hit, so the player learns to wait out the opening instead of mashing. *Frenzied* closes fast and chains an extra swing on a thin body, so the player learns to parry or backstep and punish the whiff. *Leeching* knits itself back together through every landed blow, so the player learns to block or step out of range and never trade chips.
+- **Player decision it changes (or lantern/dread link):** Each affix changes the read of the telegraph, not a stat slider: patience for Ashen, timing for Frenzied, spacing and guard discipline for Leeching. The Leeching flavor ties its healing to stolen warmth in the dark, so kiting it through unlit ground costs the player more than standing in lantern light and cutting it down cleanly.
+- **Evidence (manual run / test name / telemetry):** `ShippedAffixesStayWithinCombatBaselineBoundsAndCoverNonBossRoles`, `MakeEliteAppliesAffixModifiersAndTintOnce`, `LeechHealIsCappedPerHitAndAtMaxHealth`, `EliteAffixSelectionIsDeterministicForTheSameSeed`, `BossesAreNeverAffixed`, `UnknownAffixTagsAreIgnoredSafelyWithWarning`, `ShippedAffixProseResolvesInEnglishAndPolishWithAuthoredFlavor`; filtered `dotnet test` on `ZoneLoaderServiceTests`; no live playthrough in this environment.
+- **Verdict (keep / rework / cut):** Keep — needs a manual combat pass to confirm the affix tint and nameplate pill read beside the existing elite gold rim and that each affix's timing cue is clear in motion.
+
 ### T24.2 — Adaptive Music Layers (Explore / Combat / Dread / Boss)
 - **Task/PR:** T24.2
 - **What the player should feel or remember:** Each state has its own low-register motif so the ear reads danger before the HUD does: the explore layer turns a slow D-minor fifth figure over a warm hollow drone, combat slams an A1 ostinato with a muffled drum pulse, high Dread drags a semitone-rubbing drone under the mix, and a boss stamps a heavy E1 figure with a rising bell answer. Resting at a campfire or dying cuts the music clean; stepping through a portal drops straight back to the explore layer.

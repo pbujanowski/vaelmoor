@@ -1464,6 +1464,263 @@ public sealed class ZoneLoaderServiceTests : IDisposable
         };
     }
 
+    [Fact]
+    public void ShippedAffixesStayWithinCombatBaselineBoundsAndCoverNonBossRoles()
+    {
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes = AffixLoader.LoadAffixes();
+
+        Assert.Equal(3, affixes.Count);
+        Assert.Contains(affixes, pair => pair.Key == "Ashen");
+        Assert.Contains(affixes, pair => pair.Key == "Frenzied");
+        Assert.Contains(affixes, pair => pair.Key == "Leeching");
+
+        HashSet<EnemyRole> covered = new();
+
+        foreach (EliteAffixDefinition affix in affixes.Values)
+        {
+            Assert.Equal(new[] { AffixLoader.EliteTag }, affix.Tags);
+            Assert.NotEmpty(affix.Roles);
+            Assert.DoesNotContain(EnemyRole.Boss, affix.Roles);
+            Assert.InRange(affix.Chance, 0.0001f, 1f);
+            Assert.InRange(affix.HealthMultiplier, AffixLoader.MinHealthMultiplier, AffixLoader.MaxHealthMultiplier);
+            Assert.InRange(affix.DamageMultiplier, AffixLoader.MinDamageMultiplier, AffixLoader.MaxDamageMultiplier);
+            Assert.InRange(affix.WindupMultiplier, AffixLoader.MinWindupMultiplier, AffixLoader.MaxWindupMultiplier);
+            Assert.InRange(affix.RecoveryMultiplier, AffixLoader.MinRecoveryMultiplier, AffixLoader.MaxRecoveryMultiplier);
+            Assert.InRange(affix.MoveSpeedMultiplier, AffixLoader.MinMoveSpeedMultiplier, AffixLoader.MaxMoveSpeedMultiplier);
+            Assert.InRange(affix.BonusComboHits, 0, AffixLoader.MaxBonusComboHits);
+            Assert.InRange(affix.LeechPercent, 0f, AffixLoader.MaxLeechPercent);
+            Assert.InRange(affix.LeechCap, 0f, AffixLoader.MaxLeechCap);
+
+            foreach (EnemyRole role in affix.Roles)
+            {
+                covered.Add(role);
+            }
+        }
+
+        foreach (EnemyRole role in Enum.GetValues<EnemyRole>())
+        {
+            if (role != EnemyRole.Boss)
+            {
+                Assert.Contains(role, covered);
+            }
+        }
+
+        // Each affix trades one clear axis instead of pure stat filler.
+        Assert.True(affixes["Ashen"].RecoveryMultiplier > 1f && affixes["Ashen"].MoveSpeedMultiplier < 1f);
+        Assert.True(affixes["Frenzied"].WindupMultiplier < 1f && affixes["Frenzied"].HealthMultiplier < 1f);
+        Assert.True(affixes["Leeching"].LeechPercent > 0f && affixes["Leeching"].LeechCap > 0f);
+    }
+
+    [Fact]
+    public void MakeEliteAppliesAffixModifiersAndTintOnce()
+    {
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        EnemyDefinition ghoul = enemies["MireGhoul"];
+        EliteAffixDefinition ashen = AffixLoader.LoadAffixes()["Ashen"];
+        EntityManager entities = new();
+        int enemy = DataLoader.SpawnEnemy(entities, ghoul, new Vector2(100f, 100f));
+        float baseHealth = ghoul.MaxHealth;
+        float baseWindup = ghoul.WindupDuration;
+        float baseRecovery = ghoul.RecoveryDuration;
+        float baseSpeed = ghoul.MoveSpeed;
+
+        DataLoader.MakeElite(entities, enemy, ashen);
+
+        StatsComponent stats = entities.GetPool<StatsComponent>().Get(enemy);
+        AIComponent ai = entities.GetPool<AIComponent>().Get(enemy);
+
+        Assert.True(stats.IsElite);
+        Assert.Equal(baseHealth * DataLoader.EliteHealthMultiplier * ashen.HealthMultiplier, stats.MaxHealth, 3);
+        Assert.Equal(stats.MaxHealth, stats.CurrentHealth, 3);
+        Assert.Equal(ashen.DamageMultiplier, stats.AllDamageMultiplier, 3);
+        Assert.Equal(baseWindup * ashen.WindupMultiplier, ai.BaseWindupDuration, 3);
+        Assert.Equal(baseRecovery * ashen.RecoveryMultiplier, ai.BaseRecoveryDuration, 3);
+        Assert.Equal(baseSpeed * ashen.MoveSpeedMultiplier, entities.GetPool<VelocityComponent>().Get(enemy).BaseSpeed, 3);
+        Assert.Equal(ashen.Tint, entities.GetPool<SpriteComponent>().Get(enemy).Tint);
+
+        Assert.True(entities.HasComponent<EliteAffixComponent>(enemy));
+        EliteAffixComponent component = entities.GetPool<EliteAffixComponent>().Get(enemy);
+        Assert.Equal("Ashen", component.AffixId);
+        Assert.Equal(ashen.NameKey, component.NameKey);
+    }
+
+    [Fact]
+    public void LeechHealIsCappedPerHitAndAtMaxHealth()
+    {
+        EliteAffixDefinition leeching = AffixLoader.LoadAffixes()["Leeching"];
+        EliteAffixComponent component = new()
+        {
+            AffixId = leeching.Id,
+            LeechPercent = leeching.LeechPercent,
+            LeechCap = leeching.LeechCap,
+        };
+
+        // 35% of 100 would be 35, but the per-hit cap is 12% of max health.
+        Assert.Equal(12f, AffixLoader.ComputeLeechHeal(100f, 100f, in component), 3);
+        Assert.Equal(1.75f, AffixLoader.ComputeLeechHeal(5f, 100f, in component), 3);
+        Assert.Equal(0f, AffixLoader.ComputeLeechHeal(0f, 100f, in component), 3);
+        Assert.Equal(0f, AffixLoader.ComputeLeechHeal(10f, 0f, in component), 3);
+    }
+
+    [Fact]
+    public void EliteAffixSelectionIsDeterministicForTheSameSeed()
+    {
+        ZoneDefinition swamp = CreateZone(
+            "AshSwamp", ZoneKind.Dark, "Mire", new[] { (EnemyArchetype.Monster, 3), (EnemyArchetype.Beast, 2) });
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(
+            new[]
+            {
+                new Color(220, 32, 32), new Color(220, 32, 32), new Color(220, 32, 32),
+                new Color(220, 32, 32), new Color(220, 32, 32), new Color(220, 32, 32),
+            },
+            6,
+            1);
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        EntityManager first = new();
+        EntityManager second = new();
+
+        ZoneLoaderService.SpawnZone(first, swamp, layout, enemies, new Random(26));
+        ZoneLoaderService.SpawnZone(second, swamp, layout, enemies, new Random(26));
+
+        Assert.Equal(ReadAffixIds(first), ReadAffixIds(second));
+        Assert.Contains(ReadAffixIds(first), id => id.Length > 0);
+
+        // At most one affix per elite and only elites carry one.
+        ReadOnlySpan<int> eliteIds = first.GetPool<StatsComponent>().Entities;
+        for (int i = 0; i < eliteIds.Length; i++)
+        {
+            bool elite = first.GetPool<StatsComponent>().Get(eliteIds[i]).IsElite;
+            bool affixed = first.HasComponent<EliteAffixComponent>(eliteIds[i]);
+            Assert.Equal(elite, affixed);
+
+            if (elite)
+            {
+                Assert.False(first.HasComponent<BossComponent>(eliteIds[i]));
+            }
+        }
+    }
+
+    [Fact]
+    public void BossesAreNeverAffixed()
+    {
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes = AffixLoader.LoadAffixes();
+
+        Assert.Null(ZoneLoaderService.SelectAffix(EnemyRole.Boss, affixes, new Random(1)));
+
+        ZoneDefinition zone = CreateZone(
+            "AshSwamp", ZoneKind.Dark, "Mire", new[] { (EnemyArchetype.Monster, 1) });
+        zone = new ZoneDefinition
+        {
+            Id = zone.Id,
+            Kind = zone.Kind,
+            MapPath = zone.MapPath,
+            GroundTextureKey = zone.GroundTextureKey,
+            WallTextureKey = zone.WallTextureKey,
+            AmbientAudioKey = zone.AmbientAudioKey,
+            BiomeTags = new[] { "Mire" },
+            EnemyWeights = zone.EnemyWeights,
+            BossEnemyId = "TheMireSovereign",
+        };
+        ZoneMapLayout layout = ZoneLoaderService.ParseLayout(
+            new[]
+            {
+                new Color(220, 32, 32), new Color(220, 32, 32), new Color(220, 32, 32), new Color(220, 32, 32),
+            },
+            4,
+            1);
+        EntityManager entities = new();
+
+        ZoneLoaderService.SpawnZone(entities, zone, layout, DataLoader.LoadEnemies(), new Random(9));
+
+        ReadOnlySpan<int> bossIds = entities.GetPool<BossComponent>().Entities;
+        Assert.Equal(1, bossIds.Length);
+        Assert.False(entities.HasComponent<EliteAffixComponent>(bossIds[0]));
+
+        ReadOnlySpan<int> affixed = entities.GetPool<EliteAffixComponent>().Entities;
+        for (int i = 0; i < affixed.Length; i++)
+        {
+            Assert.False(entities.HasComponent<BossComponent>(affixed[i]));
+        }
+    }
+
+    [Fact]
+    public void UnknownAffixTagsAreIgnoredSafelyWithWarning()
+    {
+        File.WriteAllText(Path.Combine(_directory, AffixLoader.AffixesFileName),
+            """
+            {
+              "affixes": [
+                { "id": "Moonlit", "nameKey": "a.n", "descKey": "a.d", "flavorKey": "a.f", "chance": 0.3, "tags": [ "Elite" ], "roles": [ "Moonwalker" ] },
+                { "id": "BossBane", "nameKey": "a.n", "descKey": "a.d", "flavorKey": "a.f", "chance": 0.3, "tags": [ "Elite" ], "roles": [ "Boss" ] },
+                { "id": "NotElite", "nameKey": "a.n", "descKey": "a.d", "flavorKey": "a.f", "chance": 0.3, "tags": [ "Mob" ], "roles": [ "Bruiser" ] },
+                { "id": "Ashen", "nameKey": "affix.ashen.name", "descKey": "affix.ashen.desc", "flavorKey": "affix.ashen.flavor", "chance": 0.3, "tags": [ "Elite" ], "roles": [ "Bruiser" ], "healthMultiplier": 99, "tint": [ 300, 10, 10 ] }
+              ]
+            }
+            """);
+        List<string> warnings = new();
+
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes =
+            AffixLoader.LoadAffixes(_directory, warnings.Add);
+
+        EliteAffixDefinition ashen = Assert.Single(affixes).Value;
+        Assert.Equal("Ashen", ashen.Id);
+        Assert.Equal(AffixLoader.MaxHealthMultiplier, ashen.HealthMultiplier);
+        Assert.Equal(255, ashen.Tint.R);
+        Assert.Equal(3, warnings.Count);
+        Assert.Contains(warnings, warning => warning.Contains("Moonwalker", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.Contains("Boss", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShippedAffixProseResolvesInEnglishAndPolishWithAuthoredFlavor()
+    {
+        IReadOnlyDictionary<string, EliteAffixDefinition> affixes = AffixLoader.LoadAffixes();
+        string localizationDirectory = Path.Combine(
+            AppContext.BaseDirectory,
+            DataLoader.DataDirectoryName,
+            "Localization");
+        List<string> warnings = new();
+        LocalizationService english = LocalizationService.Load(localizationDirectory, "en", warnings.Add);
+        LocalizationService polish = LocalizationService.Load(localizationDirectory, "pl", warnings.Add);
+
+        foreach (EliteAffixDefinition affix in affixes.Values)
+        {
+            string enName = english.Get(affix.NameKey);
+            string plName = polish.Get(affix.NameKey);
+            string enDesc = english.Get(affix.DescKey);
+            string plDesc = polish.Get(affix.DescKey);
+            string enFlavor = english.Get(affix.FlavorKey);
+            string plFlavor = polish.Get(affix.FlavorKey);
+
+            Assert.NotEqual(affix.NameKey, enName);
+            Assert.NotEqual(affix.NameKey, plName);
+            Assert.NotEqual(affix.DescKey, enDesc);
+            Assert.NotEqual(affix.DescKey, plDesc);
+            Assert.NotEqual(affix.FlavorKey, enFlavor);
+            Assert.NotEqual(affix.FlavorKey, plFlavor);
+            Assert.NotEqual(enName, plName);
+            Assert.NotEqual(enFlavor, plFlavor);
+            Assert.True(CountSentenceEndings(enFlavor) >= 2, $"Affix '{affix.Id}' English flavor needs authored sentences.");
+            Assert.True(CountSentenceEndings(plFlavor) >= 2, $"Affix '{affix.Id}' Polish flavor needs authored sentences.");
+        }
+
+        Assert.Empty(warnings);
+    }
+
+    private static string[] ReadAffixIds(EntityManager entities)
+    {
+        ReadOnlySpan<int> affixed = entities.GetPool<EliteAffixComponent>().Entities;
+        string[] ids = new string[affixed.Length];
+
+        for (int i = 0; i < affixed.Length; i++)
+        {
+            ids[i] = entities.GetPool<EliteAffixComponent>().Get(affixed[i]).AffixId;
+        }
+
+        Array.Sort(ids, StringComparer.Ordinal);
+        return ids;
+    }
+
     private static int CountSentenceEndings(string text)
     {
         int count = 0;

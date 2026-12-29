@@ -687,8 +687,9 @@ public static partial class DataLoader
     /// <summary>Sprite tint of an elite enemy with a golden rim (T8.4).</summary>
     public static readonly Color EliteTint = new(255, 214, 120);
 
-    /// <summary>Marks a spawned enemy as an elite: +50% health, elite flag and golden rim tint (T8.4).</summary>
-    public static void MakeElite(EntityManager entities, int enemyId)
+    /// <summary>Marks a spawned enemy as an elite: +50% health, elite flag and golden rim tint (T8.4).
+    /// An optional authored affix (T26.1) applies its stat and timing modifiers once at spawn.</summary>
+    public static void MakeElite(EntityManager entities, int enemyId, EliteAffixDefinition? affix = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
 
@@ -710,6 +711,70 @@ public static partial class DataLoader
         {
             sprites.Get(enemyId).Tint = EliteTint;
         }
+
+        if (affix is not null)
+        {
+            ApplyEliteAffix(entities, enemyId, affix);
+        }
+    }
+
+    /// <summary>Applies one authored affix to an already-flagged elite; bosses and non-elites keep none.</summary>
+    private static void ApplyEliteAffix(EntityManager entities, int enemyId, EliteAffixDefinition affix)
+    {
+        ComponentPool<AIComponent> ais = entities.GetPool<AIComponent>();
+
+        if (ais.Contains(enemyId) && ais.Get(enemyId).Role == EnemyRole.Boss)
+        {
+            return;
+        }
+
+        if (entities.GetPool<BossComponent>().Contains(enemyId))
+        {
+            return;
+        }
+
+        ComponentPool<StatsComponent> stats = entities.GetPool<StatsComponent>();
+
+        if (!stats.Contains(enemyId))
+        {
+            return;
+        }
+
+        ref StatsComponent enemyStats = ref stats.Get(enemyId);
+        enemyStats.MaxHealth *= affix.HealthMultiplier;
+        enemyStats.CurrentHealth = enemyStats.MaxHealth;
+        enemyStats.AllDamageMultiplier *= affix.DamageMultiplier;
+
+        if (ais.Contains(enemyId))
+        {
+            ref AIComponent ai = ref ais.Get(enemyId);
+            ai.BaseWindupDuration *= affix.WindupMultiplier;
+            ai.BaseRecoveryDuration *= affix.RecoveryMultiplier;
+            ai.ComboHits = Math.Max(1, ai.ComboHits + affix.BonusComboHits);
+        }
+
+        ComponentPool<VelocityComponent> velocities = entities.GetPool<VelocityComponent>();
+
+        if (velocities.Contains(enemyId))
+        {
+            velocities.Get(enemyId).BaseSpeed *= affix.MoveSpeedMultiplier;
+        }
+
+        ComponentPool<SpriteComponent> sprites = entities.GetPool<SpriteComponent>();
+
+        if (sprites.Contains(enemyId))
+        {
+            sprites.Get(enemyId).Tint = affix.Tint;
+        }
+
+        entities.AddComponent(enemyId, new EliteAffixComponent
+        {
+            AffixId = affix.Id,
+            NameKey = affix.NameKey,
+            Tint = affix.Tint,
+            LeechPercent = affix.LeechPercent,
+            LeechCap = affix.LeechCap,
+        });
     }
 
     /// <summary>Maps an enemy archetype to its combat faction.</summary>
