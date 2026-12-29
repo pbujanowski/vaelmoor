@@ -34,7 +34,12 @@
       "weaponType": "Dagger",
       "damage": 9,
       "defense": 0,
-      "requiredClass": "Stalker"
+      "requiredClass": "Stalker",
+      "windup": 0.14,
+      "active": 0.1,
+      "recovery": 0.24,
+      "reach": 46,
+      "arc": 35
     },
     {
       "id": "HunterLongbow",
@@ -46,7 +51,10 @@
       "weaponType": "Bow",
       "damage": 11,
       "defense": 0,
-      "requiredClass": "WitchHunter"
+      "requiredClass": "WitchHunter",
+      "windup": 0.18,
+      "active": 0.1,
+      "recovery": 0.26
     },
     {
       "id": "WitchHunterCrossbow",
@@ -58,7 +66,10 @@
       "weaponType": "Crossbow",
       "damage": 13,
       "defense": 0,
-      "requiredClass": "WitchHunter"
+      "requiredClass": "WitchHunter",
+      "windup": 0.26,
+      "active": 0.14,
+      "recovery": 0.38
     },
     {
       "id": "IronShield",
@@ -149,7 +160,11 @@
       "damage": 20,
       "defense": 0,
       "requiredClass": "Vanguard",
-      "reach": 74
+      "reach": 78,
+      "windup": 0.34,
+      "active": 0.16,
+      "recovery": 0.42,
+      "arc": 75
     },
     {
       "id": "ShadowfangKris",
@@ -162,7 +177,12 @@
       "damage": 12,
       "defense": 0,
       "requiredClass": "Stalker",
-      "backstabBonus": 0.35
+      "backstabBonus": 0.35,
+      "windup": 0.12,
+      "active": 0.08,
+      "recovery": 0.2,
+      "reach": 44,
+      "arc": 32
     },
     {
       "id": "BlessedRepeater",
@@ -175,7 +195,10 @@
       "damage": 16,
       "defense": 0,
       "requiredClass": "WitchHunter",
-      "recoveryMultiplier": 0.7
+      "recoveryMultiplier": 0.7,
+      "windup": 0.24,
+      "active": 0.12,
+      "recovery": 0.38
     },
     {
       "id": "WardenChainmail",

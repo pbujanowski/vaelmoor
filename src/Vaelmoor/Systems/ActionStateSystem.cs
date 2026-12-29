@@ -71,13 +71,15 @@ public sealed class ActionStateSystem : ISystem
     private readonly EventBus? _events;
     private readonly InputService _input;
     private readonly CombatTuningConfig _tuning;
+    private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
 
     public ActionStateSystem(
         EntityManager entities,
         InputService input,
         EventBus? events = null,
         IReadOnlyDictionary<string, RelicDefinition>? relics = null,
-        CombatTuningConfig? combatConfig = null)
+        CombatTuningConfig? combatConfig = null,
+        IReadOnlyDictionary<string, ItemDefinition>? items = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(input);
@@ -93,6 +95,7 @@ public sealed class ActionStateSystem : ISystem
         _events = events;
         _input = input;
         _tuning = combatConfig ?? DataLoader.CombatDefaults;
+        _items = items;
     }
 
     public void Update(float dt)
@@ -261,12 +264,23 @@ public sealed class ActionStateSystem : ISystem
 
         if (action == ActionState.Attacking)
         {
-            if (_players.Contains(entity))
+            if (TryGetEquippedWeapon(entity, out ItemDefinition weapon))
             {
-                state.WindupDuration = MathF.Max(GetAttackWindup(entity), _tuning.Action.MinimumAttackWindupDuration);
+                // Weapon archetype overrides (T26.2): a dagger is quick and short, a great weapon slow and wide.
+                WeaponTiming timing = WeaponArchetype.Resolve(weapon, _tuning);
+                state.WindupDuration = MathF.Max(timing.Windup, _tuning.Action.MinimumAttackWindupDuration);
+                state.ActiveDuration = timing.Active;
+                state.RecoveryDuration = timing.Recovery;
             }
+            else
+            {
+                if (_players.Contains(entity))
+                {
+                    state.WindupDuration = MathF.Max(GetAttackWindup(entity), _tuning.Action.MinimumAttackWindupDuration);
+                }
 
-            ApplyFallbackTimings(ref state, _tuning.Action.AttackWindupDuration, _tuning.Action.AttackActiveDuration, GetAttackRecovery(entity));
+                ApplyFallbackTimings(ref state, _tuning.Action.AttackWindupDuration, _tuning.Action.AttackActiveDuration, GetAttackRecovery(entity));
+            }
 
             if (state.WindupDuration > 0f
                 && RelicCatalog.TryGetEquipped(_relics, _inventories, entity, out RelicDefinition relic))
@@ -319,6 +333,21 @@ public sealed class ActionStateSystem : ISystem
 
         float multiplier = Math.Clamp(equipment.RecoveryMultiplier, 0.1f, 1f);
         return baseRecovery * multiplier;
+    }
+
+    /// <summary>Main-hand weapon of an entity, when the item catalogue knows it (T26.2).</summary>
+    private bool TryGetEquippedWeapon(int entity, out ItemDefinition weapon)
+    {
+        weapon = null!;
+
+        if (_items is null
+            || !_equipments.TryGet(entity, out EquipmentComponent equipment)
+            || string.IsNullOrEmpty(equipment.MainHandItemId))
+        {
+            return false;
+        }
+
+        return _items.TryGetValue(equipment.MainHandItemId, out weapon);
     }
 
     /// <summary>Attack windup of an entity, using the baseline windup from combat tuning.</summary>

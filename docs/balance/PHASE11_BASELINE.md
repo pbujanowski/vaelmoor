@@ -9,7 +9,7 @@ dotnet test Vaelmoor.sln --filter "FullyQualifiedName~BalanceBaselineTests" --lo
 
 ## Assumptions
 
-- Player attack cycle is `attackWindupDuration + attackActiveDuration + attackRecoveryDuration` = `0.2 + 0.12 + 0.35 = 0.67s`.
+- Player attack cycle is `windup + active + recovery` of the equipped weapon (T26.2): the sword keeps the combat tuning `0.2 + 0.12 + 0.35 = 0.67s`, the dagger overrides it to `0.14 + 0.1 + 0.24 = 0.48s`, the crossbow to `0.26 + 0.14 + 0.38 = 0.78s`, and the great halberd to `0.34 + 0.16 + 0.42 = 0.92s`.
 - Melee hit damage uses `combat.json`: `defaultBaseDamage 10 + weapon damage + upgrade bonus + Strength * 0.5 + Dexterity * 0.25`.
 - Ranged hit damage uses the equipped weapon damage plus forge bonus (projectile path has no attribute scaling).
 - TTK ignores blocks, parries, backstabs, crits, relics, skills, buffs and the boss phase-2 carapace multiplier, so it is a lower bound on real fight length.

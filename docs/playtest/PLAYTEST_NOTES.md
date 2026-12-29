@@ -12,6 +12,14 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T26.2 — Weapon Archetypes (Attack Timing, Reach & Arc)
+- **Task/PR:** T26.2
+- **What the player should feel or remember:** The blade in your hand now has its own rhythm. The Stalker's dagger opens and closes in a breath and only bites what is straight ahead, so the player ducks in and out instead of standing and swinging. The great halberd hangs a long moment before it lands and sweeps a wide crescent, so the player plants a foot, reads the telegraph and clears a ring of bodies at once. The crossbow coughs late and hits hard; the bow answers first and asks for less, so a WitchHunter chooses between a patient single shot and a quicker, lighter rhythm.
+- **Player decision it changes (or lantern/dread link):** The dagger's short, narrow reach pushes the player into lantern light and out of a swing's follow-through, because the long dark gaps between enemies now cost more than a straight line through them. The halberd's wide arc trades the safety of a fast recovery for the courage to stand in a pack — which is exactly the kind of stand a lit lantern makes survivable.
+- **Evidence (manual run / test name / telemetry):** `WeaponsWithoutOverridesResolveToTheCombatTuningDefaults`, `ShippedOverridesLoadPerWeaponAndFillTheMissingValuesFromTheTuning`, `EachFamilyDiffersFromTheSwordBaselineInItsOwnWay`, `RecoveryMultiplierScalesTheOverrideAndTheFallback`, `PlayerAttackUsesTheEquippedWeaponTimings`, `NarrowDaggerArcMissesATargetTheSwordSweepHits`, `WideGreatWeaponArcHitsBeyondTheSwordCone`, `BalanceBaselineTests` (TTK brackets green); no live playthrough in this environment.
+- **Verdict (keep / rework / cut):** Keep — needs a manual combat pass to confirm the halberd windup reads as a threat rather than lag and that the dagger's narrow arc does not feel blind at the edge of its reach.
+
+
 ### T26.1 — Elite Affixes (Ashen, Frenzied, Leeching)
 - **Task/PR:** T26.1
 - **What the player should feel or remember:** Elites now carry one of three named affixes on their nameplate and sprite. *Ashen* swings with a long, wheezing pause and a heavy hit, so the player learns to wait out the opening instead of mashing. *Frenzied* closes fast and chains an extra swing on a thin body, so the player learns to parry or backstep and punish the whiff. *Leeching* knits itself back together through every landed blow, so the player learns to block or step out of range and never trade chips.
