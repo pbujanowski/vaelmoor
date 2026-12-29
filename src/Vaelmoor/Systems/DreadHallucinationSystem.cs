@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 
 namespace Vaelmoor.Systems;
@@ -73,6 +74,45 @@ public sealed class DreadHallucinationSystem : ISystem
     /// <summary>Longest gap between stalker spawns, in seconds, at the Terrified threshold.</summary>
     public const float StalkerSpawnIntervalMax = 18f;
 
+    /// <summary>Maximum number of authored variants alive at the same time per player (T26.3).</summary>
+    public const int MaxActiveVariants = 1;
+
+    /// <summary>Shortest gap between authored variant spawns, in seconds, reached at full intensity (T26.3).</summary>
+    public const float VariantSpawnIntervalMin = 10f;
+
+    /// <summary>Longest gap between authored variant spawns, in seconds, at the Terrified threshold (T26.3).</summary>
+    public const float VariantSpawnIntervalMax = 22f;
+
+    /// <summary>Extra spawn distance range beyond the light radius for FalseLoot and MimicShade, in pixels.</summary>
+    public const float VariantSpawnDistanceRange = 160f;
+
+    /// <summary>Seconds an authored variant needs to fade from transparent to fully visible.</summary>
+    public const float VariantFadeInSeconds = 1.2f;
+
+    /// <summary>Seconds an authored variant needs to dissolve after approach or lifetime expiry.</summary>
+    public const float VariantDissolveSeconds = 0.7f;
+
+    /// <summary>Distance in pixels at which FalseLoot dissolves on approach (temptation ends).</summary>
+    public const float FalseLootApproachRadius = 72f;
+
+    /// <summary>Seconds FalseLoot lingers when the player ignores it.</summary>
+    public const float FalseLootLifetimeSeconds = 10f;
+
+    /// <summary>Seconds MimicShade mirrors the player's movement before it fades.</summary>
+    public const float MimicShadeLifetimeSeconds = 8f;
+
+    /// <summary>Seconds the WhisperHint wisp drifts toward the objective before it fades.</summary>
+    public const float WhisperHintLifetimeSeconds = 6f;
+
+    /// <summary>Speed of the WhisperHint wisp toward the objective, in pixels per second.</summary>
+    public const float WhisperHintSpeed = 40f;
+
+    /// <summary>Offset from the player at which the WhisperHint wisp and whisper spawn, in pixels.</summary>
+    public const float WhisperHintDistance = 80f;
+
+    /// <summary>Size of the fixed variant removal buffer; active variants stay well below it, so it never grows.</summary>
+    public const int VariantRemovalBufferCapacity = 8;
+
     /// <summary>Distance in pixels behind the player that a phantom sound appears to come from.</summary>
     public const float PhantomSoundDistance = 90f;
 
@@ -99,6 +139,8 @@ public sealed class DreadHallucinationSystem : ISystem
     private readonly EntityManager _entities;
     private readonly ComponentPool<HallucinationComponent> _hallucinations;
     private readonly ComponentPool<PhantomComponent> _phantoms;
+    private readonly ComponentPool<HallucinationVariantComponent> _variants;
+    private readonly ComponentPool<ZonePortalComponent> _portals;
     private readonly ComponentPool<StatsComponent> _stats;
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<ZoneComponent> _zones;
@@ -111,6 +153,9 @@ public sealed class DreadHallucinationSystem : ISystem
     // Reused every frame so destroying stalkers never allocates or mutates a dense span mid-iteration.
     private readonly int[] _removalBuffer = new int[RemovalBufferCapacity];
 
+    // Same reuse rule for authored variants (T26.3).
+    private readonly int[] _variantRemovalBuffer = new int[VariantRemovalBufferCapacity];
+
     /// <summary>
     /// Creates the system. <paramref name="events"/> is optional so a pure simulation (or a test) can run without an
     /// audio bus; without it no phantom cue is published, but the stalkers still spawn and dissolve.
@@ -122,6 +167,8 @@ public sealed class DreadHallucinationSystem : ISystem
         _entities = entities;
         _hallucinations = entities.GetPool<HallucinationComponent>();
         _phantoms = entities.GetPool<PhantomComponent>();
+        _variants = entities.GetPool<HallucinationVariantComponent>();
+        _portals = entities.GetPool<ZonePortalComponent>();
         _stats = entities.GetPool<StatsComponent>();
         _stealths = entities.GetPool<StealthComponent>();
         _zones = entities.GetPool<ZoneComponent>();
@@ -135,6 +182,9 @@ public sealed class DreadHallucinationSystem : ISystem
     /// <summary>Number of live shadow stalkers, used by tests and the debug overlay.</summary>
     public int ActivePhantomCount => _phantoms.Count;
 
+    /// <summary>Number of live authored variants (T26.3), used by tests and the debug overlay.</summary>
+    public int ActiveVariantCount => _variants.Count;
+
     /// <summary>
     /// Hallucination intensity of a Dread value: <c>0</c> below the Terrified threshold, rising linearly to
     /// <c>1</c> at <see cref="StatsComponent.MaxDread"/>.
@@ -142,6 +192,13 @@ public sealed class DreadHallucinationSystem : ISystem
     public static float GetIntensity(float dread)
     {
         return Math.Clamp((dread - HallucinationDreadThreshold) / FullIntensityDreadSpan, 0f, 1f);
+    }
+
+    /// <summary>Gap between authored variant spawns, linearly shortened from the maximum to the minimum by intensity.</summary>
+    public static float GetVariantSpawnInterval(float intensity)
+    {
+        return VariantSpawnIntervalMax
+            - ((VariantSpawnIntervalMax - VariantSpawnIntervalMin) * Math.Clamp(intensity, 0f, 1f));
     }
 
     /// <summary>Gap between phantom sounds, linearly shortened from the maximum to the minimum by intensity.</summary>
@@ -170,6 +227,7 @@ public sealed class DreadHallucinationSystem : ISystem
         }
 
         UpdatePhantoms(step);
+        UpdateVariants(step);
     }
 
     /// <summary>Refreshes the episode state, the phantom-sound timer and the stalker-spawn timer of one player.</summary>
@@ -195,6 +253,7 @@ public sealed class DreadHallucinationSystem : ISystem
             hallucination.Intensity = 0f;
             hallucination.PhantomSoundTimer = 0f;
             hallucination.StalkerSpawnTimer = 0f;
+            hallucination.VariantSpawnTimer = 0f;
             return;
         }
 
@@ -207,11 +266,13 @@ public sealed class DreadHallucinationSystem : ISystem
             hallucination.IsHallucinating = true;
             hallucination.PhantomSoundTimer = GetPhantomSoundInterval(intensity) * 0.5f;
             hallucination.StalkerSpawnTimer = GetStalkerSpawnInterval(intensity);
+            hallucination.VariantSpawnTimer = GetVariantSpawnInterval(intensity);
             return;
         }
 
         UpdatePhantomSound(player, ref hallucination, dt, intensity);
         UpdateStalkerSpawn(player, ref hallucination, dt, intensity, in zone);
+        UpdateVariantSpawn(player, ref hallucination, dt, intensity, in zone);
     }
 
     /// <summary>Counts down the cue timer and publishes a positional phantom sound when it fires.</summary>
@@ -261,6 +322,96 @@ public sealed class DreadHallucinationSystem : ISystem
         }
 
         hallucination.StalkerSpawnTimer = GetStalkerSpawnInterval(intensity);
+    }
+
+    /// <summary>Counts down the variant timer and adds one authored false signal while the cap allows it (T26.3).</summary>
+    private void UpdateVariantSpawn(
+        int player,
+        ref HallucinationComponent hallucination,
+        float dt,
+        float intensity,
+        in ZoneComponent zone)
+    {
+        hallucination.VariantSpawnTimer -= dt;
+
+        if (hallucination.VariantSpawnTimer > 0f)
+        {
+            return;
+        }
+
+        if (CountVariants(player) < MaxActiveVariants)
+        {
+            SpawnVariant(player, ref hallucination, in zone);
+        }
+
+        hallucination.VariantSpawnTimer = GetVariantSpawnInterval(intensity);
+    }
+
+    /// <summary>Creates one inert authored variant with deterministic seeding and an existing sprite and cue.</summary>
+    private void SpawnVariant(int player, ref HallucinationComponent hallucination, in ZoneComponent zone)
+    {
+        int kindIndex = (int)(NextFloat(ref hallucination.RandomState) * HallucinationVariantCatalog.VariantCount);
+
+        if (kindIndex >= HallucinationVariantCatalog.VariantCount)
+        {
+            kindIndex = HallucinationVariantCatalog.VariantCount - 1;
+        }
+
+        HallucinationVariantKind kind = (HallucinationVariantKind)kindIndex;
+        Vector2 playerPosition = _transforms.Get(player).Position;
+        Vector2 spawnPosition;
+        Vector2 velocity = Vector2.Zero;
+        Vector2 facing = new(0f, 1f);
+        string cueKey;
+        float lifetime;
+
+        if (kind == HallucinationVariantKind.WhisperHint)
+        {
+            Vector2 direction = GetWhisperHintDirection(playerPosition, ref hallucination.RandomState);
+            spawnPosition = playerPosition + (direction * WhisperHintDistance);
+            velocity = direction * WhisperHintSpeed;
+            facing = direction;
+            lifetime = WhisperHintLifetimeSeconds;
+            cueKey = AudioService.PhantomWhisperCue;
+        }
+        else
+        {
+            float clearRadius = MathF.Max(zone.LanternLightRadius, zone.UnlitLightRadius) + PhantomSpawnMargin;
+            float distance = clearRadius + (NextFloat(ref hallucination.RandomState) * VariantSpawnDistanceRange);
+            float angle = NextFloat(ref hallucination.RandomState) * MathF.Tau;
+            spawnPosition = playerPosition + new Vector2(MathF.Cos(angle) * distance, MathF.Sin(angle) * distance);
+
+            if (kind == HallucinationVariantKind.FalseLoot)
+            {
+                lifetime = FalseLootLifetimeSeconds;
+                cueKey = AudioService.PickupCue;
+            }
+            else
+            {
+                lifetime = MimicShadeLifetimeSeconds;
+                cueKey = AudioService.PhantomFootstepCue;
+            }
+        }
+
+        float pitch = ((NextFloat(ref hallucination.RandomState) * 2f) - 1f) * PhantomPitchRange;
+        _events?.Publish(new PhantomSoundEvent(player, spawnPosition, cueKey, pitch));
+
+        int variant = _entities.CreateEntity();
+        TransformComponent variantTransform = new(spawnPosition);
+        variantTransform.FacingDirection = facing;
+        HallucinationVariantDefinition definition = HallucinationVariantCatalog.Get(kind);
+
+        _entities.AddComponent(variant, variantTransform);
+        _entities.AddComponent(variant, new VelocityComponent(velocity, WhisperHintSpeed));
+        _entities.AddComponent(variant, new ColliderComponent(
+            new Rectangle(0, 0, (int)PhantomColliderSize, (int)PhantomColliderSize),
+            Vector2.Zero,
+            isSolid: false));
+        _entities.AddComponent(variant, new SpriteComponent(definition.SpriteKey)
+        {
+            Tint = new Color(255, 255, 255, 0),
+        });
+        _entities.AddComponent(variant, new HallucinationVariantComponent(player, kind, lifetime));
     }
 
     /// <summary>Creates one inert shadow stalker outside the light radius, at a deterministic angle.</summary>
@@ -356,6 +507,211 @@ public sealed class DreadHallucinationSystem : ISystem
         {
             _entities.DestroyEntity(_removalBuffer[i]);
         }
+    }
+
+    /// <summary>
+    /// Moves each authored variant per its rule (T26.3). Lantern light and an ended episode — for example a
+    /// campfire rest clearing Dread — destroy the variant in the same frame; approach and lifetime expiry fade it.
+    /// Finished variants are destroyed through the pre-allocated buffer.
+    /// </summary>
+    private void UpdateVariants(float dt)
+    {
+        ReadOnlySpan<int> variants = _variants.Entities;
+        int removalCount = 0;
+
+        for (int i = 0; i < variants.Length && removalCount < _variantRemovalBuffer.Length; i++)
+        {
+            int entity = variants[i];
+
+            if (!_transforms.Contains(entity))
+            {
+                _variantRemovalBuffer[removalCount++] = entity;
+                continue;
+            }
+
+            ref HallucinationVariantComponent variant = ref _variants.Get(entity);
+            variant.Age += dt;
+
+            ref TransformComponent transform = ref _transforms.Get(entity);
+            bool hasOwner = TryGetOwnerState(
+                variant.OwnerPlayerId,
+                out Vector2 ownerPosition,
+                out bool isLanternLit,
+                out float lightRadius);
+
+            if (!hasOwner)
+            {
+                _variantRemovalBuffer[removalCount++] = entity;
+                continue;
+            }
+
+            Vector2 toOwner = ownerPosition - transform.Position;
+            float distanceSquared = toOwner.LengthSquared();
+            bool inLanternLight = isLanternLit
+                && lightRadius > 0f
+                && distanceSquared <= lightRadius * lightRadius;
+
+            if (inLanternLight)
+            {
+                _variantRemovalBuffer[removalCount++] = entity;
+                continue;
+            }
+
+            if (!variant.IsDissolving)
+            {
+                if (variant.Kind == HallucinationVariantKind.FalseLoot
+                    && distanceSquared <= FalseLootApproachRadius * FalseLootApproachRadius)
+                {
+                    variant.IsDissolving = true;
+                }
+                else if (variant.Kind == HallucinationVariantKind.MimicShade)
+                {
+                    MirrorOwnerMovement(variant.OwnerPlayerId, entity, ref transform);
+                }
+                else if (variant.Kind == HallucinationVariantKind.WhisperHint)
+                {
+                    ApplyWhisperHintDirection(entity, ref transform);
+                }
+
+                if (!variant.IsDissolving && variant.Age >= variant.Lifetime)
+                {
+                    variant.IsDissolving = true;
+                }
+            }
+
+            AdvanceVariantFade(entity, ref variant, dt);
+
+            if (variant.IsDissolving && variant.DissolveProgress >= 1f)
+            {
+                _variantRemovalBuffer[removalCount++] = entity;
+            }
+        }
+
+        for (int i = 0; i < removalCount; i++)
+        {
+            _entities.DestroyEntity(_variantRemovalBuffer[i]);
+        }
+    }
+
+    /// <summary>Advances the fade-in or the dissolve of one variant and mirrors its opacity into the sprite tint.</summary>
+    private void AdvanceVariantFade(int entity, ref HallucinationVariantComponent variant, float dt)
+    {
+        if (variant.IsDissolving)
+        {
+            SetVelocity(entity, Vector2.Zero);
+            variant.DissolveProgress = MathF.Min(
+                variant.DissolveProgress + (dt / VariantDissolveSeconds),
+                1f);
+            variant.Opacity = 1f - variant.DissolveProgress;
+        }
+        else
+        {
+            variant.Opacity = MathF.Min(variant.Age / VariantFadeInSeconds, 1f);
+        }
+
+        if (_sprites.TryGet(entity, out SpriteComponent sprite))
+        {
+            Color tint = sprite.Tint;
+            sprite.Tint = new Color(
+                tint.R,
+                tint.G,
+                tint.B,
+                (byte)MathF.Round(Math.Clamp(variant.Opacity, 0f, 1f) * 255f));
+            _sprites.Get(entity) = sprite;
+        }
+    }
+
+    /// <summary>Copies the owner's facing and velocity onto a MimicShade, so the shadow mirrors every step.</summary>
+    private void MirrorOwnerMovement(int owner, int entity, ref TransformComponent transform)
+    {
+        if (_transforms.TryGet(owner, out TransformComponent ownerTransform))
+        {
+            transform.FacingDirection = ownerTransform.FacingDirection;
+        }
+
+        if (_velocities.TryGet(owner, out VelocityComponent ownerVelocity))
+        {
+            SetVelocity(entity, ownerVelocity.Velocity);
+        }
+    }
+
+    /// <summary>Points a WhisperHint wisp toward the nearest zone portal when it has no direction yet.</summary>
+    private void ApplyWhisperHintDirection(int entity, ref TransformComponent transform)
+    {
+        if (!_velocities.TryGet(entity, out VelocityComponent velocity) || velocity.Velocity.LengthSquared() > 0f)
+        {
+            return;
+        }
+
+        if (TryGetNearestPortalDirection(transform.Position, out Vector2 direction))
+        {
+            SetVelocity(entity, direction * WhisperHintSpeed);
+            transform.FacingDirection = direction;
+        }
+    }
+
+    /// <summary>Direction toward the nearest zone portal, or a seeded angle when the zone has no portal.</summary>
+    private Vector2 GetWhisperHintDirection(Vector2 origin, ref uint state)
+    {
+        if (TryGetNearestPortalDirection(origin, out Vector2 direction))
+        {
+            return direction;
+        }
+
+        float angle = NextFloat(ref state) * MathF.Tau;
+        return new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+    }
+
+    /// <summary>Finds the nearest portal to <paramref name="origin"/> and returns its normalized direction.</summary>
+    private bool TryGetNearestPortalDirection(Vector2 origin, out Vector2 direction)
+    {
+        direction = Vector2.Zero;
+        ReadOnlySpan<int> portals = _portals.Entities;
+        float bestDistanceSquared = float.MaxValue;
+
+        for (int i = 0; i < portals.Length; i++)
+        {
+            int portal = portals[i];
+
+            if (!_transforms.TryGet(portal, out TransformComponent transform))
+            {
+                continue;
+            }
+
+            Vector2 delta = transform.Position - origin;
+            float distanceSquared = delta.LengthSquared();
+
+            if (distanceSquared > 0f && distanceSquared < bestDistanceSquared)
+            {
+                bestDistanceSquared = distanceSquared;
+                direction = delta;
+            }
+        }
+
+        if (bestDistanceSquared == float.MaxValue)
+        {
+            return false;
+        }
+
+        direction /= MathF.Sqrt(bestDistanceSquared);
+        return true;
+    }
+
+    /// <summary>Number of live variants owned by one player.</summary>
+    private int CountVariants(int player)
+    {
+        int count = 0;
+        ReadOnlySpan<HallucinationVariantComponent> variants = _variants.Components;
+
+        for (int i = 0; i < variants.Length; i++)
+        {
+            if (variants[i].OwnerPlayerId == player)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>

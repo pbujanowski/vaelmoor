@@ -612,5 +612,11 @@
   "vow.bloodprice.flavor": "Każda rana to dziesięcina, którą płacisz za szybszy wzrost. Las uderza mocniej, gdy czuje twój głód. Tnij szybko, bo długa walka to dług ściągnięty w całości.",
   "vow.ashenOath.name": "Popielata Przysięga",
   "vow.ashenOath.desc": "Odpoczynek przy ognisku kosztuje 25 złota. Bossowie upuszczają podwójne złoto.",
-  "vow.ashenOath.flavor": "Przysięgasz, że ogień nigdy więcej nie będzie darmowy. Każdy odpoczynek trzeba kupić monetą wyrwaną zmarłym. Wielkie bestie noszą dość złota, by opłacić tę obietnicę wielokrotnie."
+  "vow.ashenOath.flavor": "Przysięgasz, że ogień nigdy więcej nie będzie darmowy. Każdy odpoczynek trzeba kupić monetą wyrwaną zmarłym. Wielkie bestie noszą dość złota, by opłacić tę obietnicę wielokrotnie.",
+  "hallucination.falseLoot.name": "Fałszywy łup",
+  "hallucination.falseLoot.flavor": "Kęs złota w torfie, pasek sakwy na wpół zagrzebany w błocie, a ciemność wie, za czym łakną twoje ręce. Podejdź bliżej, a kształt rozsypuje się jak mokry popiół, a latarnia zostaje tak sucha, jak była. Ceną były tylko sekundy, które spędziłeś na kolanach w chłodzie.",
+  "hallucination.mimicShade.name": "Cieniowy Naśladowca",
+  "hallucination.mimicShade.flavor": "Cień trzyma twój krok tuż poza zasięgiem latarni, powtarzając każdy obrót ramienia. Nie ma ostrza ani oddechu; chce tylko, żebyś uwierzył, że liczy twoje kroki. Gdy światło go znajdzie, znika, a ty zostajesz z pytaniem, kto nauczył go chodzić jak ty.",
+  "hallucination.whisperHint.name": "Szept Wskazówki",
+  "hallucination.whisperHint.flavor": "Szept skłania się ku drodze, która ma znaczenie, i kieruje twoją latarnią tam, gdzie mapa zamilkła. Przez chwilę ciemność jest sługą, a niesiony przez nią lęk smakuje niemal jak litość. Potem głos urywa się bez odpowiedzi i ostatni krok musisz postawić sam."
 }

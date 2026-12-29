@@ -612,5 +612,11 @@
   "vow.bloodprice.flavor": "Every wound is the tithe you pay for a faster ascent. The forest hits harder when it smells your hunger. Cut swiftly, because a long fight is a debt collected in full.",
   "vow.ashenOath.name": "Ashen Oath",
   "vow.ashenOath.desc": "Resting at a campfire costs 25 gold. Bosses drop double gold.",
-  "vow.ashenOath.flavor": "You swear that the fire will never be free again. Every rest must be bought with the coin you tore from the dead. The great beasts carry enough gold to pay for that promise many times over."
+  "vow.ashenOath.flavor": "You swear that the fire will never be free again. Every rest must be bought with the coin you tore from the dead. The great beasts carry enough gold to pay for that promise many times over.",
+  "hallucination.falseLoot.name": "False Loot",
+  "hallucination.falseLoot.flavor": "A coin glint in the peat, a satchel strap half-buried in the mud — the dark knows what your hands are hungry for. Step close and the shape comes apart like wet ash, leaving your lantern exactly as dry as it was. The toll was only the seconds you spent kneeling in the cold.",
+  "hallucination.mimicShade.name": "Mimic Shade",
+  "hallucination.mimicShade.flavor": "A shadow keeps your stride at the edge of the lantern's reach, matching every turn of your shoulder. It has no blade and no breath; it only wants you to believe it is counting your steps. When the light finds it, it is gone — and you are left wondering who taught it to walk like you.",
+  "hallucination.whisperHint.name": "Whisper Hint",
+  "hallucination.whisperHint.flavor": "A whisper leans toward the road that matters and points your lantern where your map has gone quiet. For a breath the dark is a servant, and the dread it carries feels almost like mercy. Then the voice trails off without an answer, leaving you to walk the last step alone."
 }
