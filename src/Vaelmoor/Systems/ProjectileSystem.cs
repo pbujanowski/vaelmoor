@@ -91,6 +91,9 @@ public sealed class ProjectileSystem : ISystem
     private readonly Camera2D? _camera;
     private readonly CombatTuningConfig _tuning;
 
+    /// <summary>Optional accessibility assist runtime; scales enemy projectile damage and Dread live (T24.3).</summary>
+    public AssistRuntime? Assist { get; set; }
+
     // Reused every frame; the buffers only grow when a frame destroys more entities than ever before.
     private readonly List<int> _toDestroy = new(InitialDestroyCapacity);
     private readonly List<int> _expiredSlows = new(InitialDestroyCapacity);
@@ -491,13 +494,25 @@ public sealed class ProjectileSystem : ISystem
 
             // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
             damage *= StealthSystem.GetIncomingDamageMultiplier(stats.CurrentDread);
+
+            if (_players.Contains(target) && !_players.Contains(data.OwnerId) && Assist is not null)
+            {
+                damage *= Assist.EnemyDamageMultiplier;
+            }
+
             stats.CurrentHealth = MathF.Max(stats.CurrentHealth - damage, 0f);
             ApplyProjectileKnockback(target, hitDirection);
             ApplyWeaponIgnite(data.OwnerId, target, ref stats);
 
             if (data.DreadOnHit > 0f)
             {
-                stats.CurrentDread = Math.Clamp(stats.CurrentDread + data.DreadOnHit, 0f, StatsComponent.MaxDread);
+                float dreadOnHit = data.DreadOnHit;
+                if (_players.Contains(target) && Assist is not null)
+                {
+                    dreadOnHit *= Assist.DreadGainMultiplier;
+                }
+
+                stats.CurrentDread = Math.Clamp(stats.CurrentDread + dreadOnHit, 0f, StatsComponent.MaxDread);
             }
 
             if (_players.Contains(data.OwnerId))

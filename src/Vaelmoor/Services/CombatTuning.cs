@@ -18,8 +18,22 @@ public class CombatTuningConfig
 
     public ProjectileTuning Projectile { get; init; } = new();
 
+    public AssistTuning Assist { get; init; } = new();
+
     /// <summary>Fallback rules used when <c>combat.json</c> is missing, empty or malformed.</summary>
     public static CombatTuningConfig Default { get; } = new();
+}
+
+/// <summary>Accessibility assist preset multipliers (T24.3); distinct from Run Vows.</summary>
+public sealed class AssistTuning
+{
+    public float EnemyDamageMultiplier { get; init; } = 0.75f;
+
+    public float TelegraphWindowMultiplier { get; init; } = 1.2f;
+
+    public float DreadGainMultiplier { get; init; } = 0.75f;
+
+    public static AssistTuning Default { get; } = new();
 }
 
 /// <summary>Concrete shipped combat configuration; alias-friendly name for the cached provider.</summary>

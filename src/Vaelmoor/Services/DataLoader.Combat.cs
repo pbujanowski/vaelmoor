@@ -96,10 +96,12 @@ public static partial class DataLoader
         MeleeTuning defaultMelee = defaults.Melee;
         DefenseTuning defaultDefense = defaults.Defense;
         ProjectileTuning defaultProjectile = defaults.Projectile;
+        AssistTuning defaultAssist = defaults.Assist;
         ActionFileDto? action = file.Action;
         MeleeFileDto? melee = file.Melee;
         DefenseFileDto? defense = file.Defense;
         ProjectileFileDto? projectile = file.Projectile;
+        AssistFileDto? assist = file.Assist;
 
         return new CombatConfig
         {
@@ -190,6 +192,12 @@ public static partial class DataLoader
                 PinnedDownDurationRank2 = Clamp(projectile?.PinnedDownDurationRank2, defaultProjectile.PinnedDownDurationRank2, 0f, 60f, "projectile.pinnedDownDurationRank2", path, warn),
                 ProjectileKnockbackForce = Clamp(projectile?.ProjectileKnockbackForce, defaultProjectile.ProjectileKnockbackForce, 0f, 10000f, "projectile.projectileKnockbackForce", path, warn),
             },
+            Assist = new AssistTuning
+            {
+                EnemyDamageMultiplier = Clamp(assist?.EnemyDamageMultiplier, defaultAssist.EnemyDamageMultiplier, 0.25f, 1f, "assist.enemyDamageMultiplier", path, warn),
+                TelegraphWindowMultiplier = Clamp(assist?.TelegraphWindowMultiplier, defaultAssist.TelegraphWindowMultiplier, 1f, 2f, "assist.telegraphWindowMultiplier", path, warn),
+                DreadGainMultiplier = Clamp(assist?.DreadGainMultiplier, defaultAssist.DreadGainMultiplier, 0.25f, 1f, "assist.dreadGainMultiplier", path, warn),
+            },
         };
     }
 
@@ -257,6 +265,17 @@ public static partial class DataLoader
         public DefenseFileDto? Defense { get; set; }
 
         public ProjectileFileDto? Projectile { get; set; }
+
+        public AssistFileDto? Assist { get; set; }
+    }
+
+    private sealed class AssistFileDto
+    {
+        public float? EnemyDamageMultiplier { get; set; }
+
+        public float? TelegraphWindowMultiplier { get; set; }
+
+        public float? DreadGainMultiplier { get; set; }
     }
 
     private sealed class ActionFileDto

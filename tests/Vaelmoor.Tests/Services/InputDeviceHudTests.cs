@@ -278,6 +278,14 @@ public sealed class InputDeviceHudTests
         legend.SetDevice(InputDeviceType.Keyboard);
         legend.Refresh();
 
+        for (int slot = 0; slot < ControlLegendCache.SlotCount; slot++)
+        {
+            _ = HudRenderer.MeasureTextWidth(legend.Badges[slot]);
+            _ = HudRenderer.MeasureTextWidth(legend.Labels[slot]);
+        }
+
+        _ = HudRenderer.AnchorBottomRight(1920, 1080, 1, 100, HudRenderer.Margin);
+
         long before = GC.GetAllocatedBytesForCurrentThread();
 
         for (int i = 0; i < 100; i++)

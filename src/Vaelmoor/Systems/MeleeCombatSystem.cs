@@ -101,6 +101,9 @@ public sealed class MeleeCombatSystem : ISystem
     private readonly Camera2D? _camera;
     private readonly CombatTuningConfig _tuning;
 
+    /// <summary>Optional accessibility assist runtime; scales enemy damage to the player live (T24.3).</summary>
+    public AssistRuntime? Assist { get; set; }
+
     // Reused every swing; the list never reallocates once it has grown to the largest multi-hit swing.
     private readonly List<PendingHit> _pendingHits = new(InitialHitCapacity);
 
@@ -313,6 +316,12 @@ public sealed class MeleeCombatSystem : ISystem
 
                 // A Terrified defender (Dread >= 80) takes 15% more damage (T6.4).
                 damage *= StealthSystem.GetIncomingDamageMultiplier(targetStats.CurrentDread);
+
+                if (_players.Contains(target) && !_players.Contains(attacker) && Assist is not null)
+                {
+                    damage *= Assist.EnemyDamageMultiplier;
+                }
+
                 targetStats.CurrentHealth = MathF.Max(targetStats.CurrentHealth - damage, 0f);
                 died = targetStats.CurrentHealth <= 0f;
                 ApplyWeaponIgnite(attacker, target, ref targetStats);

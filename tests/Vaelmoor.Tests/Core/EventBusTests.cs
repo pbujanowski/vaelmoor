@@ -228,6 +228,13 @@ public sealed class EventBusTests
             bus.Publish(new DamageEvent(1));
         }
 
+        // Warm up the allocation counter and the publish path so JIT/tiered compilation does not allocate during measurement.
+        _ = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            bus.Publish(new DamageEvent(1));
+        }
+
         int receivedBeforeMeasurement = received;
 
         long before = GC.GetAllocatedBytesForCurrentThread();

@@ -59,6 +59,9 @@ public sealed class BossSystem : ISystem
     private readonly ComponentPool<DefenseComponent> _defenses;
     private readonly ComponentPool<AIComponent> _ais;
 
+    /// <summary>Optional accessibility assist runtime; scales boss telegraphs and Dread gain live (T24.3).</summary>
+    public AssistRuntime? Assist { get; set; }
+
     public BossSystem(EntityManager entities, EventBus events)
         : this(entities, events, null)
     {
@@ -115,7 +118,7 @@ public sealed class BossSystem : ISystem
                 bossData.IsWeakPointExposed = false;
                 bossData.LightExposureTimer = 0f;
                 bossData.WeakPointTimer = 0f;
-                bossData.RoarTimer = SnuffingRoarWindup;
+                bossData.RoarTimer = SnuffingRoarWindup * (Assist?.TelegraphWindowMultiplier ?? 1f);
                 bossData.NextAbilityIsRoar = false;
                 bossData.AbilityCooldown = AbilityInterval;
                 RaisePlayersZoneDarkness();
@@ -199,7 +202,7 @@ public sealed class BossSystem : ISystem
             {
                 if (bossData.NextAbilityIsRoar)
                 {
-                    bossData.RoarTimer = SnuffingRoarWindup;
+                    bossData.RoarTimer = SnuffingRoarWindup * (Assist?.TelegraphWindowMultiplier ?? 1f);
                     bossData.AbilityCooldown = AbilityInterval;
                     bossData.NextAbilityIsRoar = false;
                 }
@@ -295,8 +298,9 @@ public sealed class BossSystem : ISystem
             if (_stats.Contains(player))
             {
                 ref StatsComponent stats = ref _stats.Get(player);
+                float roarDread = SnuffingRoarDread * (Assist?.DreadGainMultiplier ?? 1f);
                 stats.CurrentDread = Math.Clamp(
-                    stats.CurrentDread + SnuffingRoarDread,
+                    stats.CurrentDread + roarDread,
                     stats.MinDreadFloor,
                     StatsComponent.MaxDread);
             }

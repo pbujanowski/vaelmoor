@@ -67,6 +67,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private JournalOverlay _journalOverlay = null!;
     private SaveService _save = null!;
     private SettingsService _settingsService = null!;
+    private AssistRuntime _assistRuntime = null!;
     private MainMenuOverlay _mainMenu = null!;
     private PauseMenuOverlay _pauseMenu = null!;
     private GameState _lastRoutedState = GameState.MainMenu;
@@ -257,6 +258,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             events: _world.Events,
             ecology: _ecology);
 
+        _assistRuntime = new AssistRuntime(DataLoader.CombatDefaults);
+
         // Deterministic order lives in one shared pipeline: Input (polled in Update) -> AI -> Boss -> Stealth ->
         // Hallucination -> ActionState -> Movement -> Collision -> WorldProp -> Combat -> Defense -> Projectiles ->
         // Loot -> Progression -> RunTelemetry -> Campfire -> Interaction -> ZoneTransition -> PlayerDeath ->
@@ -281,7 +284,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             GraphicsDevice,
             _localization,
             _trialOfAsh,
-            setPieces: _setPieces);
+            setPieces: _setPieces,
+            assist: _assistRuntime);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
         _interaction = pipeline.Interaction;
@@ -314,7 +318,9 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _renderer,
             _hud,
             displayApplier: _ => ApplyDisplaySettings(),
-            warningSink: Warn);
+            warningSink: Warn,
+            camera: _camera,
+            assistRuntime: _assistRuntime);
         _settingsService.ApplyAll(applyDisplay: false);
         _input.Settings = _settingsService;
         EnsureMenuAmbient();

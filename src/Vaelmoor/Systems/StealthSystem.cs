@@ -115,6 +115,9 @@ public sealed class StealthSystem : ISystem
     private readonly BestiaryService? _bestiary;
     private float _lanternBurnAccumulator;
 
+    /// <summary>Optional accessibility assist runtime; scales Dread gain live (T24.3).</summary>
+    public AssistRuntime? Assist { get; set; }
+
     /// <summary>
     /// Creates the system. With the optional <paramref name="items"/> catalogue the lantern can only be lit while a
     /// <see cref="WeaponType.Lantern"/> sits in the off-hand slot, and it goes out as soon as the lantern is put away.
@@ -584,6 +587,11 @@ public sealed class StealthSystem : ISystem
                 && dreadRelic.DreadGainMultiplierWhenExtinguished > 0f)
             {
                 rise *= dreadRelic.DreadGainMultiplierWhenExtinguished;
+            }
+
+            if (Assist is not null)
+            {
+                rise *= Assist.DreadGainMultiplier;
             }
 
             dread += rise;

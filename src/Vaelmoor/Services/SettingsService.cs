@@ -1,3 +1,4 @@
+using Vaelmoor;
 using Vaelmoor.Models;
 using Vaelmoor.Systems;
 using Vaelmoor.UI;
@@ -25,6 +26,8 @@ public sealed class SettingsService
     private readonly RenderSystem? _renderSystem;
     private readonly HudRenderer? _hudRenderer;
     private readonly ControlLegendCache? _controlLegend;
+    private readonly Camera2D? _camera;
+    private readonly AssistRuntime? _assistRuntime;
     private readonly Action<GameSettings>? _displayApplier;
     private readonly Action<string> _warningSink;
 
@@ -39,7 +42,9 @@ public sealed class SettingsService
         HudRenderer? hudRenderer = null,
         ControlLegendCache? controlLegend = null,
         Action<GameSettings>? displayApplier = null,
-        Action<string>? warningSink = null)
+        Action<string>? warningSink = null,
+        Camera2D? camera = null,
+        AssistRuntime? assistRuntime = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -51,6 +56,8 @@ public sealed class SettingsService
         _renderSystem = renderSystem;
         _hudRenderer = hudRenderer;
         _controlLegend = controlLegend ?? hudRenderer?.Legend;
+        _camera = camera;
+        _assistRuntime = assistRuntime;
         _displayApplier = displayApplier;
         _warningSink = warningSink ?? DefaultWarningSink;
     }
@@ -74,7 +81,9 @@ public sealed class SettingsService
         HudRenderer? hudRenderer = null,
         ControlLegendCache? controlLegend = null,
         Action<GameSettings>? displayApplier = null,
-        Action<string>? warningSink = null)
+        Action<string>? warningSink = null,
+        Camera2D? camera = null,
+        AssistRuntime? assistRuntime = null)
     {
         string path = string.IsNullOrWhiteSpace(settingsPath) ? GetDefaultSettingsPath() : settingsPath;
         GameSettings settings = GameSettings.Load(path);
@@ -88,7 +97,9 @@ public sealed class SettingsService
             hudRenderer,
             controlLegend,
             displayApplier,
-            warningSink);
+            warningSink,
+            camera,
+            assistRuntime);
         service.ApplyAll(applyDisplay: displayApplier is not null);
         return service;
     }
@@ -108,6 +119,8 @@ public sealed class SettingsService
         Settings.AmbientVolume = Settings.AmbientVolume;
         Settings.UiScaleMultiplier = Settings.UiScaleMultiplier;
         Settings.DarknessBrightnessOffset = Settings.DarknessBrightnessOffset;
+        Settings.UiTextScale = Settings.UiTextScale;
+        Settings.AssistPreset = Settings.AssistPreset;
 
         ApplyLanguage(switchLanguage: true);
         ApplyAudioVolumes();
@@ -115,6 +128,7 @@ public sealed class SettingsService
         ApplyDarknessOffset();
         ApplyLegendVisibility();
         ApplyTutorialHints();
+        ApplyComfortSettings();
 
         if (applyDisplay)
         {
@@ -240,6 +254,46 @@ public sealed class SettingsService
         Save();
     }
 
+    /// <summary>Scales camera shake to 50% when enabled, applies it live and persists it (T24.3).</summary>
+    public void SetReduceCameraShake(bool enabled)
+    {
+        Settings.ReduceCameraShake = enabled;
+        ApplyCameraShake();
+        Save();
+    }
+
+    /// <summary>Dims flashes and screen overlays when enabled, applies it live and persists it (T24.3).</summary>
+    public void SetReduceFlashes(bool enabled)
+    {
+        Settings.ReduceFlashes = enabled;
+        ApplyFlashes();
+        Save();
+    }
+
+    /// <summary>Adds a brightness/outline wind-up cue when enabled, applies it live and persists it (T24.3).</summary>
+    public void SetHighContrastTelegraphs(bool enabled)
+    {
+        Settings.HighContrastTelegraphs = enabled;
+        ApplyHighContrastTelegraphs();
+        Save();
+    }
+
+    /// <summary>Changes the HUD/overlay text scale, applies it live and persists it (T24.3).</summary>
+    public void SetUiTextScale(float scale)
+    {
+        Settings.UiTextScale = scale;
+        ApplyUiTextScale();
+        Save();
+    }
+
+    /// <summary>Changes the accessibility assist preset, applies it live and persists it (T24.3).</summary>
+    public void SetAssistPreset(AssistPreset preset)
+    {
+        Settings.AssistPreset = preset;
+        ApplyAssistPreset();
+        Save();
+    }
+
     /// <summary>Writes the current preferences to <see cref="SettingsPath"/>; persistence is best-effort.</summary>
     public void Save()
     {
@@ -317,6 +371,51 @@ public sealed class SettingsService
     private void ApplyTutorialHints()
     {
         _hudRenderer?.SetTutorialHintsEnabled(Settings.ShowTutorialHints);
+    }
+
+    private void ApplyComfortSettings()
+    {
+        ApplyCameraShake();
+        ApplyFlashes();
+        ApplyHighContrastTelegraphs();
+        ApplyUiTextScale();
+        ApplyAssistPreset();
+    }
+
+    private void ApplyCameraShake()
+    {
+        if (_camera is not null)
+        {
+            _camera.ShakeScale = Settings.ReduceCameraShake ? Camera2D.ReducedShakeScale : 1f;
+        }
+    }
+
+    private void ApplyFlashes()
+    {
+        if (_renderSystem is not null)
+        {
+            _renderSystem.ReduceFlashes = Settings.ReduceFlashes;
+        }
+
+        _hudRenderer?.SetReduceFlashes(Settings.ReduceFlashes);
+    }
+
+    private void ApplyHighContrastTelegraphs()
+    {
+        if (_renderSystem is not null)
+        {
+            _renderSystem.HighContrastTelegraphs = Settings.HighContrastTelegraphs;
+        }
+    }
+
+    private void ApplyUiTextScale()
+    {
+        HudRenderer.UiTextScale = Settings.UiTextScale;
+    }
+
+    private void ApplyAssistPreset()
+    {
+        _assistRuntime?.Apply(Settings.AssistPreset);
     }
 
     private void ApplyDisplay()

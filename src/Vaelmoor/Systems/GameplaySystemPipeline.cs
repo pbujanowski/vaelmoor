@@ -71,7 +71,8 @@ public static class GameplaySystemPipeline
         GraphicsDevice? graphicsDevice = null,
         LocalizationService? localization = null,
         TrialOfAshService? trialOfAsh = null,
-        ZoneSetPieceService? setPieces = null)
+        ZoneSetPieceService? setPieces = null,
+        AssistRuntime? assist = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(input);
@@ -116,10 +117,11 @@ public static class GameplaySystemPipeline
 
         ActionStateSystem actionStates = new(entities, input, events);
         DialogueOverlay dialogue = new();
-        world.AddSystem(new AISystem(entities));
+        AISystem aiSystem = new(entities) { Assist = assist };
+        world.AddSystem(aiSystem);
         world.AddSystem(new NpcRoutineSystem(entities, dialogue));
-        world.AddSystem(new BossSystem(entities, events));
-        world.AddSystem(new StealthSystem(entities, input, items, events, bestiary: bestiary));
+        world.AddSystem(new BossSystem(entities, events) { Assist = assist });
+        world.AddSystem(new StealthSystem(entities, input, items, events, bestiary: bestiary) { Assist = assist });
         world.AddSystem(new PlayerAbilitySystem(entities, input, items, events, worldProps));
         world.AddSystem(new DreadHallucinationSystem(entities, events));
         world.AddSystem(actionStates);
@@ -132,9 +134,9 @@ public static class GameplaySystemPipeline
             world.AddSystem(setPieces);
         }
 
-        world.AddSystem(new MeleeCombatSystem(entities, events, camera, items, bestiary: bestiary));
+        world.AddSystem(new MeleeCombatSystem(entities, events, camera, items, bestiary: bestiary) { Assist = assist });
         world.AddSystem(new DefenseSystem(entities, events, input));
-        world.AddSystem(new ProjectileSystem(entities, events, items, camera, bestiary: bestiary));
+        world.AddSystem(new ProjectileSystem(entities, events, items, camera, bestiary: bestiary) { Assist = assist });
         world.AddSystem(loot);
         world.AddSystem(progression);
         world.AddSystem(telemetry);
