@@ -90,6 +90,20 @@
       "campfires": [
         { "id": "WoodsWatchfire", "x": 20, "y": 12 }
       ],
+      "shrines": [
+        {
+          "id": "cursed_woods_shrine",
+          "x": 10,
+          "y": 14,
+          "titleKey": "shrine.cursedWoods.title",
+          "flavorKey": "shrine.cursedWoods.flavor",
+          "options": [
+            { "id": "feedTheRoot", "labelKey": "shrine.cursedWoods.option.feedTheRoot", "costType": "Health", "costAmount": 15, "grantType": "LanternFuel", "grantAmount": 50 },
+            { "id": "warmTheWick", "labelKey": "shrine.cursedWoods.option.warmTheWick", "costType": "LanternFuel", "costAmount": 40, "grantType": "Dread", "grantAmount": -25 },
+            { "id": "rootsWhispers", "labelKey": "shrine.cursedWoods.option.rootsWhispers", "costType": "None", "grantType": "Experience", "grantAmount": 80, "curseDread": 20 }
+          ]
+        }
+      ],
       "props": [
         { "kind": "OneWayGate", "x": 36, "y": 12, "shortcutId": "CursedWoodsGate", "side": "left" },
         { "kind": "CorpseClue", "x": 12, "y": 8, "archetypeId": "DireWolf" },
@@ -191,6 +205,20 @@
         "from_bastion": { "x": 32, "y": 15 }
       },
       "campfires": [],
+      "shrines": [
+        {
+          "id": "ash_swamp_shrine",
+          "x": 26,
+          "y": 20,
+          "titleKey": "shrine.ashSwamp.title",
+          "flavorKey": "shrine.ashSwamp.flavor",
+          "options": [
+            { "id": "emberTithe", "labelKey": "shrine.ashSwamp.option.emberTithe", "costType": "Gold", "costAmount": 30, "grantType": "LanternFuel", "grantAmount": 45 },
+            { "id": "bloodForEmber", "labelKey": "shrine.ashSwamp.option.bloodForEmber", "costType": "Health", "costAmount": 20, "grantType": "Experience", "grantAmount": 70 },
+            { "id": "mireBargain", "labelKey": "shrine.ashSwamp.option.mireBargain", "costType": "None", "grantType": "Item", "itemId": "SilverBolt", "grantAmount": 2, "curseDread": 25 }
+          ]
+        }
+      ],
       "props": [
         { "kind": "OneWayGate", "x": 4, "y": 15, "shortcutId": "AshSwampGate", "side": "left" },
         { "kind": "CorpseClue", "x": 14, "y": 9, "archetypeId": "MireGhoul" },
@@ -274,6 +302,20 @@
       },
       "campfires": [
         { "id": "CatacombsEmbers", "x": 17, "y": 14 }
+      ],
+      "shrines": [
+        {
+          "id": "sunken_catacombs_shrine",
+          "x": 13,
+          "y": 10,
+          "titleKey": "shrine.sunkenCatacombs.title",
+          "flavorKey": "shrine.sunkenCatacombs.flavor",
+          "options": [
+            { "id": "payTheLedger", "labelKey": "shrine.sunkenCatacombs.option.payTheLedger", "costType": "Gold", "costAmount": 40, "grantType": "Experience", "grantAmount": 90 },
+            { "id": "spendTheFlame", "labelKey": "shrine.sunkenCatacombs.option.spendTheFlame", "costType": "LanternFuel", "costAmount": 35, "grantType": "Health", "grantAmount": 45 },
+            { "id": "readTheNames", "labelKey": "shrine.sunkenCatacombs.option.readTheNames", "costType": "None", "grantType": "Item", "itemId": "SilverBolt", "grantAmount": 2, "curseDread": 30 }
+          ]
+        }
       ],
       "props": [
         { "kind": "OneWayGate", "x": 31, "y": 14, "shortcutId": "SunkenCatacombsGate", "side": "right" },

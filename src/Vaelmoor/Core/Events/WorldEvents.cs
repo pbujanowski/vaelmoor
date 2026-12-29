@@ -322,3 +322,26 @@ public readonly struct AutoSaveRequestedEvent
     /// <summary>Campfire that asked for the save.</summary>
     public int CampfireEntity { get; }
 }
+
+/// <summary>
+/// Published by <see cref="Services.ShrineService"/> after a wayside shrine bargain was paid and applied (T26.4).
+/// Telemetry, UI and audio may subscribe without the service knowing them.
+/// </summary>
+public readonly struct ShrineUsedEvent
+{
+    public ShrineUsedEvent(int playerId, string shrineId, string optionId)
+    {
+        PlayerId = playerId;
+        ShrineId = shrineId ?? string.Empty;
+        OptionId = optionId ?? string.Empty;
+    }
+
+    /// <summary>Player entity that made the bargain.</summary>
+    public int PlayerId { get; }
+
+    /// <summary>Id of the shrine that was used.</summary>
+    public string ShrineId { get; }
+
+    /// <summary>Id of the confirmed shrine option.</summary>
+    public string OptionId { get; }
+}

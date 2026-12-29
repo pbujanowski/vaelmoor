@@ -123,6 +123,9 @@ public sealed class SaveData
     /// <summary>Permanent world flags set by branching quest resolutions (T8.2); old saves load it as empty.</summary>
     public HashSet<string> WorldFlags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Ids of the wayside shrines already used in this run (T26.4); old saves load it as empty.</summary>
+    public List<string> CompletedShrineIds { get; set; } = new();
+
     /// <summary>Active authored ecology state per zone id, "baseline" or "shift" (T23.1); old saves load it as empty.</summary>
     public Dictionary<string, string> ZoneEcologyStates { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

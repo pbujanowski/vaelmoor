@@ -78,6 +78,9 @@ public sealed class ZoneDefinition
     /// <summary>Interactive world props defined per tile (T8.1).</summary>
     public IReadOnlyList<ZonePropDefinition> Props { get; init; } = Array.Empty<ZonePropDefinition>();
 
+    /// <summary>Wayside shrines placed on floor tiles and drawn with the lore altar prop (T26.4).</summary>
+    public IReadOnlyList<ShrineDefinition> Shrines { get; init; } = Array.Empty<ShrineDefinition>();
+
     /// <summary>Explicit non-solid ground scatter entries drawn in the floor pass (T15.5).</summary>
     public IReadOnlyList<ZoneDecorDefinition> Decor { get; init; } = Array.Empty<ZoneDecorDefinition>();
 
@@ -1088,6 +1091,7 @@ public static class ZoneLoaderService
         int portalCount = SpawnPortals(entities, zone, layout, warn);
         int campfireCount = SpawnCampfires(entities, zone, layout, warn);
         int propCount = SpawnWorldProps(entities, zone, layout, warn);
+        propCount += SpawnShrines(entities, zone, layout, warn);
         propCount += SpawnEcologyTraces(entities, zone, layout, warn, ecologyShiftActive);
         propCount += SpawnFlagVariantProps(entities, zone, layout, warn, quests);
         int coverPropCount = SpawnCoverProps(entities, zone, layout, warn);
@@ -1594,6 +1598,29 @@ public static class ZoneLoaderService
             ZonePropDefinition prop = zone.Props[i];
             Vector2 center = GetSpawnCenter(layout, prop.TileX, prop.TileY);
             CreateWorldProp(entities, prop.Kind, center, prop.ShortcutId, prop.LockedSide, prop.LoreKey, prop.EffectRadius, prop.ArchetypeId, zone.Id, prop.TileX, prop.TileY);
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>Spawns every wayside shrine of the zone as a lore altar prop keyed by its shrine id (T26.4).</summary>
+    private static int SpawnShrines(EntityManager entities, ZoneDefinition zone, ZoneMapLayout layout, Action<string> warn)
+    {
+        int count = 0;
+
+        for (int i = 0; i < zone.Shrines.Count; i++)
+        {
+            ShrineDefinition shrine = zone.Shrines[i];
+
+            if (layout.GetTile(shrine.TileX, shrine.TileY) != ZoneTile.Floor)
+            {
+                warn($"Zone '{zone.Id}' shrine '{shrine.Id}' at ({shrine.TileX}, {shrine.TileY}) is not on a floor tile; it is skipped.");
+                continue;
+            }
+
+            Vector2 center = GetSpawnCenter(layout, shrine.TileX, shrine.TileY);
+            CreateWorldProp(entities, WorldPropKind.Shrine, center, shrine.Id, Vector2.Zero, string.Empty, 0f, string.Empty, zone.Id, shrine.TileX, shrine.TileY);
             count++;
         }
 
@@ -2192,6 +2219,15 @@ public static class ZoneLoaderService
                 tint = new Color(180, 140, 220);
                 break;
 
+            case WorldPropKind.Shrine:
+                width = 36;
+                height = 36;
+                solid = true;
+                textureKey = LoreAltarTextureKey;
+                radius = DefaultInspectionRadius;
+                tint = new Color(196, 156, 224);
+                break;
+
             case WorldPropKind.MerchantStall:
                 width = 48;
                 height = 36;
@@ -2492,6 +2528,7 @@ public static class ZoneLoaderService
             Npcs = CopyNpcs(dto.Npcs, id, path, warn),
             Campfires = CopyCampfires(dto.Campfires, id, path, warn),
             Props = CopyProps(dto.Props, id, path, warn),
+            Shrines = CopyShrines(dto.Shrines, id, path, warn),
             Decor = CopyDecor(dto.Decor, id, path, warn),
             CoverProps = CopyCoverProps(dto.CoverProps, id, path, warn),
             Ecology = CopyEcology(dto.Ecology, id, path, warn),
@@ -3079,6 +3116,134 @@ public static class ZoneLoaderService
         return props.ToArray();
     }
 
+    private static ShrineDefinition[] CopyShrines(
+        ShrineDto?[]? source,
+        string zoneId,
+        string path,
+        Action<string> warn)
+    {
+        if (source is null || source.Length == 0)
+        {
+            return Array.Empty<ShrineDefinition>();
+        }
+
+        List<ShrineDefinition> shrines = new(source.Length);
+        HashSet<string> seenIds = new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < source.Length; i++)
+        {
+            ShrineDto? dto = source[i];
+
+            if (dto is null
+                || string.IsNullOrWhiteSpace(dto.Id)
+                || string.IsNullOrWhiteSpace(dto.TitleKey)
+                || string.IsNullOrWhiteSpace(dto.FlavorKey))
+            {
+                warn($"Zone '{zoneId}' in {path}: shrine {i} is missing 'id', 'titleKey' or 'flavorKey'; it is skipped.");
+                continue;
+            }
+
+            string shrineId = dto.Id.Trim();
+
+            if (!seenIds.Add(shrineId))
+            {
+                warn($"Zone '{zoneId}' in {path}: duplicate shrine id '{shrineId}'; the first definition wins.");
+                continue;
+            }
+
+            List<ShrineOptionDefinition> options = new();
+            HashSet<string> seenOptions = new(StringComparer.OrdinalIgnoreCase);
+            ShrineOptionDto?[]? optionDtos = dto.Options;
+
+            if (optionDtos is not null)
+            {
+                for (int o = 0; o < optionDtos.Length; o++)
+                {
+                    ShrineOptionDto? optionDto = optionDtos[o];
+
+                    if (optionDto is null || string.IsNullOrWhiteSpace(optionDto.Id) || string.IsNullOrWhiteSpace(optionDto.LabelKey))
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' option {o} is missing 'id' or 'labelKey'; it is skipped.");
+                        continue;
+                    }
+
+                    string optionId = optionDto.Id.Trim();
+
+                    if (!seenOptions.Add(optionId))
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' has a duplicate option id '{optionId}'; the first one wins.");
+                        continue;
+                    }
+
+                    ShrineCostType costType = ShrineCostType.None;
+
+                    if (!string.IsNullOrWhiteSpace(optionDto.CostType)
+                        && (!Enum.TryParse(optionDto.CostType, ignoreCase: true, out costType) || !Enum.IsDefined(costType)))
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' option '{optionId}' has an unknown cost type; it is skipped.");
+                        continue;
+                    }
+
+                    if (!Enum.TryParse(optionDto.GrantType, ignoreCase: true, out ShrineGrantType grantType)
+                        || !Enum.IsDefined(grantType))
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' option '{optionId}' has an unknown grant type; it is skipped.");
+                        continue;
+                    }
+
+                    int costAmount = Math.Max(optionDto.CostAmount, 0);
+                    int grantAmount = optionDto.GrantAmount;
+                    bool amountValid = grantType == ShrineGrantType.Dread ? grantAmount != 0 : grantAmount > 0;
+
+                    if (!amountValid)
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' option '{optionId}' has an invalid grant amount; it is skipped.");
+                        continue;
+                    }
+
+                    string itemId = optionDto.ItemId?.Trim() ?? string.Empty;
+
+                    if (grantType == ShrineGrantType.Item && itemId.Length == 0)
+                    {
+                        warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' option '{optionId}' grants an item without 'itemId'; it is skipped.");
+                        continue;
+                    }
+
+                    options.Add(new ShrineOptionDefinition
+                    {
+                        Id = optionId,
+                        LabelKey = optionDto.LabelKey.Trim(),
+                        CostType = costType,
+                        CostAmount = costAmount,
+                        GrantType = grantType,
+                        GrantAmount = grantAmount,
+                        ItemId = itemId,
+                        CurseDread = MathF.Max(optionDto.CurseDread, 0f),
+                    });
+                }
+            }
+
+            if (options.Count == 0)
+            {
+                warn($"Zone '{zoneId}' in {path}: shrine '{shrineId}' has no valid options; it is skipped.");
+                continue;
+            }
+
+            shrines.Add(new ShrineDefinition
+            {
+                Id = shrineId,
+                ZoneId = zoneId,
+                TileX = dto.X,
+                TileY = dto.Y,
+                TitleKey = dto.TitleKey.Trim(),
+                FlavorKey = dto.FlavorKey.Trim(),
+                Options = options,
+            });
+        }
+
+        return shrines.ToArray();
+    }
+
     private static ZoneDecorDefinition[] CopyDecor(
         DecorDto?[]? source,
         string zoneId,
@@ -3291,6 +3456,8 @@ public static class ZoneLoaderService
 
         public PropDto?[]? Props { get; set; }
 
+        public ShrineDto?[]? Shrines { get; set; }
+
         public DecorDto?[]? Decor { get; set; }
 
         public CoverPropDto?[]? CoverProps { get; set; }
@@ -3300,6 +3467,40 @@ public static class ZoneLoaderService
         public FlagVariantDto?[]? FlagVariants { get; set; }
 
         public SetPieceDto? SetPiece { get; set; }
+    }
+
+    private sealed class ShrineDto
+    {
+        public string? Id { get; set; }
+
+        public int X { get; set; }
+
+        public int Y { get; set; }
+
+        public string? TitleKey { get; set; }
+
+        public string? FlavorKey { get; set; }
+
+        public ShrineOptionDto?[]? Options { get; set; }
+    }
+
+    private sealed class ShrineOptionDto
+    {
+        public string? Id { get; set; }
+
+        public string? LabelKey { get; set; }
+
+        public string? CostType { get; set; }
+
+        public int CostAmount { get; set; }
+
+        public string? GrantType { get; set; }
+
+        public int GrantAmount { get; set; }
+
+        public string? ItemId { get; set; }
+
+        public float CurseDread { get; set; }
     }
 
     private sealed class SetPieceDto

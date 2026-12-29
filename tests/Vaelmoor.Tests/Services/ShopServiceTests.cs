@@ -117,6 +117,48 @@ public sealed class ShopServiceTests
     }
 
     [Fact]
+    public void ShopRotationIsDeterministicByRestCountAndCyclesAuthoredOffers()
+    {
+        Assert.Equal(0, _service.RestCount);
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition resting));
+        Assert.DoesNotContain(resting.Stock, entry => entry.ItemId == "CinderCenser");
+        Assert.Equal(string.Empty, resting.KeeperLineKey);
+
+        _service.AdvanceRest();
+        Assert.Equal(1, _service.RestCount);
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition first));
+        Assert.Contains(first.Stock, entry => entry.ItemId == "CinderCenser" && entry.BuyPrice == 150);
+        Assert.Equal("shop.quartermaster.line.rotation", first.KeeperLineKey);
+
+        // A second service resting the same number of times resolves the same offer.
+        ShopService mirror = new(_entities, _events, _shops, _items);
+        mirror.AdvanceRest();
+        Assert.True(mirror.TryGetShop("quartermaster_shop", out ShopDefinition mirrored));
+        Assert.Equal(first.Stock.Count, mirrored.Stock.Count);
+        Assert.Equal(first.Stock[^1].ItemId, mirrored.Stock[^1].ItemId);
+        Assert.Equal(first.KeeperLineKey, mirrored.KeeperLineKey);
+
+        _service.AdvanceRest();
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition second));
+        Assert.Contains(second.Stock, entry => entry.ItemId == "Lantern" && entry.BuyPrice == 95);
+        Assert.DoesNotContain(second.Stock, entry => entry.ItemId == "CinderCenser");
+
+        _service.AdvanceRest();
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition third));
+        Assert.Contains(third.Stock, entry => entry.ItemId == "VoidIdol");
+
+        _service.AdvanceRest();
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition fourth));
+        Assert.Contains(fourth.Stock, entry => entry.ItemId == "CinderCenser");
+
+        _service.ResetRotation();
+        Assert.Equal(0, _service.RestCount);
+        Assert.True(_service.TryGetShop("quartermaster_shop", out ShopDefinition reset));
+        Assert.DoesNotContain(reset.Stock, entry => entry.ItemId == "CinderCenser");
+        Assert.Equal(string.Empty, reset.KeeperLineKey);
+    }
+
+    [Fact]
     public void MenuNavigationPressDownAdvancesShopCursorByOne()
     {
         MenuNavigationHelper navigation = default;

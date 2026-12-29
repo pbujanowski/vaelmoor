@@ -59,6 +59,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private BestiaryService _bestiary = null!;
     private InventoryService _inventory = null!;
     private ShopService _shopService = null!;
+    private ShrineService _shrines = null!;
     private ShopOverlay _shopOverlay = null!;
     private DialogueRenderer _dialogueRenderer = null!;
     private InteractionSystem _interaction = null!;
@@ -231,6 +232,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _bestiary = new BestiaryService(_world.Entities, _world.Events);
         _loot = new LootSystem(_world.Entities, _world.Events, _enemies, _dropTables, _input, items: _items);
         _progression = new ProgressionSystem(_world.Entities, _world.Events, _enemies, _skills);
+        _shrines = new ShrineService(_world.Entities, _world.Events, _zones, _progression, _items);
         _inventory = new InventoryService(_world.Entities, _items, RelicCatalog.Default, _world.Events);
         _shopService = new ShopService(_world.Entities, _world.Events, _shops, _items, _quests);
         _telemetry = new RunTelemetry(_world.Entities, _world.Events, _quests);
@@ -256,7 +258,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             bestiary: _bestiary,
             telemetry: _telemetry,
             events: _world.Events,
-            ecology: _ecology);
+            ecology: _ecology,
+            shrines: _shrines);
 
         _assistRuntime = new AssistRuntime(DataLoader.CombatDefaults);
 
@@ -285,7 +288,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _localization,
             _trialOfAsh,
             setPieces: _setPieces,
-            assist: _assistRuntime);
+            assist: _assistRuntime,
+            shrines: _shrines);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
         _interaction = pipeline.Interaction;
@@ -938,6 +942,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.ResetOnboarding();
         _quests.ResetProgress();
         _trialOfAsh.Reset();
+        _shrines.ResetRun();
+        _shopService.ResetRotation();
         _worldProps.RestoreUnlockedShortcuts(null);
         _bestiary.RestoreKnowledge(null);
         _ecology.ResetRun(unchecked((int)DateTime.UtcNow.Ticks));
@@ -1244,6 +1250,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     /// </summary>
     private void OnCampfireRested(CampfireRestedEvent evt)
     {
+        _shopService.AdvanceRest();
+
         if (_world.Entities.GetPool<CampfireComponent>().TryGet(evt.CampfireEntity, out CampfireComponent restedCampfire)
             && !string.IsNullOrWhiteSpace(restedCampfire.ZoneId))
         {
@@ -1366,6 +1374,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             }
 
             _save.Apply(player, next);
+            _shopService.ResetRotation();
             _hud.SetOnboardingStep(_save.OnboardingStep);
             _hud.SetIntroSeen(_save.IntroSeen);
             _zoneTransitions.NewGamePlusCycle = next.NewGamePlusCycle;

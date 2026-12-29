@@ -32,6 +32,14 @@
         { "itemId": "SwampHeart", "buyPrice": 0, "sellPrice": 60 },
         { "itemId": "MireheartRelic", "buyPrice": 0, "sellPrice": 100 }
       ],
+      "rotation": {
+        "keeperLineKey": "shop.quartermaster.line.rotation",
+        "offers": [
+          { "itemId": "CinderCenser", "buyPrice": 150, "sellPrice": 60 },
+          { "itemId": "Lantern", "buyPrice": 95, "sellPrice": 35 },
+          { "itemId": "VoidIdol", "buyPrice": 165, "sellPrice": 65 }
+        ]
+      },
       "variants": [
         {
           "flag": "quartermaster_loyal",

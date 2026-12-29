@@ -736,19 +736,19 @@ public sealed class BranchingQuestTests : IDisposable
         Assert.Empty(loyalWoods.Warnings);
         Assert.Empty(trustedWoods.Warnings);
 
-        Assert.Equal(5, defaultWoods.Result.PropCount);
+        Assert.Equal(6, defaultWoods.Result.PropCount);
         Assert.Equal(4, defaultWoods.Result.CoverPropCount);
         Assert.DoesNotContain("CursedWoods:CorpseClue:11,10", ReadPropIds(defaultWoods.Entities));
         Assert.DoesNotContain("CursedWoods:GuardPost:17,10", ReadPropIds(defaultWoods.Entities));
 
-        Assert.Equal(6, loyalWoods.Result.PropCount);
+        Assert.Equal(7, loyalWoods.Result.PropCount);
         Assert.Equal(5, loyalWoods.Result.CoverPropCount);
         Assert.Contains("CursedWoods:CorpseClue:11,10", ReadPropIds(loyalWoods.Entities));
         Assert.DoesNotContain("CursedWoods:GuardPost:17,10", ReadPropIds(loyalWoods.Entities));
         Assert.True(HasEntityAt(loyalWoods.Entities, loyalWoods.Layout.GetTileCenter(14, 10)));
         Assert.False(HasEntityAt(loyalWoods.Entities, loyalWoods.Layout.GetTileCenter(19, 10)));
 
-        Assert.Equal(6, trustedWoods.Result.PropCount);
+        Assert.Equal(7, trustedWoods.Result.PropCount);
         Assert.Equal(5, trustedWoods.Result.CoverPropCount);
         Assert.Contains("CursedWoods:GuardPost:17,10", ReadPropIds(trustedWoods.Entities));
         Assert.DoesNotContain("CursedWoods:CorpseClue:11,10", ReadPropIds(trustedWoods.Entities));
@@ -799,7 +799,7 @@ public sealed class BranchingQuestTests : IDisposable
             quests: restoredQuests);
 
         Assert.Empty(warnings);
-        Assert.Equal(6, result.PropCount);
+        Assert.Equal(7, result.PropCount);
         Assert.Contains("CursedWoods:CorpseClue:11,10", ReadPropIds(zoneEntities));
 
         if (Directory.Exists(saveDirectory))

@@ -63,6 +63,12 @@ public sealed class ShopDefinition
     /// <summary>World-flag-gated merchant variants in data order (T23.2).</summary>
     public IReadOnlyList<ShopVariantDefinition> Variants { get; init; } = Array.Empty<ShopVariantDefinition>();
 
+    /// <summary>Offers that rotate one per campfire rest from shops.json, selected by rest count (T26.4).</summary>
+    public IReadOnlyList<ShopStockEntry> RotationOffers { get; init; } = Array.Empty<ShopStockEntry>();
+
+    /// <summary>Localization key of the rotating-offer keeper line; empty when the shop has no rotation (T26.4).</summary>
+    public string RotationLineKey { get; init; } = string.Empty;
+
     /// <summary>First stock entry of <paramref name="itemId"/>, matched case-insensitively.</summary>
     public bool TryGetEntry(string itemId, out ShopStockEntry entry)
     {
@@ -188,6 +194,23 @@ public sealed class ShopService
         return shops;
     }
 
+    /// <summary>Campfire rests counted for the merchant stock rotation (T26.4); zero at the start of a run.</summary>
+    public int RestCount { get; private set; }
+
+    /// <summary>Advances the merchant stock rotation by one campfire rest (T26.4).</summary>
+    public void AdvanceRest()
+    {
+        RestCount = RestCount == int.MaxValue ? 0 : RestCount + 1;
+        _resolvedShops.Clear();
+    }
+
+    /// <summary>Resets the merchant stock rotation for a fresh run or an NG+ cycle (T26.4).</summary>
+    public void ResetRotation()
+    {
+        RestCount = 0;
+        _resolvedShops.Clear();
+    }
+
     /// <summary>Shop hosted by an NPC id, or an empty string when the NPC only talks.</summary>
     public string FindShopIdForNpc(string? npcId)
     {
@@ -277,41 +300,48 @@ public sealed class ShopService
     private ShopDefinition ResolveShop(ShopDefinition source)
     {
         IReadOnlyList<ShopVariantDefinition> variants = source.Variants;
-
-        if (_quests is null || variants.Count == 0)
-        {
-            return source;
-        }
-
-        int bitCount = Math.Min(variants.Count, 62);
         ulong activeMask = 0;
 
-        for (int i = 0; i < bitCount; i++)
+        if (_quests is not null && variants.Count > 0)
         {
-            if (_quests.HasWorldFlag(variants[i].Flag))
+            int bitCount = Math.Min(variants.Count, 62);
+
+            for (int i = 0; i < bitCount; i++)
             {
-                activeMask |= 1UL << i;
+                if (_quests.HasWorldFlag(variants[i].Flag))
+                {
+                    activeMask |= 1UL << i;
+                }
             }
         }
 
-        if (activeMask == 0)
+        int rotationIndex = RotationIndex(source);
+
+        if (activeMask == 0 && rotationIndex < 0)
         {
             return source;
         }
 
         if (_resolvedShops.TryGetValue(source.Id, out ResolvedShopCache cached)
             && ReferenceEquals(cached.Source, source)
-            && cached.ActiveMask == activeMask)
+            && cached.ActiveMask == activeMask
+            && cached.RotationIndex == rotationIndex)
         {
             return cached.Shop;
         }
 
-        ShopDefinition resolved = BuildResolvedShop(source, activeMask);
-        _resolvedShops[source.Id] = new ResolvedShopCache(source, activeMask, resolved);
+        ShopDefinition resolved = BuildResolvedShop(source, activeMask, rotationIndex);
+        _resolvedShops[source.Id] = new ResolvedShopCache(source, activeMask, rotationIndex, resolved);
         return resolved;
     }
 
-    private static ShopDefinition BuildResolvedShop(ShopDefinition source, ulong activeMask)
+    private int RotationIndex(ShopDefinition source)
+    {
+        int offerCount = source.RotationOffers.Count;
+        return offerCount <= 0 || RestCount <= 0 ? -1 : (RestCount - 1) % offerCount;
+    }
+
+    private static ShopDefinition BuildResolvedShop(ShopDefinition source, ulong activeMask, int rotationIndex)
     {
         IReadOnlyList<ShopVariantDefinition> variants = source.Variants;
         float baseBuyMultiplier = 1f;
@@ -409,6 +439,42 @@ public sealed class ShopService
                 {
                     stock.Add(replacement);
                 }
+            }
+        }
+
+        if (rotationIndex >= 0 && rotationIndex < source.RotationOffers.Count)
+        {
+            ShopStockEntry rotating = source.RotationOffers[rotationIndex];
+            int existing = -1;
+
+            for (int t = 0; t < stock.Count; t++)
+            {
+                if (string.Equals(stock[t].ItemId, rotating.ItemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    existing = t;
+                    break;
+                }
+            }
+
+            ShopStockEntry replacement = new()
+            {
+                ItemId = rotating.ItemId,
+                BuyPrice = rotating.BuyPrice,
+                SellPrice = rotating.SellPrice,
+            };
+
+            if (existing >= 0)
+            {
+                stock[existing] = replacement;
+            }
+            else
+            {
+                stock.Add(replacement);
+            }
+
+            if (keeperLineKey.Length == 0 && !string.IsNullOrWhiteSpace(source.RotationLineKey))
+            {
+                keeperLineKey = source.RotationLineKey;
             }
         }
 
@@ -716,6 +782,21 @@ public sealed class ShopService
             }
         }
 
+        ShopStockEntry[] rotationOffers = Array.Empty<ShopStockEntry>();
+        string rotationLineKey = string.Empty;
+
+        if (dto.Rotation is not null)
+        {
+            rotationLineKey = dto.Rotation.KeeperLineKey?.Trim() ?? string.Empty;
+            rotationOffers = CopyStock(dto.Rotation.Offers, $"shop '{id}' rotation", path, warn);
+
+            if (rotationLineKey.Length == 0)
+            {
+                warn($"Shop '{id}' in {path}: rotation is missing 'keeperLineKey'; the rotation is skipped.");
+                rotationOffers = Array.Empty<ShopStockEntry>();
+            }
+        }
+
         shop = new ShopDefinition
         {
             Id = id,
@@ -724,6 +805,8 @@ public sealed class ShopService
             KeeperLineKey = dto.KeeperLineKey?.Trim() ?? string.Empty,
             Stock = entries,
             Variants = variantList,
+            RotationOffers = rotationOffers,
+            RotationLineKey = rotationOffers.Length > 0 ? rotationLineKey : string.Empty,
         };
 
         return true;
@@ -843,6 +926,15 @@ public sealed class ShopService
         public ShopStockDto?[]? Stock { get; set; }
 
         public ShopVariantDto?[]? Variants { get; set; }
+
+        public ShopRotationDto? Rotation { get; set; }
+    }
+
+    private sealed class ShopRotationDto
+    {
+        public string? KeeperLineKey { get; set; }
+
+        public ShopStockDto?[]? Offers { get; set; }
     }
 
     private sealed class ShopVariantDto
@@ -870,5 +962,6 @@ public sealed class ShopService
     private readonly record struct ResolvedShopCache(
         ShopDefinition Source,
         ulong ActiveMask,
+        int RotationIndex,
         ShopDefinition Shop);
 }

@@ -618,5 +618,22 @@
   "hallucination.mimicShade.name": "Cieniowy Naśladowca",
   "hallucination.mimicShade.flavor": "Cień trzyma twój krok tuż poza zasięgiem latarni, powtarzając każdy obrót ramienia. Nie ma ostrza ani oddechu; chce tylko, żebyś uwierzył, że liczy twoje kroki. Gdy światło go znajdzie, znika, a ty zostajesz z pytaniem, kto nauczył go chodzić jak ty.",
   "hallucination.whisperHint.name": "Szept Wskazówki",
-  "hallucination.whisperHint.flavor": "Szept skłania się ku drodze, która ma znaczenie, i kieruje twoją latarnią tam, gdzie mapa zamilkła. Przez chwilę ciemność jest sługą, a niesiony przez nią lęk smakuje niemal jak litość. Potem głos urywa się bez odpowiedzi i ostatni krok musisz postawić sam."
+  "hallucination.whisperHint.flavor": "Szept skłania się ku drodze, która ma znaczenie, i kieruje twoją latarnią tam, gdzie mapa zamilkła. Przez chwilę ciemność jest sługą, a niesiony przez nią lęk smakuje niemal jak litość. Potem głos urywa się bez odpowiedzi i ostatni krok musisz postawić sam.",
+  "shrine.ashSwamp.title": "Ołtarz Utopionej Dziesięciny",
+  "shrine.ashSwamp.flavor": "Czarny od torfu ołtarz przechyla się z trzęsawiska, a wyszczerbiona misa jest jeszcze mokra od ostatniej ofiary. Bagno pamięta każdą monetę, która tu wpadła, i każdy płomień, który je minął, i prosi, byś wybrał, co ma cię dzisiaj podtrzymać. Cokolwiek dasz, zauważą to i latarnia, i ciemność.",
+  "shrine.ashSwamp.option.emberTithe": "Zapłać 30 złota: uzupełnij 45 oleju w latarni",
+  "shrine.ashSwamp.option.bloodForEmber": "Zapłać 20 zdrowia: zdobądź 70 doświadczenia",
+  "shrine.ashSwamp.option.mireBargain": "Klątwa: przyjmij 25 Grozy za 2 srebrne bełty",
+  "shrine.cursedWoods.title": "Ołtarz Wydrążonego Korzenia",
+  "shrine.cursedWoods.flavor": "Korzenie oplatają omszały ołtarz, do którego bór przychodzi pić olej z latarni i dawny strach. Oferuje ciepło za krew, spokój za olej i wiedzę za szepty, które wciąż w sobie nosisz. Las nie prosi dwa razy.",
+  "shrine.cursedWoods.option.feedTheRoot": "Zapłać 15 zdrowia: uzupełnij 50 oleju w latarni",
+  "shrine.cursedWoods.option.warmTheWick": "Zużyj 40 oleju w latarni: zrzuć 25 Grozy",
+  "shrine.cursedWoods.option.rootsWhispers": "Klątwa: przyjmij 20 Grozy za 80 doświadczenia",
+  "shrine.sunkenCatacombs.title": "Ołtarz Kościanego Rejestru",
+  "shrine.sunkenCatacombs.flavor": "Kościsto blady ołtarz stoi tam, gdzie zmarli prowadzą swoje rachunki, a rejestr wciśnięto w kamień. Sprzedaje wgląd za monetę, litość za płomień latarni i srebrne bełty za imię wypowiedziane w ciemność. Krypta czeka, by zobaczyć, jaki dług poniesiesz głębiej.",
+  "shrine.sunkenCatacombs.option.payTheLedger": "Zapłać 40 złota: zdobądź 90 doświadczenia",
+  "shrine.sunkenCatacombs.option.spendTheFlame": "Zużyj 35 oleju w latarni: odzyskaj 45 zdrowia",
+  "shrine.sunkenCatacombs.option.readTheNames": "Klątwa: przyjmij 30 Grozy za 2 srebrne bełty",
+  "shrine.exhausted.flavor": "Misa jest sucha, a korzenie ucichły. Wszystko, co było tu winne, zostało już spłacone, a ciemność nie żąda dziś od ciebie niczego więcej.",
+  "shop.quartermaster.line.rotation": "Prosto z traktu, a przez ciemność przeszła tej nocy tylko jedna skrzynia. Wystawiam jeden towar w rotacji, dopóki nie zapłonie następne ognisko, więc wydaj monetę, zanim latarnia zgaśnie."
 }
