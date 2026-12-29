@@ -139,6 +139,21 @@ public sealed class ItemDefinition
     /// <summary>Extra backstab factor of a weapon; <c>0.35</c> raises the multiplier by 35% (T6.4).</summary>
     public float BackstabBonus { get; init; }
 
+    /// <summary>Per-weapon attack windup in seconds; <c>0</c> keeps the combat tuning default (T26.2).</summary>
+    public float Windup { get; init; }
+
+    /// <summary>Per-weapon active damage window in seconds; <c>0</c> keeps the combat tuning default (T26.2).</summary>
+    public float Active { get; init; }
+
+    /// <summary>Per-weapon attack recovery in seconds; <c>0</c> keeps the tuning default (T26.2).</summary>
+    public float Recovery { get; init; }
+
+    /// <summary>
+    /// Half-angle of the weapon's frontal arc in degrees; <c>0</c> keeps the tuning cone. A smaller angle is a
+    /// narrower weapon and a larger angle sweeps a wider arc (T26.2).
+    /// </summary>
+    public float Arc { get; init; }
+
     /// <summary>
     /// Recovery multiplier of a weapon; <c>1.0</c> is the baseline and a lower value reloads faster (T6.4).
     /// </summary>
@@ -340,9 +355,16 @@ public static class ItemLoader
             || dto.CatalystCost < 0f || dto.CatalystRange < 0f || dto.CatalystDamage < 0f
             || dto.CatalystSlowMultiplier < 0f || dto.CatalystSlowDuration < 0f
             || dto.CatalystStaggerDuration < 0f
-            || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0)
+            || dto.Reach < 0f || dto.BackstabBonus < 0f || dto.MaxStack < 0
+            || dto.Windup < 0f || dto.Active < 0f || dto.Recovery < 0f || dto.Arc < 0f)
         {
             warn($"Skipping item '{id}' in {path}: stats and consumable effects cannot be negative.");
+            return false;
+        }
+
+        if (dto.Arc > WeaponArchetype.MaxArcDegrees)
+        {
+            warn($"Skipping item '{id}' in {path}: 'arc' must be at most {WeaponArchetype.MaxArcDegrees} degrees.");
             return false;
         }
 
@@ -438,6 +460,10 @@ public static class ItemLoader
             CatalystStaggerDuration = dto.CatalystStaggerDuration,
             Reach = dto.Reach,
             BackstabBonus = dto.BackstabBonus,
+            Windup = dto.Windup,
+            Active = dto.Active,
+            Recovery = dto.Recovery,
+            Arc = dto.Arc,
             RecoveryMultiplier = dto.RecoveryMultiplier > 0f ? dto.RecoveryMultiplier : 1f,
             MaxStack = dto.MaxStack,
         };
@@ -548,6 +574,14 @@ public static class ItemLoader
         public float Reach { get; set; }
 
         public float BackstabBonus { get; set; }
+
+        public float Windup { get; set; }
+
+        public float Active { get; set; }
+
+        public float Recovery { get; set; }
+
+        public float Arc { get; set; }
 
         public float RecoveryMultiplier { get; set; }
 

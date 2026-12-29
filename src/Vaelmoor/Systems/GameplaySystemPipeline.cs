@@ -115,7 +115,7 @@ public static class GameplaySystemPipeline
             }
         });
 
-        ActionStateSystem actionStates = new(entities, input, events);
+        ActionStateSystem actionStates = new(entities, input, events, items: items);
         DialogueOverlay dialogue = new();
         AISystem aiSystem = new(entities) { Assist = assist };
         world.AddSystem(aiSystem);

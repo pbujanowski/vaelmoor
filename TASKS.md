@@ -175,7 +175,7 @@
 
 ## Phase 26: Combat Texture, Run Feedback & Verification
 - [x] **T26.1:** Elite Affixes (3 Handcrafted Afflicted Elites with Distinct Counterplay)
-- [ ] **T26.2:** Weapon Archetypes (Per-Weapon Attack Timing, Reach & Arc)
+- [x] **T26.2:** Weapon Archetypes (Per-Weapon Attack Timing, Reach & Arc)
 - [ ] **T26.3:** Hallucination Variants (3 Handcrafted False Signals: False Loot, Mimic Shade, Whisper Hint)
 - [ ] **T26.4:** Three Wayside Shrines & Merchant Rotation (Authored Bargains, One Offer per Rest)
 - [ ] **T26.5:** Run Summary & Personal Records (From `RunTelemetry`, per Class/Slot)

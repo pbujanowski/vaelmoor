@@ -219,8 +219,10 @@ public sealed class MeleeCombatSystem : ISystem
         TransformComponent attackerTransform = _transforms.Get(attacker);
         FactionComponent attackerFaction = _factions.Get(attacker);
         Vector2 facing = NormalizeOrDown(attackerTransform.FacingDirection);
-        float reach = MathF.Max(GetWeaponReach(attacker), 0f);
+        WeaponTiming weaponTiming = GetWeaponTiming(attacker);
+        float reach = MathF.Max(weaponTiming.Reach, 0f);
         float reachSquared = reach * reach;
+        float arcDot = weaponTiming.ArcDot;
 
         ReadOnlySpan<int> candidates = _factions.Entities;
         ReadOnlySpan<FactionComponent> factions = _factions.Components;
@@ -259,7 +261,7 @@ public sealed class MeleeCombatSystem : ISystem
                 ? Vector2.Normalize(toTarget)
                 : facing;
 
-            if (Vector2.Dot(facing, hitDirection) < _tuning.Melee.ConeDotThreshold)
+            if (Vector2.Dot(facing, hitDirection) < arcDot)
             {
                 continue;
             }
@@ -488,19 +490,23 @@ public sealed class MeleeCombatSystem : ISystem
     }
 
     /// <summary>
-    /// Melee reach of the attacker: the data-driven <see cref="ItemDefinition.Reach"/> of the equipped weapon when it
-    /// is positive, otherwise the system-wide <see cref="WeaponRange"/> fallback (T6.4).
+    /// Attack identity of the attacker (T26.2): the equipped weapon overrides windup, reach and arc, and every value
+    /// the weapon leaves at zero keeps the combat tuning. Without a weapon the system-wide <see cref="WeaponRange"/>,
+    /// the tuning timings and the tuning cone apply (T6.4).
     /// </summary>
-    private float GetWeaponReach(int attacker)
+    private WeaponTiming GetWeaponTiming(int attacker)
     {
         if (_equipments.TryGet(attacker, out EquipmentComponent equipment)
-            && TryGetEquippedItem(equipment.MainHandItemId, out ItemDefinition item)
-            && item.Reach > 0f)
+            && TryGetEquippedItem(equipment.MainHandItemId, out ItemDefinition item))
         {
-            return item.Reach;
+            WeaponTiming weaponTiming = WeaponArchetype.Resolve(item, _tuning);
+            float reach = item.Reach > 0f ? weaponTiming.Reach : WeaponRange;
+
+            return new WeaponTiming(weaponTiming.Windup, weaponTiming.Active, weaponTiming.Recovery, reach, weaponTiming.ArcDot);
         }
 
-        return WeaponRange;
+        WeaponTiming fallback = WeaponArchetype.Resolve(null, _tuning);
+        return new WeaponTiming(fallback.Windup, fallback.Active, fallback.Recovery, WeaponRange, fallback.ArcDot);
     }
 
     /// <summary>Extra backstab factor of the equipped weapon; <c>0</c> for the baseline multiplier (T6.4).</summary>

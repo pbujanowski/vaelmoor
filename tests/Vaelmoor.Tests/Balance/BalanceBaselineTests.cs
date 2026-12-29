@@ -14,7 +14,8 @@ namespace Vaelmoor.Tests.Balance;
 /// </summary>
 public sealed class BalanceBaselineTests
 {
-    private const float PlayerAttackCycle = 0.2f + 0.12f + 0.35f;
+    /// <summary>Attack cycle of the sword baseline: no weapon override, so the combat tuning timings apply (T26.2).</summary>
+    private static float SwordAttackCycle => WeaponArchetype.Resolve(null, CombatTuningConfig.Default).CycleSeconds;
 
     private static readonly (string ClassId, string WeaponId, float DamageScale)[] _classLoadouts =
     {
@@ -88,6 +89,7 @@ public sealed class BalanceBaselineTests
     {
         ShippedData data = ShippedData.Instance;
         float hitDamage = CalculateMeleeDamage(data, "Vanguard", "RustyBlade");
+        float attackCycle = AttackCycle(data, "RustyBlade");
         Dictionary<EnemyRole, (int Min, int Max)> hitRanges = new()
         {
             [EnemyRole.PackFlanker] = (2, 5),
@@ -103,7 +105,7 @@ public sealed class BalanceBaselineTests
         foreach (EnemyDefinition enemy in data.Enemies.Values)
         {
             int hits = (int)MathF.Ceiling(enemy.MaxHealth / hitDamage);
-            float ttk = hits * PlayerAttackCycle;
+            float ttk = hits * attackCycle;
             _output.WriteLine($"{enemy.Id} ({enemy.Role}): {enemy.MaxHealth} HP / {hitDamage:0.##} dmg = {hits} hits, TTK {ttk:0.0}s");
 
             Assert.True(hitRanges.ContainsKey(enemy.Role), $"No target range for role {enemy.Role}.");
@@ -136,9 +138,9 @@ public sealed class BalanceBaselineTests
             ? data.Items[weaponId].Damage
             : CalculateMeleeDamage(data, classId, weaponId);
         int hits = (int)MathF.Ceiling(boss.MaxHealth / damage);
-        float ttk = hits * PlayerAttackCycle;
+        float ttk = hits * AttackCycle(data, weaponId);
 
-        _output.WriteLine($"Boss TTK {classId} + {weaponId}: {damage:0.##} dmg, {hits} hits, {ttk:0.0}s");
+        _output.WriteLine($"Boss TTK {classId} + {weaponId}: {damage:0.##} dmg, {hits} hits, cycle {AttackCycle(data, weaponId):0.00}s, TTK {ttk:0.0}s");
         Assert.InRange(hits, 10, 40);
         Assert.InRange(ttk, 8f, 40f);
     }
@@ -202,6 +204,14 @@ public sealed class BalanceBaselineTests
         Assert.Equal(1, telemetry.QuestsAccepted);
         Assert.Equal(1, telemetry.QuestsCompleted);
         telemetry.Dispose();
+    }
+
+    /// <summary>Attack cycle of a shipped weapon, resolved from its archetype override with the tuning fallback (T26.2).</summary>
+    private static float AttackCycle(ShippedData data, string weaponId)
+    {
+        return data.Items.TryGetValue(weaponId, out ItemDefinition? weapon)
+            ? WeaponArchetype.Resolve(weapon, data.Combat).CycleSeconds
+            : SwordAttackCycle;
     }
 
     private static float CalculateMeleeDamage(ShippedData data, string classId, string weaponId)
