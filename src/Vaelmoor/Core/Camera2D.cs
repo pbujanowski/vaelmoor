@@ -26,6 +26,11 @@ public sealed class Camera2D
     /// <summary>Smoothing sharpness per second. Higher values follow faster.</summary>
     public const float DefaultSmoothing = 8f;
 
+    /// <summary>Shake amplitude multiplier used by the reduced-shake comfort setting (T24.3).</summary>
+    public const float ReducedShakeScale = 0.5f;
+
+    private float _shakeScale = 1f;
+
     private Vector2 _target;
     private Vector2 _shakeOffset;
     private float _shakeRemaining;
@@ -81,6 +86,16 @@ public sealed class Camera2D
 
     /// <summary>Follow sharpness per second.</summary>
     public float Smoothing { get; set; } = DefaultSmoothing;
+
+    /// <summary>
+    /// Live amplitude multiplier for shake and directional impulses, clamped to <c>0..1</c> (T24.3). Defaults to
+    /// <c>1</c>; the reduced-shake setting applies <see cref="ReducedShakeScale"/>.
+    /// </summary>
+    public float ShakeScale
+    {
+        get => _shakeScale;
+        set => _shakeScale = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 1f;
+    }
 
     public int ViewportWidth { get; private set; }
 
@@ -172,7 +187,7 @@ public sealed class Camera2D
         }
 
         _impulseInitial = direction * magnitude;
-        _impulseOffset = _impulseInitial;
+        _impulseOffset = _impulseInitial * _shakeScale;
         _impulseDuration = 0.12f;
         _impulseRemaining = _impulseDuration;
     }
@@ -205,7 +220,7 @@ public sealed class Camera2D
         }
 
         float fade = _impulseDuration > 0f ? _impulseRemaining / _impulseDuration : 0f;
-        _impulseOffset = _impulseInitial * fade;
+        _impulseOffset = _impulseInitial * fade * _shakeScale;
     }
 
     /// <summary>Advances the shake and fades it out. Does nothing when no shake runs.</summary>
@@ -235,7 +250,7 @@ public sealed class Camera2D
         }
 
         float fade = _shakeRemaining / _shakeDuration;
-        _shakeOffset = new Vector2(NextSignedRandom(), NextSignedRandom()) * _shakeIntensity * fade;
+        _shakeOffset = new Vector2(NextSignedRandom(), NextSignedRandom()) * _shakeIntensity * fade * _shakeScale;
 
         UpdateImpulse(dt);
     }

@@ -83,5 +83,10 @@
     "pinnedDownDurationRank1": 1,
     "pinnedDownDurationRank2": 1.75,
     "projectileKnockbackForce": 140
+  },
+  "assist": {
+    "enemyDamageMultiplier": 0.75,
+    "telegraphWindowMultiplier": 1.2,
+    "dreadGainMultiplier": 0.75
   }
 }

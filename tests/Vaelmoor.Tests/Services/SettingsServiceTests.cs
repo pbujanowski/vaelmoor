@@ -1,8 +1,13 @@
-using Microsoft.Xna.Framework;
+using System.Text.Json;
 
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+
+using Vaelmoor;
 using Vaelmoor.Components;
 using Vaelmoor.Models;
 using Vaelmoor.Services;
+using Vaelmoor.Systems;
 using Vaelmoor.UI;
 
 using Xunit;
@@ -11,6 +16,8 @@ namespace Vaelmoor.Tests.Services;
 
 public sealed class SettingsServiceTests : IDisposable
 {
+    private static readonly string[] _bloodpriceVows = ["Bloodprice"];
+
     private readonly string _directory;
     private readonly string _settingsPath;
     private readonly string _localizationDirectory;
@@ -63,6 +70,12 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.True(service.Settings.VSyncEnabled);
         Assert.Equal(0f, service.Settings.DarknessBrightnessOffset);
         Assert.True(service.Settings.ShowControlLegend);
+        Assert.False(service.Settings.ReduceCameraShake);
+        Assert.False(service.Settings.ReduceFlashes);
+        Assert.False(service.Settings.HighContrastTelegraphs);
+        Assert.Equal(GameSettings.MinUiTextScale, service.Settings.UiTextScale, 3);
+        Assert.Equal(AssistPreset.Off, service.Settings.AssistPreset);
+        Assert.False(service.Settings.IsAssistPresetActive);
     }
 
     [Fact]
@@ -286,9 +299,207 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Equal(new Point(GameSettings.DefaultWidth, GameSettings.DefaultHeight), service.Settings.Resolution);
     }
 
+    [Fact]
+    public void ComfortSettingsClampAndRoundTrip()
+    {
+        SettingsService service = SettingsService.Load(_settingsPath);
+        service.SetReduceCameraShake(true);
+        service.SetReduceFlashes(true);
+        service.SetHighContrastTelegraphs(true);
+        service.SetUiTextScale(9f);
+        service.SetAssistPreset(AssistPreset.PilgrimsMercy);
+
+        Assert.Equal(GameSettings.MaxUiTextScale, service.Settings.UiTextScale, 3);
+        Assert.True(service.Settings.IsAssistPresetActive);
+
+        GameSettings loaded = GameSettings.Load(_settingsPath);
+        Assert.True(loaded.ReduceCameraShake);
+        Assert.True(loaded.ReduceFlashes);
+        Assert.True(loaded.HighContrastTelegraphs);
+        Assert.Equal(GameSettings.MaxUiTextScale, loaded.UiTextScale, 3);
+        Assert.Equal(AssistPreset.PilgrimsMercy, loaded.AssistPreset);
+        Assert.True(loaded.IsAssistPresetActive);
+
+        GameSettings clamped = new()
+        {
+            UiTextScale = 0.1f,
+            AssistPreset = (AssistPreset)99,
+        };
+        Assert.Equal(GameSettings.MinUiTextScale, clamped.UiTextScale, 3);
+        Assert.Equal(AssistPreset.Off, clamped.AssistPreset);
+
+        clamped.UiTextScale = float.NaN;
+        Assert.Equal(GameSettings.MinUiTextScale, clamped.UiTextScale, 3);
+    }
+
+    [Fact]
+    public void LoadNormalizesOutOfRangeComfortSettingsAndReadableAssistAliases()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            _settingsPath,
+            """{ "UiTextScale": 99, "AssistPreset": "Pilgrim's Mercy" }""");
+
+        GameSettings loaded = GameSettings.Load(_settingsPath);
+
+        Assert.Equal(GameSettings.MaxUiTextScale, loaded.UiTextScale, 3);
+        Assert.Equal(AssistPreset.PilgrimsMercy, loaded.AssistPreset);
+
+        File.WriteAllText(_settingsPath, """{ "UiTextScale": -5, "AssistPreset": "Unknown" }""");
+        GameSettings fallback = GameSettings.Load(_settingsPath);
+
+        Assert.Equal(GameSettings.MinUiTextScale, fallback.UiTextScale, 3);
+        Assert.Equal(AssistPreset.Off, fallback.AssistPreset);
+    }
+
+    [Fact]
+    public void ComfortSettingsApplyLiveWithoutRestart()
+    {
+        Camera2D camera = new(1920, 1080);
+        AssistRuntime assist = new(DataLoader.CombatDefaults);
+        SettingsService service = SettingsService.Load(_settingsPath, camera: camera, assistRuntime: assist);
+
+        Assert.Equal(1f, camera.ShakeScale, 3);
+        Assert.False(assist.IsEnabled);
+
+        service.SetReduceCameraShake(true);
+        Assert.Equal(Camera2D.ReducedShakeScale, camera.ShakeScale, 3);
+        camera.Shake(10f, 1f);
+        camera.UpdateShake(0.5f);
+        Assert.True(camera.ShakeOffset.Length() <= 5.01f);
+
+        service.SetAssistPreset(AssistPreset.PilgrimsMercy);
+        Assert.True(assist.IsEnabled);
+        Assert.Equal(0.75f, assist.EnemyDamageMultiplier, 3);
+        Assert.Equal(1.2f, assist.TelegraphWindowMultiplier, 3);
+        Assert.Equal(0.75f, assist.DreadGainMultiplier, 3);
+
+        service.SetReduceFlashes(true);
+        service.SetHighContrastTelegraphs(true);
+        Assert.True(service.Settings.ReduceFlashes);
+        Assert.True(service.Settings.HighContrastTelegraphs);
+
+        try
+        {
+            service.SetUiTextScale(1.15f);
+            Assert.Equal(1.15f, HudRenderer.UiTextScale, 3);
+            Assert.True(HudRenderer.LineHeight > 27);
+            Assert.True(HudRenderer.GlyphAdvance > 18);
+            Assert.True(HudRenderer.MeasureTextWidth("ABC") > 3 * 18 - 3);
+        }
+        finally
+        {
+            HudRenderer.UiTextScale = GameSettings.MinUiTextScale;
+        }
+    }
+
+    [Fact]
+    public void LocalizationCataloguesCarryTheSameSettingsKeys()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = ReadJson(Path.Combine(localizationDirectory, "en.json"));
+        Dictionary<string, string> polish = ReadJson(Path.Combine(localizationDirectory, "pl.json"));
+
+        Assert.Equal(english.Keys.OrderBy(key => key, StringComparer.Ordinal), polish.Keys.OrderBy(key => key, StringComparer.Ordinal));
+
+        string[] newKeys =
+        {
+            "settings.reduceCameraShake",
+            "settings.reduceFlashes",
+            "settings.highContrastTelegraphs",
+            "settings.uiTextScale",
+            "settings.assistPreset",
+            "settings.assist.off",
+            "settings.assist.pilgrimsMercy",
+        };
+
+        foreach (string key in newKeys)
+        {
+            Assert.True(english.TryGetValue(key, out string? en) && !string.IsNullOrWhiteSpace(en), key);
+            Assert.True(polish.TryGetValue(key, out string? pl) && !string.IsNullOrWhiteSpace(pl), key);
+        }
+    }
+
+    [Fact]
+    public void AssistPresetUsesTuningAndDreadPathsAndStaysDistinctFromVows()
+    {
+        AssistRuntime assist = new(DataLoader.CombatDefaults);
+        assist.Apply(AssistPreset.PilgrimsMercy);
+
+        Assert.True(assist.IsEnabled);
+        Assert.Equal(0.75f, assist.EnemyDamageMultiplier, 3);
+        Assert.Equal(1.2f, assist.TelegraphWindowMultiplier, 3);
+        Assert.Equal(0.75f, assist.DreadGainMultiplier, 3);
+        Assert.Equal(7.5f, assist.ScaleEnemyDamage(10f), 3);
+        Assert.Equal(1.2f, assist.ScaleTelegraphWindow(1f), 3);
+        Assert.Equal(4.5f, assist.ScaleDreadGain(6f), 3);
+
+        VowEffects bloodprice = VowCatalog.Evaluate(VowLoader.LoadVows(), _bloodpriceVows);
+        Assert.Equal(1.25f, bloodprice.EnemyDamageMultiplier, 3);
+
+        assist.Apply(AssistPreset.PilgrimsMercy);
+        Assert.Equal(1.25f, bloodprice.EnemyDamageMultiplier, 3);
+        Assert.True(assist.IsEnabled);
+        Assert.NotEqual(bloodprice.EnemyDamageMultiplier, assist.EnemyDamageMultiplier);
+
+        EntityManager entities = new();
+        InputService input = new(new FakeInputSource());
+        StealthSystem stealth = new(entities, input) { Assist = assist };
+        int player = entities.CreateEntity();
+        entities.AddComponent(player, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(player, new VelocityComponent(180f));
+        entities.AddComponent(player, new PlayerTagComponent());
+        entities.AddComponent(player, new FactionComponent(Faction.Player));
+        entities.AddComponent(player, new ActionStateComponent(ActionPhase.None));
+        entities.AddComponent(player, new StatsComponent("Stalker", DefensiveStyle.Shadowstep)
+        {
+            CurrentHealth = 100f,
+            MaxHealth = 100f,
+            CurrentStamina = 100f,
+            MaxStamina = 100f,
+            CurrentDread = 0f,
+        });
+        entities.AddComponent(player, new StealthComponent(isLanternLit: false));
+        entities.AddComponent(player, new ZoneComponent(
+            "CursedWoods",
+            ZoneKind.Dark,
+            "zone/woods/ground",
+            "world/wall",
+            "ambient/woods"));
+
+        input.Update();
+        stealth.Update(1f);
+
+        Assert.Equal(StealthSystem.DreadRisePerSecond * 0.75f, entities.GetPool<StatsComponent>().Get(player).CurrentDread, 3);
+    }
+
+    private static Dictionary<string, string> ReadJson(string path)
+    {
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? new();
+    }
+
     private void WriteLanguage(string language, string json)
     {
         File.WriteAllText(Path.Combine(_localizationDirectory, language + ".json"), json);
+    }
+
+    private sealed class FakeInputSource : IInputSource
+    {
+        public KeyboardState Keyboard { get; set; }
+
+        public MouseState Mouse { get; set; }
+
+        public GamePadState GamePad { get; set; }
+
+        public InputSnapshot Poll()
+        {
+            return new InputSnapshot
+            {
+                Keyboard = Keyboard,
+                Mouse = Mouse,
+                GamePad = GamePad,
+            };
+        }
     }
 
     private sealed class FakeAudioOutput : IAudioOutput

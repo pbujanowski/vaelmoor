@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
 
@@ -75,6 +76,18 @@ public sealed class HudRenderer : IDisposable
 
     /// <summary>Pixel scale of the built-in debug font at 1080p (2 * 1.5 = 3).</summary>
     public const int TextScale = 3;
+
+    private static float _uiTextScale = GameSettings.MinUiTextScale;
+
+    /// <summary>
+    /// Live HUD/overlay text scale, clamped to <c>1.0..1.15</c> (T24.3). Layout helpers read this value so panels,
+    /// line heights and glyph advances grow together without overlapping at 1080p.
+    /// </summary>
+    public static float UiTextScale
+    {
+        get => _uiTextScale;
+        set => _uiTextScale = GameSettings.ClampUiTextScale(value);
+    }
 
     /// <summary>Width of one glyph cell in font pixels.</summary>
     public const int GlyphWidth = 5;
@@ -254,6 +267,7 @@ public sealed class HudRenderer : IDisposable
     private float _victoryRepeatTimer;
     private float _selectionRepeatTimer;
     private float _elapsedSeconds;
+    private bool _reduceFlashes;
     private string _campfireRestedBannerLabel = string.Empty;
     private float _campfireRestedBannerTimer;
 
@@ -386,6 +400,12 @@ public sealed class HudRenderer : IDisposable
         _onboarding.SetHintsEnabled(enabled);
     }
 
+    /// <summary>Dims full-screen veils and pulsing danger cues when the reduced-flash comfort setting is on (T24.3).</summary>
+    public void SetReduceFlashes(bool reduceFlashes)
+    {
+        _reduceFlashes = reduceFlashes;
+    }
+
     /// <summary>Hides the hint prompt while an overlay, shop, dialogue or menu owns the screen (T11.4).</summary>
     public void SetGuidanceSuppressed(bool suppressed)
     {
@@ -408,10 +428,19 @@ public sealed class HudRenderer : IDisposable
     public int BottomRightBannerHeight { get; set; }
 
     /// <summary>Height of one text line in 1080p screen pixels, including the gap to the next line.</summary>
-    public static int LineHeight => (GlyphHeight * TextScale) + ScaleUi(4);
+    public static int LineHeight => (int)MathF.Round(GlyphHeight * TextScale * _uiTextScale) + ScaleUi(4);
 
     /// <summary>Screen advance of one glyph cell, including its spacing.</summary>
-    public static int GlyphAdvance => (GlyphWidth + GlyphSpacing) * TextScale;
+    public static int GlyphAdvance => (int)MathF.Round((GlyphWidth + GlyphSpacing) * TextScale * _uiTextScale);
+
+    private static int GlyphTrailing => (int)MathF.Round(GlyphSpacing * TextScale * _uiTextScale);
+
+    /// <summary>Height of one glyph cell in 1080p screen pixels at the current text scale (T24.3).</summary>
+    public static int ScaledGlyphHeight => (int)MathF.Round(GlyphHeight * TextScale * _uiTextScale);
+
+    private static int ScaledQuestPanelWidth => (int)MathF.Round(QuestPanelWidth * _uiTextScale);
+
+    private static int ScaledInventoryPanelWidth => (int)MathF.Round(InventoryPanelWidth * _uiTextScale);
 
     /// <summary>Top Y of the onboarding tutorial prompt in 1080p screen pixels (T14.5), below the quest tracker.</summary>
     public const int TutorialPromptY = 84;
@@ -568,7 +597,7 @@ public sealed class HudRenderer : IDisposable
             return 0;
         }
 
-        return (text.Length * GlyphAdvance) - (GlyphSpacing * TextScale);
+        return (text.Length * GlyphAdvance) - GlyphTrailing;
     }
 
     /// <summary>
@@ -591,7 +620,7 @@ public sealed class HudRenderer : IDisposable
             x += GlyphAdvance;
         }
 
-        return x - (GlyphSpacing * TextScale);
+        return x - GlyphTrailing;
     }
 
     /// <summary>Draws a slice of an existing string without allocating a substring (T14.5).</summary>
@@ -613,7 +642,7 @@ public sealed class HudRenderer : IDisposable
             x += GlyphAdvance;
         }
 
-        return x - (GlyphSpacing * TextScale);
+        return x - GlyphTrailing;
     }
 
     /// <summary>Draws a signed integer with the built-in pixel font without allocating a string.</summary>
@@ -635,7 +664,7 @@ public sealed class HudRenderer : IDisposable
             x += GlyphAdvance;
         }
 
-        return x - (GlyphSpacing * TextScale);
+        return x - GlyphTrailing;
     }
 
     private static void DrawOverlayGlyph(SpriteBatch spriteBatch, Texture2D pixel, char glyph, int x, int y, Color color)
@@ -656,9 +685,13 @@ public sealed class HudRenderer : IDisposable
                     continue;
                 }
 
+                int left = x + (int)MathF.Round(column * TextScale * _uiTextScale);
+                int right = x + (int)MathF.Round((column + 1) * TextScale * _uiTextScale);
+                int top = y + (int)MathF.Round(row * TextScale * _uiTextScale);
+                int bottom = y + (int)MathF.Round((row + 1) * TextScale * _uiTextScale);
                 spriteBatch.Draw(
                     pixel,
-                    new Rectangle(x + (column * TextScale), y + (row * TextScale), TextScale, TextScale),
+                    new Rectangle(left, top, Math.Max(right - left, 1), Math.Max(bottom - top, 1)),
                     color);
             }
         }
@@ -1119,7 +1152,7 @@ public sealed class HudRenderer : IDisposable
         int panelHeight = (PanelPadding * 2) + (LineHeight * 3) + ScaleUi(8);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
-        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
+        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), GetVeilColor());
         DrawPanel(panel);
 
         int y = panel.Y + PanelPadding;
@@ -1163,7 +1196,7 @@ public sealed class HudRenderer : IDisposable
         int panelHeight = (PanelPadding * 2) + (LineHeight * (13 + endingLines)) + ScaleUi(16);
         Rectangle panel = AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
 
-        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), _gameOverVeilColor);
+        _spriteBatch.Draw(_pixel, GetFullScreenRect(viewport), GetVeilColor());
         DrawPanel(panel);
 
         int y = panel.Y + PanelPadding;
@@ -1722,7 +1755,7 @@ public sealed class HudRenderer : IDisposable
         string title = _onboarding.Title;
         ReadOnlySpan<string> lines = _onboarding.BodyLines;
         // Keep the centered prompt clear of the top-right quest tracker: the right edge must stay left of its panel.
-        int trackerLeft = virtualViewport.X - Margin - QuestPanelWidth - ScaleUi(12);
+        int trackerLeft = virtualViewport.X - Margin - ScaledQuestPanelWidth - ScaleUi(12);
         int centeredMax = 2 * (trackerLeft - (virtualViewport.X / 2));
         int maxPanelWidth = Math.Min(virtualViewport.X - (Margin * 2), centeredMax);
         maxPanelWidth = Math.Max(PanelPadding * 2, maxPanelWidth);
@@ -1839,7 +1872,7 @@ public sealed class HudRenderer : IDisposable
 
         ReadOnlySpan<string> badges = _legend.Badges;
         ReadOnlySpan<string> labels = _legend.Labels;
-        int textHeight = GlyphHeight * TextScale;
+        int textHeight = ScaledGlyphHeight;
         int badgeHeight = textHeight + (LegendBadgeVerticalPadding * 2);
         int badgeTextWidth = 0;
         int labelTextWidth = 0;
@@ -1901,7 +1934,13 @@ public sealed class HudRenderer : IDisposable
         int dreadTop = staminaTop + BarHeight + BarGap;
         Rectangle dreadBar = new(Margin, dreadTop, BarWidth, BarHeight);
         DreadThreshold threshold = hasStats ? StealthSystem.GetDreadThreshold(stats.CurrentDread) : DreadThreshold.Composed;
-        DrawBar(dreadBar, hasStats ? GetBarFraction(stats.CurrentDread, StatsComponent.MaxDread) : 0f, GetDreadBarColor(threshold, _elapsedSeconds));
+        Color dreadColor = GetDreadBarColor(threshold, _elapsedSeconds);
+        if (_reduceFlashes)
+        {
+            dreadColor = DimColor(dreadColor, 0.5f);
+        }
+
+        DrawBar(dreadBar, hasStats ? GetBarFraction(stats.CurrentDread, StatsComponent.MaxDread) : 0f, dreadColor);
         DrawText(_dreadLabel, dreadBar.Right + labelOffsetX, dreadTop + labelOffsetY, _labelColor);
 
         // Thin amber oil gauge directly under the Dread bar (T6.4).
@@ -1948,7 +1987,7 @@ public sealed class HudRenderer : IDisposable
         }
 
         int panelHeight = (PanelPadding * 2) + (LineHeight * (lineCount + 1));
-        Rectangle panel = AnchorTopRight(virtualWidth, QuestPanelWidth, panelHeight, Margin);
+        Rectangle panel = AnchorTopRight(virtualWidth, ScaledQuestPanelWidth, panelHeight, Margin);
 
         DrawPanel(panel);
         DrawText(_questHeaderLabel, panel.X + PanelPadding, panel.Y + PanelPadding, _hintColor);
@@ -2075,7 +2114,7 @@ public sealed class HudRenderer : IDisposable
         int bodyRows = Math.Max(visibleRows, 1);
 
         int panelHeight = (PanelPadding * 3) + (LineHeight * (bodyRows + 7));
-        Rectangle panel = AnchorCenter(virtualViewport.X, virtualViewport.Y, InventoryPanelWidth, panelHeight);
+        Rectangle panel = AnchorCenter(virtualViewport.X, virtualViewport.Y, ScaledInventoryPanelWidth, panelHeight);
 
         DrawPanel(panel);
         DrawText(_inventoryTitleLabel, panel.X + PanelPadding, panel.Y + PanelPadding, _labelColor);
@@ -2095,7 +2134,7 @@ public sealed class HudRenderer : IDisposable
             {
                 int index = firstRow + i;
                 InventorySlot slot = inventory!.Items[index];
-                Rectangle row = new(panel.X + PanelPadding, y - ScaleUi(2), InventoryPanelWidth - (PanelPadding * 2), LineHeight);
+                Rectangle row = new(panel.X + PanelPadding, y - ScaleUi(2), ScaledInventoryPanelWidth - (PanelPadding * 2), LineHeight);
 
                 if (index == SelectedInventorySlot)
                 {
@@ -2435,6 +2474,17 @@ public sealed class HudRenderer : IDisposable
         DrawBorder(bar, BorderThickness, _panelBorderColor);
     }
 
+    private Color GetVeilColor()
+    {
+        return _reduceFlashes ? DimColor(_gameOverVeilColor, 0.5f) : _gameOverVeilColor;
+    }
+
+    private static Color DimColor(Color color, float factor)
+    {
+        float clamped = float.IsFinite(factor) ? Math.Clamp(factor, 0f, 1f) : 1f;
+        return new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * clamped));
+    }
+
     private void DrawPanel(Rectangle panel)
     {
         _spriteBatch.Draw(_pixel, panel, _panelColor);
@@ -2463,7 +2513,7 @@ public sealed class HudRenderer : IDisposable
             x += GlyphAdvance;
         }
 
-        return x - (GlyphSpacing * TextScale);
+        return x - GlyphTrailing;
     }
 
     /// <summary>Draws a signed integer without allocating a string.</summary>
@@ -2482,7 +2532,7 @@ public sealed class HudRenderer : IDisposable
             x += GlyphAdvance;
         }
 
-        return x - (GlyphSpacing * TextScale);
+        return x - GlyphTrailing;
     }
 
     private int DrawGlyph(char glyph, int x, int y, Color color)
@@ -2503,9 +2553,13 @@ public sealed class HudRenderer : IDisposable
                     continue;
                 }
 
+                int left = x + (int)MathF.Round(column * TextScale * _uiTextScale);
+                int right = x + (int)MathF.Round((column + 1) * TextScale * _uiTextScale);
+                int top = y + (int)MathF.Round(row * TextScale * _uiTextScale);
+                int bottom = y + (int)MathF.Round((row + 1) * TextScale * _uiTextScale);
                 _spriteBatch.Draw(
                     _pixel,
-                    new Rectangle(x + (column * TextScale), y + (row * TextScale), TextScale, TextScale),
+                    new Rectangle(left, top, Math.Max(right - left, 1), Math.Max(bottom - top, 1)),
                     color);
             }
         }

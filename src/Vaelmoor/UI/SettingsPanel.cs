@@ -52,8 +52,23 @@ public sealed class SettingsPanel : IDisposable
     /// <summary>First-run tutorial hints toggle row index (T11.4).</summary>
     public const int TutorialHintsRow = 11;
 
+    /// <summary>Reduced camera shake toggle row index (T24.3).</summary>
+    public const int ReduceCameraShakeRow = 12;
+
+    /// <summary>Reduced flashes toggle row index (T24.3).</summary>
+    public const int ReduceFlashesRow = 13;
+
+    /// <summary>High-contrast telegraph toggle row index (T24.3).</summary>
+    public const int HighContrastTelegraphsRow = 14;
+
+    /// <summary>HUD/overlay text scale row index (T24.3).</summary>
+    public const int UiTextScaleRow = 15;
+
+    /// <summary>Accessibility assist preset selector row index (T24.3).</summary>
+    public const int AssistPresetRow = 16;
+
     /// <summary>Total number of settings rows.</summary>
-    public const int RowCount = 12;
+    public const int RowCount = 17;
 
     /// <summary>Repeat delay while an axis stays pushed.</summary>
     public const float RepeatDelay = 0.25f;
@@ -63,7 +78,7 @@ public sealed class SettingsPanel : IDisposable
 
     private const int PanelPadding = 14;
     private const int BorderThickness = 2;
-    private static readonly int _selectionHeight = HudRenderer.LineHeight;
+    private static int SelectionHeight => HudRenderer.LineHeight;
 
     private static readonly Point[] _resolutions =
     {
@@ -95,6 +110,7 @@ public sealed class SettingsPanel : IDisposable
     private readonly string[] _rowLabels = new string[RowCount];
     private readonly string[] _displayModeLabels = new string[3];
     private readonly string[] _languageLabels = new string[2];
+    private readonly string[] _assistPresetLabels = new string[2];
 
     private string _titleLabel = string.Empty;
     private string _onLabel = string.Empty;
@@ -247,6 +263,26 @@ public sealed class SettingsPanel : IDisposable
             case TutorialHintsRow:
                 _settings.SetShowTutorialHints(!settings.ShowTutorialHints);
                 break;
+
+            case ReduceCameraShakeRow:
+                _settings.SetReduceCameraShake(!settings.ReduceCameraShake);
+                break;
+
+            case ReduceFlashesRow:
+                _settings.SetReduceFlashes(!settings.ReduceFlashes);
+                break;
+
+            case HighContrastTelegraphsRow:
+                _settings.SetHighContrastTelegraphs(!settings.HighContrastTelegraphs);
+                break;
+
+            case UiTextScaleRow:
+                _settings.SetUiTextScale(settings.UiTextScale >= 1.075f ? GameSettings.MinUiTextScale : GameSettings.MaxUiTextScale);
+                break;
+
+            case AssistPresetRow:
+                _settings.SetAssistPreset(NextAssistPreset(settings.AssistPreset, direction));
+                break;
         }
     }
 
@@ -269,7 +305,7 @@ public sealed class SettingsPanel : IDisposable
         int y = panel.Y + PanelPadding;
         int titleWidth = HudRenderer.MeasureTextWidth(_titleLabel);
         HudRenderer.DrawOverlayText(spriteBatch, pixel, _titleLabel, panel.X + ((panel.Width - titleWidth) / 2), y, _titleColor);
-        y += _selectionHeight + HudRenderer.ScaleUi(6);
+        y += SelectionHeight + HudRenderer.ScaleUi(6);
 
         for (int i = 0; i < RowCount; i++)
         {
@@ -279,7 +315,7 @@ public sealed class SettingsPanel : IDisposable
             {
                 spriteBatch.Draw(
                     pixel,
-                    new Rectangle(row.X - HudRenderer.ScaleUi(2), row.Y - HudRenderer.ScaleUi(1), row.Width + HudRenderer.ScaleUi(4), _selectionHeight),
+                    new Rectangle(row.X - HudRenderer.ScaleUi(2), row.Y - HudRenderer.ScaleUi(1), row.Width + HudRenderer.ScaleUi(4), SelectionHeight),
                     _selectionColor);
             }
 
@@ -293,7 +329,7 @@ public sealed class SettingsPanel : IDisposable
             pixel,
             _hintLabel,
             panel.X + ((panel.Width - hintWidth) / 2),
-            panel.Bottom - PanelPadding - _selectionHeight,
+            panel.Bottom - PanelPadding - SelectionHeight,
             _hintColor);
     }
 
@@ -372,6 +408,26 @@ public sealed class SettingsPanel : IDisposable
             case TutorialHintsRow:
                 DrawStringRight(spriteBatch, pixel, settings.ShowTutorialHints ? _onLabel : _offLabel, right, y, _valueColor);
                 break;
+
+            case ReduceCameraShakeRow:
+                DrawStringRight(spriteBatch, pixel, settings.ReduceCameraShake ? _onLabel : _offLabel, right, y, _valueColor);
+                break;
+
+            case ReduceFlashesRow:
+                DrawStringRight(spriteBatch, pixel, settings.ReduceFlashes ? _onLabel : _offLabel, right, y, _valueColor);
+                break;
+
+            case HighContrastTelegraphsRow:
+                DrawStringRight(spriteBatch, pixel, settings.HighContrastTelegraphs ? _onLabel : _offLabel, right, y, _valueColor);
+                break;
+
+            case UiTextScaleRow:
+                DrawPercentRight(spriteBatch, pixel, (int)MathF.Round(settings.UiTextScale * 100f), right, y, false);
+                break;
+
+            case AssistPresetRow:
+                DrawStringRight(spriteBatch, pixel, GetAssistPresetLabel(settings.AssistPreset), right, y, _valueColor);
+                break;
         }
     }
 
@@ -416,16 +472,16 @@ public sealed class SettingsPanel : IDisposable
 
     private Rectangle GetPanelRect(Point viewport)
     {
-        int panelWidth = Math.Max(HudRenderer.ScaleUi(560), HudRenderer.MeasureTextWidth(_hintLabel) + (PanelPadding * 2));
-        int panelHeight = (PanelPadding * 2) + _selectionHeight + HudRenderer.ScaleUi(6)
-            + (RowCount * _selectionHeight) + HudRenderer.ScaleUi(8) + _selectionHeight;
+        int panelWidth = Math.Max(HudRenderer.ScaleUi(620), HudRenderer.MeasureTextWidth(_hintLabel) + (PanelPadding * 2));
+        int panelHeight = (PanelPadding * 2) + SelectionHeight + HudRenderer.ScaleUi(6)
+            + (RowCount * SelectionHeight) + HudRenderer.ScaleUi(8) + SelectionHeight;
         return HudRenderer.AnchorCenter(viewport.X, viewport.Y, panelWidth, panelHeight);
     }
 
     private static Rectangle GetRowRect(Rectangle panel, int index)
     {
-        int top = panel.Y + PanelPadding + _selectionHeight + HudRenderer.ScaleUi(6) + (index * _selectionHeight);
-        return new Rectangle(panel.X + PanelPadding, top, panel.Width - (PanelPadding * 2), _selectionHeight);
+        int top = panel.Y + PanelPadding + SelectionHeight + HudRenderer.ScaleUi(6) + (index * SelectionHeight);
+        return new Rectangle(panel.X + PanelPadding, top, panel.Width - (PanelPadding * 2), SelectionHeight);
     }
 
     private string GetLanguageLabel(string? code)
@@ -441,6 +497,18 @@ public sealed class SettingsPanel : IDisposable
             GameDisplayMode.ExclusiveFullscreen => _displayModeLabels[2],
             _ => _displayModeLabels[0],
         };
+    }
+
+    private string GetAssistPresetLabel(AssistPreset preset)
+    {
+        return preset == AssistPreset.PilgrimsMercy ? _assistPresetLabels[1] : _assistPresetLabels[0];
+    }
+
+    private static AssistPreset NextAssistPreset(AssistPreset current, int direction)
+    {
+        int index = current == AssistPreset.PilgrimsMercy ? 1 : 0;
+        index = (index + (direction > 0 ? 1 : -1) + 2) % 2;
+        return index == 1 ? AssistPreset.PilgrimsMercy : AssistPreset.Off;
     }
 
     private static string GetResolutionLabel(Point resolution)
@@ -539,11 +607,18 @@ public sealed class SettingsPanel : IDisposable
         _rowLabels[ControlLegendRow] = _localization.Get("settings.controlLegend");
         _rowLabels[VibrationRow] = _localization.Get("settings.vibration");
         _rowLabels[TutorialHintsRow] = _localization.Get("settings.tutorialHints");
+        _rowLabels[ReduceCameraShakeRow] = _localization.Get("settings.reduceCameraShake");
+        _rowLabels[ReduceFlashesRow] = _localization.Get("settings.reduceFlashes");
+        _rowLabels[HighContrastTelegraphsRow] = _localization.Get("settings.highContrastTelegraphs");
+        _rowLabels[UiTextScaleRow] = _localization.Get("settings.uiTextScale");
+        _rowLabels[AssistPresetRow] = _localization.Get("settings.assistPreset");
         _displayModeLabels[0] = _localization.Get("settings.display.windowed");
         _displayModeLabels[1] = _localization.Get("settings.display.borderless");
         _displayModeLabels[2] = _localization.Get("settings.display.exclusive");
         _languageLabels[0] = _localization.Get("settings.language.en");
         _languageLabels[1] = _localization.Get("settings.language.pl");
+        _assistPresetLabels[0] = _localization.Get("settings.assist.off");
+        _assistPresetLabels[1] = _localization.Get("settings.assist.pilgrimsMercy");
         _onLabel = _localization.Get("settings.on");
         _offLabel = _localization.Get("settings.off");
         _hintLabel = _localization.Get("settings.hint");

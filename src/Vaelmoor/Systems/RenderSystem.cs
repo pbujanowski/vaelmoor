@@ -205,6 +205,8 @@ public sealed class RenderSystem : IDisposable
     private int _nextSpark;
     private bool _missingTextureWarned;
     private float _flashTime;
+    private bool _reduceFlashes;
+    private bool _highContrastTelegraphs;
 
     /// <summary>
     /// Ground tiles of the active zone. Drawn before the Y-sorted entities and culled to the camera viewport, so a
@@ -326,6 +328,23 @@ public sealed class RenderSystem : IDisposable
             ? Math.Clamp(value, MinDarknessBrightnessOffset, MaxDarknessBrightnessOffset)
             : 0f;
     }
+
+    /// <summary>Dims hit/telegraph flashes, weather flicker and glow pulses when enabled (T24.3).</summary>
+    public bool ReduceFlashes
+    {
+        get => _reduceFlashes;
+        set => _reduceFlashes = value;
+    }
+
+    /// <summary>Adds a bright outline and brightness boost to enemy wind-up telegraphs independent of hue (T24.3).</summary>
+    public bool HighContrastTelegraphs
+    {
+        get => _highContrastTelegraphs;
+        set => _highContrastTelegraphs = value;
+    }
+
+    /// <summary>Alpha scale applied to hit/visual flashes while <see cref="ReduceFlashes"/> is enabled (T24.3).</summary>
+    public const float ReducedFlashAlphaScale = 0.4f;
 
     /// <summary>Applies the brightness calibration to a darkness level; the result stays in <c>0..1</c>.</summary>
     public static float ApplyDarknessBrightnessOffset(float darkness, float offset)
@@ -659,6 +678,36 @@ public sealed class RenderSystem : IDisposable
     }
 
     /// <summary>
+    /// Tint applied to the sprite texture with the reduced-flash comfort option (T24.3). The windup flash is blended
+    /// halfway toward neutral white, so the telegraph remains readable without a harsh full-strength pulse.
+    /// </summary>
+    public static Color GetDisplayTint(in SpriteComponent sprite, bool isWindup, float time, bool reduceFlashes)
+    {
+        Color flash = GetFlashColor(isWindup, time);
+
+        if (reduceFlashes)
+        {
+            flash = Color.Lerp(flash, Color.White, 0.5f);
+        }
+
+        return MultiplyTint(sprite.Tint, flash);
+    }
+
+    /// <summary>
+    /// Brightness/outline cue for high-contrast telegraphs (T24.3): lifts every channel toward white so the wind-up
+    /// reads independently of the enemy's hue.
+    /// </summary>
+    public static Color ApplyHighContrastTelegraph(Color tint)
+    {
+        const float lift = 0.35f;
+        return new Color(
+            (byte)MathF.Round(tint.R + ((255 - tint.R) * lift)),
+            (byte)MathF.Round(tint.G + ((255 - tint.G) * lift)),
+            (byte)MathF.Round(tint.B + ((255 - tint.B) * lift)),
+            tint.A);
+    }
+
+    /// <summary>
     /// Blends a sprite tint toward the telegraph glint color by <paramref name="flashAlpha"/> (T7.2). A zero or
     /// negative alpha keeps the tint unchanged, so an idle sprite renders exactly like before.
     /// </summary>
@@ -882,16 +931,33 @@ public sealed class RenderSystem : IDisposable
             bool hasAction = _actions.TryGet(entity, out ActionStateComponent action);
             bool isWindup = hasAction && action.CurrentPhase == ActionPhase.Windup;
             bool hasVisual = _visuals.TryGet(entity, out VisualTransformComponent visual);
-            Color tint = GetDisplayTint(sprite, isWindup, _flashTime);
+            Color tint = GetDisplayTint(sprite, isWindup, _flashTime, _reduceFlashes);
+
+            if (isWindup && _highContrastTelegraphs)
+            {
+                tint = ApplyHighContrastTelegraph(tint);
+            }
+
             bool isShadowClone = _ais.TryGet(entity, out AIComponent aiState) && aiState.IsShadowClone;
 
             if (hasVisual)
             {
-                tint = ApplyFlashTint(tint, visual.FlashTint, visual.FlashAlpha);
+                float visualFlashAlpha = visual.FlashAlpha;
+                if (_reduceFlashes)
+                {
+                    visualFlashAlpha *= ReducedFlashAlphaScale;
+                }
+
+                tint = ApplyFlashTint(tint, visual.FlashTint, visualFlashAlpha);
 
                 if (visual.HitFlashTimer > 0f)
                 {
                     float hitFlashAlpha = Math.Clamp(visual.HitFlashTimer / 0.08f, 0f, 1f);
+                    if (_reduceFlashes)
+                    {
+                        hitFlashAlpha *= ReducedFlashAlphaScale;
+                    }
+
                     tint = ApplyFlashTint(tint, new Color(0xF2, 0xEC, 0xE1), hitFlashAlpha);
                 }
             }
@@ -911,6 +977,11 @@ public sealed class RenderSystem : IDisposable
                 : (sprite.FrameSize.X > 0 && sprite.FrameSize.Y > 0 ? sprite.FrameSize : SpriteComponent.DefaultFrameSize);
             Rectangle destination = GetDestinationRectangle(visualPosition, worldFrame);
             bool drawGearBehind = hasVisual && ShouldDrawGearBehindBody(cardinal);
+
+            if (isWindup && _highContrastTelegraphs)
+            {
+                DrawHighContrastOutline(destination);
+            }
 
             if (drawGearBehind)
             {
@@ -1306,6 +1377,16 @@ public sealed class RenderSystem : IDisposable
         return texture;
     }
 
+    private void DrawHighContrastOutline(Rectangle bounds)
+    {
+        const int thickness = 2;
+        Color outline = new(255, 255, 255, 235);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.Left - thickness, bounds.Top - thickness, bounds.Width + (thickness * 2), thickness), outline);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.Left - thickness, bounds.Bottom, bounds.Width + (thickness * 2), thickness), outline);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.Left - thickness, bounds.Top, thickness, bounds.Height), outline);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.Right, bounds.Top, thickness, bounds.Height), outline);
+    }
+
     private void DrawLine(Vector2 start, Vector2 end, Color color, float thickness)
     {
         Vector2 edge = end - start;
@@ -1476,6 +1557,11 @@ public sealed class RenderSystem : IDisposable
         Vector2 socketScreen = WorldToScreen(socketWorld, _camera);
         float zoom = MathF.Max(_camera.Zoom, 0.01f);
         float pulse = GetLanternGlowPulse(_flashTime);
+        if (_reduceFlashes)
+        {
+            pulse = 0.5f;
+        }
+
         float glowScale = LanternGlowMinScale + ((LanternGlowMaxScale - LanternGlowMinScale) * pulse);
         float haloDiameter = LanternGlowWorldSize * glowScale * zoom;
         Color haloColor = _lanternLitTint * (LanternGlowStrength * (0.7f + (0.3f * pulse)));
@@ -1868,7 +1954,13 @@ public sealed class RenderSystem : IDisposable
                 (int)MathF.Round(snapped.Y),
                 1,
                 kind == WeatherKind.Rain ? 3 : 1);
-            _spriteBatch.Draw(_pixel, rect, GetWeatherColor(kind, i, _flashTime));
+            Color weatherColor = GetWeatherColor(kind, i, _flashTime);
+            if (_reduceFlashes)
+            {
+                weatherColor = new Color(weatherColor.R, weatherColor.G, weatherColor.B, (byte)MathF.Round(weatherColor.A * ReducedFlashAlphaScale));
+            }
+
+            _spriteBatch.Draw(_pixel, rect, weatherColor);
         }
     }
 
@@ -1943,7 +2035,7 @@ public sealed class RenderSystem : IDisposable
                 : (_localization?.Get(_npcs.Get(entity).NameKey) ?? _npcs.Get(entity).NameKey);
             int nameWidth = HudRenderer.MeasureTextWidth(name);
             int pillWidth = nameWidth + 16;
-            int pillHeight = HudRenderer.GlyphHeight * HudRenderer.TextScale + 6;
+            int pillHeight = HudRenderer.ScaledGlyphHeight + 6;
             int pillX = (int)MathF.Round(screen.X - pillWidth * 0.5f);
             int pillY = (int)MathF.Round(screen.Y - pillHeight * 0.5f);
             _spriteBatch.Draw(_pixel, new Rectangle(pillX, pillY, pillWidth, pillHeight), new Color(18, 16, 22, 191));
@@ -1970,7 +2062,7 @@ public sealed class RenderSystem : IDisposable
             int badgeWidth = 24;
             int gap = 8;
             int pillWidth = badgeWidth + gap + labelWidth + 12;
-            int pillHeight = HudRenderer.GlyphHeight * HudRenderer.TextScale + 6;
+            int pillHeight = HudRenderer.ScaledGlyphHeight + 6;
             int pillX = (int)MathF.Round(screen.X - pillWidth * 0.5f);
             int pillY = (int)MathF.Round(screen.Y - pillHeight * 0.5f);
             int badgeX = pillX;

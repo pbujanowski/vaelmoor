@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Services;
 
 namespace Vaelmoor.Systems;
 
@@ -152,6 +153,9 @@ public sealed class AISystem : ISystem
 
     // Cached once per update from the player stealth pools, so the enrage check allocates nothing (T19.1).
     private bool _playerLanternLit;
+
+    /// <summary>Optional accessibility assist runtime; scales enemy telegraph windows live (T24.3).</summary>
+    public AssistRuntime? Assist { get; set; }
 
     public AISystem(EntityManager entities)
     {
@@ -327,9 +331,10 @@ public sealed class AISystem : ISystem
             cloneStats.MaxHealth = VoidCloneHealth;
             cloneStats.IsElite = false;
             _entities.AddComponent(clone, cloneStats);
+            float telegraphScale = Assist?.TelegraphWindowMultiplier ?? 1f;
             _entities.AddComponent(clone, new ActionStateComponent(ActionPhase.None)
             {
-                WindupDuration = bossAction.WindupDuration,
+                WindupDuration = bossAction.WindupDuration * telegraphScale,
                 ActiveDuration = bossAction.ActiveDuration,
                 RecoveryDuration = bossAction.RecoveryDuration,
             });
@@ -889,7 +894,8 @@ public sealed class AISystem : ISystem
 
         if (ai.BaseWindupDuration > 0f)
         {
-            action.WindupDuration = ai.BaseWindupDuration * (followUp ? ai.ComboWindupScale : 1f) * enrageScale;
+            float telegraphScale = Assist?.TelegraphWindowMultiplier ?? 1f;
+            action.WindupDuration = ai.BaseWindupDuration * (followUp ? ai.ComboWindupScale : 1f) * enrageScale * telegraphScale;
         }
 
         if (ai.BaseActiveDuration > 0f)

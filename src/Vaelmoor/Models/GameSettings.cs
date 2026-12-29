@@ -13,6 +13,56 @@ public enum DisplayMode
     ExclusiveFullscreen,
 }
 
+/// <summary>Optional accessibility assist preset (T24.3). Distinct from Run Vows.</summary>
+[JsonConverter(typeof(AssistPresetJsonConverter))]
+public enum AssistPreset
+{
+    Off,
+    PilgrimsMercy,
+}
+
+/// <summary>Accepts both numeric enum values and readable strings such as <c>Pilgrim's Mercy</c>.</summary>
+public sealed class AssistPresetJsonConverter : JsonConverter<AssistPreset>
+{
+    public override AssistPreset Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int numeric))
+        {
+            return Enum.IsDefined(typeof(AssistPreset), numeric) ? (AssistPreset)numeric : AssistPreset.Off;
+        }
+
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            string? text = reader.GetString();
+
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                string normalized = text.Trim().Replace("'", string.Empty, StringComparison.Ordinal)
+                    .Replace(" ", string.Empty, StringComparison.Ordinal)
+                    .Replace("-", string.Empty, StringComparison.Ordinal)
+                    .Replace("_", string.Empty, StringComparison.Ordinal);
+
+                if (string.Equals(normalized, "off", StringComparison.OrdinalIgnoreCase))
+                {
+                    return AssistPreset.Off;
+                }
+
+                if (string.Equals(normalized, "pilgrimsmercy", StringComparison.OrdinalIgnoreCase))
+                {
+                    return AssistPreset.PilgrimsMercy;
+                }
+            }
+        }
+
+        return AssistPreset.Off;
+    }
+
+    public override void Write(Utf8JsonWriter writer, AssistPreset value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value == AssistPreset.PilgrimsMercy ? "PilgrimsMercy" : "Off");
+    }
+}
+
 /// <summary>
 /// Persisted player preferences for display, audio, language, darkness calibration and HUD visibility (T7.7, T8.6).
 /// Saved as <c>settings.json</c>. Every setter clamps its value, so a hand-edited or corrupt file can never push the
@@ -38,6 +88,12 @@ public sealed class GameSettings
     /// <summary>Largest supported darkness brightness calibration offset.</summary>
     public const float MaxDarknessBrightnessOffset = 0.15f;
 
+    /// <summary>Smallest supported HUD/overlay text scale (T24.3).</summary>
+    public const float MinUiTextScale = 1f;
+
+    /// <summary>Largest supported HUD/overlay text scale (T24.3).</summary>
+    public const float MaxUiTextScale = 1.15f;
+
     private static readonly JsonSerializerOptions _serializerOptions = new()
     {
         WriteIndented = true,
@@ -53,6 +109,8 @@ public sealed class GameSettings
     private float _ambientVolume = 1f;
     private float _uiScaleMultiplier = ViewportManager.MinUiScaleMultiplier;
     private float _darknessBrightnessOffset;
+    private float _uiTextScale = MinUiTextScale;
+    private AssistPreset _assistPreset = AssistPreset.Off;
 
     public DisplayMode DisplayMode { get; set; } = DisplayMode.Windowed;
 
@@ -120,6 +178,33 @@ public sealed class GameSettings
 
     /// <summary>Whether GamePad haptic vibration feedback is enabled (T10.10).</summary>
     public bool VibrationEnabled { get; set; } = true;
+
+    /// <summary>Scales camera shake amplitude to 50% when enabled (T24.3).</summary>
+    public bool ReduceCameraShake { get; set; }
+
+    /// <summary>Dims critical/hit/telegraph flashes and full-screen veils when enabled (T24.3).</summary>
+    public bool ReduceFlashes { get; set; }
+
+    /// <summary>Adds a brightness/outline cue to enemy wind-up telegraphs independent of hue (T24.3).</summary>
+    public bool HighContrastTelegraphs { get; set; }
+
+    /// <summary>HUD/overlay text scale, clamped to <c>1.0..1.15</c> (T24.3).</summary>
+    public float UiTextScale
+    {
+        get => _uiTextScale;
+        set => _uiTextScale = ClampUiTextScale(value);
+    }
+
+    /// <summary>Optional accessibility assist preset; distinct from Run Vows (T24.3).</summary>
+    public AssistPreset AssistPreset
+    {
+        get => _assistPreset;
+        set => _assistPreset = Enum.IsDefined(value) ? value : AssistPreset.Off;
+    }
+
+    /// <summary>True when an assist preset is active; kept separate from Vow state (T24.3).</summary>
+    [JsonIgnore]
+    public bool IsAssistPresetActive => _assistPreset == AssistPreset.PilgrimsMercy;
 
     /// <summary>Parsed resolution; an invalid <see cref="WindowResolution"/> yields the 1920x1080 default.</summary>
     [JsonIgnore]
@@ -212,6 +297,17 @@ public sealed class GameSettings
         return Math.Clamp(value, MinDarknessBrightnessOffset, MaxDarknessBrightnessOffset);
     }
 
+    /// <summary>Clamps the HUD/overlay text scale to <c>1.0..1.15</c>; non-finite values fall back to 1.0.</summary>
+    public static float ClampUiTextScale(float value)
+    {
+        if (!float.IsFinite(value))
+        {
+            return MinUiTextScale;
+        }
+
+        return Math.Clamp(value, MinUiTextScale, MaxUiTextScale);
+    }
+
     /// <summary>Loads <c>settings.json</c>; a missing, unreadable or invalid file yields the defaults instead of a crash.</summary>
     public static GameSettings Load(string path)
     {
@@ -247,6 +343,8 @@ public sealed class GameSettings
             settings.AmbientVolume = settings.AmbientVolume;
             settings.UiScaleMultiplier = settings.UiScaleMultiplier;
             settings.DarknessBrightnessOffset = settings.DarknessBrightnessOffset;
+            settings.UiTextScale = settings.UiTextScale;
+            settings.AssistPreset = settings.AssistPreset;
             return settings;
         }
         catch
