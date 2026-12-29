@@ -12,6 +12,13 @@ Required by the Anti-Slop Content Gate (`AGENTS.md`) and audits `V6`/`V7`. Keep 
 ## Entries
 <!-- Add newest entries at the top. -->
 
+### T26.5 — Run Summary & Personal Records
+- **Task/PR:** T26.5
+- **What the player should feel or remember:** The death and victory screens now name what the run cost: time, kills split by enemy, damage dealt and taken, gold earned, active vows, cycle and the last zone, plus the class record lines. Each outcome ends on one authored closing line, so a death reads as the mire closing over the lantern rather than a bare stat table, and a victory reads as carrying a small flame out of the dark.
+- **Player decision it changes (or lantern/dread link):** Seeing the record lines beside the new run turns every death into a measurable attempt: a faster time or a higher kill count gives a reason to go back in instead of quitting, and the Vow and NG+ closing variants remind the player that the promise they chose is what made the road heavier. The lantern and dread framing in the closing lines keeps the cost of the dark visible right at the moment the player decides whether to try again.
+- **Evidence (manual run / test name / telemetry):** `SummarySnapshotsTelemetryIncludingKillsByEnemyAndZoneReached`, `ClosingLineKeyReflectsOutcomeVowsAndCycle`, `ClosingLinesAreAuthoredAndLocalizedInBothLanguages`, `RunSummaryLabelsExistInBothLanguages`, `PersonalRecordsUpdateOnlyOnImprovementAndRoundTrip`, `PersonalRecordsAreMigrationSafeAndRoundTripThroughApplyAndCapture`; filtered `dotnet test --filter "FullyQualifiedName~RunTelemetryTests|FullyQualifiedName~SaveServiceTests"`; no live playthrough in this environment.
+- **Verdict (keep / rework / cut):** Keep — needs a manual death and victory pass to confirm the taller panels fit the virtual viewport on 1280x720 and that the wrapped closing line stays readable beside the record lines.
+
 ### T26.2 — Weapon Archetypes (Attack Timing, Reach & Arc)
 - **Task/PR:** T26.2
 - **What the player should feel or remember:** The blade in your hand now has its own rhythm. The Stalker's dagger opens and closes in a breath and only bites what is straight ahead, so the player ducks in and out instead of standing and swinging. The great halberd hangs a long moment before it lands and sweeps a wide crescent, so the player plants a foot, reads the telegraph and clears a ring of bodies at once. The crossbow coughs late and hits hard; the bow answers first and asks for less, so a WitchHunter chooses between a patient single shot and a quicker, lighter rhythm.

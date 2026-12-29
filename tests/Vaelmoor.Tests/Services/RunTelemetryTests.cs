@@ -1,5 +1,6 @@
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 
 using Xunit;
@@ -11,6 +12,7 @@ public sealed class RunTelemetryTests : IDisposable
     private readonly EntityManager _entities = new();
     private readonly EventBus _events = new();
     private readonly RunTelemetry _telemetry;
+    private static readonly string[] _pilgrimVows = { "unlitPilgrim" };
     private readonly List<CampaignVictoryEvent> _victories = new();
     private readonly List<BossDefeatedEvent> _bossDeaths = new();
 
@@ -296,6 +298,151 @@ public sealed class RunTelemetryTests : IDisposable
         Assert.Equal(0, _telemetry.QuestBranchesResolved);
         Assert.Equal(0f, _telemetry.GetZoneTime("CursedWoods"), 3);
         Assert.Equal(0, _telemetry.TrackedZoneCount);
+    }
+
+    [Fact]
+    public void SummarySnapshotsTelemetryIncludingKillsByEnemyAndZoneReached()
+    {
+        int player = CreatePlayer();
+        int wolfA = CreateEnemy("DireWolf");
+        int wolfB = CreateEnemy("DireWolf");
+        int ghoul = CreateEnemy("MireGhoul");
+        InventoryComponent inventory = new() { Gold = 0 };
+        _entities.AddComponent(player, inventory);
+        _events.Publish(new EntityDiedEvent(wolfA, player));
+        _events.Publish(new EntityDiedEvent(wolfB, player));
+        _events.Publish(new EntityDiedEvent(ghoul, player));
+        _events.Publish(new DamageDealtEvent(player, ghoul, 50f, false, Microsoft.Xna.Framework.Vector2.Zero));
+        _events.Publish(new DamageDealtEvent(ghoul, player, 12f, false, Microsoft.Xna.Framework.Vector2.Zero));
+        _events.Publish(new ZoneChangedEvent("CursedWoods", "ambient_woods"));
+        _events.Publish(new ZoneChangedEvent("AshSwamp", "ambient_swamp"));
+        _telemetry.Update(30f);
+        inventory.Gold = 40;
+        _telemetry.Update(1f);
+
+        RunSummary summary = RunSummary.FromTelemetry(
+            _telemetry,
+            "Vanguard",
+            "slot-1",
+            isVictory: false,
+            activeVows: _pilgrimVows);
+
+        Assert.Equal("Vanguard", summary.ClassId);
+        Assert.Equal("slot-1", summary.SlotId);
+        Assert.False(summary.IsVictory);
+        Assert.Equal(31f, summary.PlayTimeSeconds, 3);
+        Assert.Equal(3, summary.EnemiesSlain);
+        Assert.Equal(50f, summary.DamageDealt, 3);
+        Assert.Equal(12f, summary.DamageTaken, 3);
+        Assert.Equal(40, summary.GoldEarned);
+        Assert.Equal("AshSwamp", summary.ZoneReached);
+        Assert.Equal("unlitPilgrim", Assert.Single(summary.ActiveVows));
+        Assert.Equal(2, summary.KillsByEnemy.Single(kill => kill.EnemyId == "DireWolf").Count);
+        Assert.Equal(1, summary.KillsByEnemy.Single(kill => kill.EnemyId == "MireGhoul").Count);
+        Assert.Equal("ui.runSummary.death.closing.vow", summary.ClosingLineKey);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, "ui.runSummary.death.closing")]
+    [InlineData(false, true, false, "ui.runSummary.death.closing.vow")]
+    [InlineData(false, false, true, "ui.runSummary.death.closing.ngPlus")]
+    [InlineData(false, true, true, "ui.runSummary.death.closing.vowNgPlus")]
+    [InlineData(true, false, false, "ui.runSummary.victory.closing")]
+    [InlineData(true, true, false, "ui.runSummary.victory.closing.vow")]
+    [InlineData(true, false, true, "ui.runSummary.victory.closing.ngPlus")]
+    [InlineData(true, true, true, "ui.runSummary.victory.closing.vowNgPlus")]
+    public void ClosingLineKeyReflectsOutcomeVowsAndCycle(bool victory, bool hasVow, bool hasCycle, string expected)
+    {
+        RunSummary summary = new()
+        {
+            IsVictory = victory,
+            ActiveVows = hasVow ? _pilgrimVows : Array.Empty<string>(),
+            NewGamePlusCycle = hasCycle ? 2 : 0,
+        };
+
+        Assert.Equal(expected, summary.ClosingLineKey);
+    }
+
+    [Theory]
+    [InlineData("ui.runSummary.death.closing")]
+    [InlineData("ui.runSummary.death.closing.vow")]
+    [InlineData("ui.runSummary.death.closing.ngPlus")]
+    [InlineData("ui.runSummary.death.closing.vowNgPlus")]
+    [InlineData("ui.runSummary.victory.closing")]
+    [InlineData("ui.runSummary.victory.closing.vow")]
+    [InlineData("ui.runSummary.victory.closing.ngPlus")]
+    [InlineData("ui.runSummary.victory.closing.vowNgPlus")]
+    public void ClosingLinesAreAuthoredAndLocalizedInBothLanguages(string key)
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+        Dictionary<string, string> english = LoadLocalization(Path.Combine(directory, "en.json"));
+        Dictionary<string, string> polish = LoadLocalization(Path.Combine(directory, "pl.json"));
+
+        Assert.True(english.TryGetValue(key, out string? enText), $"Missing '{key}' in en.json.");
+        Assert.True(polish.TryGetValue(key, out string? plText), $"Missing '{key}' in pl.json.");
+        Assert.False(string.IsNullOrWhiteSpace(enText));
+        Assert.False(string.IsNullOrWhiteSpace(plText));
+        Assert.NotEqual(enText, plText);
+        Assert.True(CountSentences(enText!) >= 2, $"'{key}' needs at least two authored sentences in en.json.");
+        Assert.True(CountSentences(plText!) >= 2, $"'{key}' needs at least two authored sentences in pl.json.");
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("pl")]
+    public void RunSummaryLabelsExistInBothLanguages(string language)
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+        LocalizationService localization = LocalizationService.Load(directory, language, _ => { });
+        string[] keys =
+        [
+            "ui.runSummary.time",
+            "ui.runSummary.kills",
+            "ui.runSummary.damageDealt",
+            "ui.runSummary.damageTaken",
+            "ui.runSummary.gold",
+            "ui.runSummary.vows",
+            "ui.runSummary.vowsNone",
+            "ui.runSummary.cycle",
+            "ui.runSummary.zone",
+            "ui.runSummary.record.bestTime",
+            "ui.runSummary.record.mostKills",
+            "ui.runSummary.record.highestCycle",
+            "ui.runSummary.record.new",
+        ];
+
+        foreach (string key in keys)
+        {
+            Assert.NotEqual(key, localization.Get(key));
+        }
+    }
+
+    private static Dictionary<string, string> LoadLocalization(string path)
+    {
+        using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        Dictionary<string, string> result = new(StringComparer.Ordinal);
+
+        foreach (System.Text.Json.JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            result[property.Name] = property.Value.GetString() ?? string.Empty;
+        }
+
+        return result;
+    }
+
+    private static int CountSentences(string text)
+    {
+        int count = 0;
+
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '.' || text[i] == '!' || text[i] == '?')
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     [Fact]
