@@ -84,6 +84,7 @@ public sealed class ProjectileSystem : ISystem
     private readonly ComponentPool<StealthComponent> _stealths;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<ZoneComponent> _zones;
+    private readonly ComponentPool<EliteAffixComponent> _affixes;
     private readonly BestiaryService? _bestiary;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly IReadOnlyDictionary<string, RelicDefinition> _relics;
@@ -133,6 +134,7 @@ public sealed class ProjectileSystem : ISystem
         _stealths = entities.GetPool<StealthComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _zones = entities.GetPool<ZoneComponent>();
+        _affixes = entities.GetPool<EliteAffixComponent>();
         _bestiary = bestiary;
         _items = items;
         _relics = relics ?? RelicCatalog.Default;
@@ -524,6 +526,7 @@ public sealed class ProjectileSystem : ISystem
 
             if (_players.Contains(target))
             {
+                ApplyAffixLeech(data.OwnerId, damage);
                 _events.Publish(new PlayerDamagedEvent(target, damage, hitDirection));
             }
 
@@ -599,6 +602,22 @@ public sealed class ProjectileSystem : ISystem
     }
 
     /// <summary>Slows the target's base speed and remembers the original value so the slow can be undone.</summary>
+    /// <summary>Heals a Leeching elite shooter for a capped fraction of the projectile damage it landed (T26.1).</summary>
+    private void ApplyAffixLeech(int attacker, float damage)
+    {
+        if (!_affixes.TryGet(attacker, out EliteAffixComponent affix) || !_stats.TryGet(attacker, out StatsComponent attackerStats))
+        {
+            return;
+        }
+
+        float heal = AffixLoader.ComputeLeechHeal(damage, attackerStats.MaxHealth, in affix);
+
+        if (heal > 0f && attackerStats.CurrentHealth > 0f)
+        {
+            attackerStats.CurrentHealth = MathF.Min(attackerStats.CurrentHealth + heal, attackerStats.MaxHealth);
+        }
+    }
+
     private void ApplySlow(int target, float slowEffect, float slowDuration)
     {
         if (!IsSlow(slowEffect) || slowDuration <= 0f || !_velocities.Contains(target))

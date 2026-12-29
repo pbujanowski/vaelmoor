@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "description": "Elite-only affixes (T26.1). Each affix trades one clear counterplay for another; modifiers are clamped by AffixLoader and never apply to bosses.",
+  "affixes": [
+    {
+      "id": "Ashen",
+      "nameKey": "affix.ashen.name",
+      "descKey": "affix.ashen.desc",
+      "flavorKey": "affix.ashen.flavor",
+      "chance": 0.34,
+      "tags": [ "Elite" ],
+      "roles": [ "Bruiser", "Duelist", "Ambusher", "Charger" ],
+      "healthMultiplier": 1.35,
+      "damageMultiplier": 1.2,
+      "windupMultiplier": 1.3,
+      "recoveryMultiplier": 1.65,
+      "moveSpeedMultiplier": 0.85,
+      "bonusComboHits": 0,
+      "leechPercent": 0,
+      "leechCap": 0,
+      "tint": [ 214, 132, 72 ]
+    },
+    {
+      "id": "Frenzied",
+      "nameKey": "affix.frenzied.name",
+      "descKey": "affix.frenzied.desc",
+      "flavorKey": "affix.frenzied.flavor",
+      "chance": 0.33,
+      "tags": [ "Elite" ],
+      "roles": [ "PackFlanker", "Duelist", "Charger", "Skirmisher" ],
+      "healthMultiplier": 0.8,
+      "damageMultiplier": 0.9,
+      "windupMultiplier": 0.65,
+      "recoveryMultiplier": 0.55,
+      "moveSpeedMultiplier": 1.25,
+      "bonusComboHits": 1,
+      "leechPercent": 0,
+      "leechCap": 0,
+      "tint": [ 236, 92, 112 ]
+    },
+    {
+      "id": "Leeching",
+      "nameKey": "affix.leeching.name",
+      "descKey": "affix.leeching.desc",
+      "flavorKey": "affix.leeching.flavor",
+      "chance": 0.33,
+      "tags": [ "Elite" ],
+      "roles": [ "PackFlanker", "Bruiser", "Ambusher", "Skirmisher", "Caster" ],
+      "healthMultiplier": 1.1,
+      "damageMultiplier": 1.0,
+      "windupMultiplier": 1.0,
+      "recoveryMultiplier": 1.0,
+      "moveSpeedMultiplier": 1.0,
+      "bonusComboHits": 0,
+      "leechPercent": 0.35,
+      "leechCap": 0.12,
+      "tint": [ 150, 212, 156 ]
+    }
+  ]
+}
