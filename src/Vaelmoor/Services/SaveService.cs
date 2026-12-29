@@ -69,6 +69,7 @@ public sealed class SaveService : IDisposable
     private readonly RunTelemetry? _telemetry;
     private readonly EventBus? _events;
     private readonly ZoneEcologyService? _ecology;
+    private readonly ShrineService? _shrines;
     private readonly Action<string> _warn;
     private bool _disposed;
 
@@ -86,7 +87,8 @@ public sealed class SaveService : IDisposable
         BestiaryService? bestiary = null,
         RunTelemetry? telemetry = null,
         EventBus? events = null,
-        ZoneEcologyService? ecology = null)
+        ZoneEcologyService? ecology = null,
+        ShrineService? shrines = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(quests);
@@ -106,6 +108,7 @@ public sealed class SaveService : IDisposable
         _telemetry = telemetry;
         _events = events;
         _ecology = ecology;
+        _shrines = shrines;
         _warn = warningSink ?? DefaultWarningSink;
 
         SaveDirectory = string.IsNullOrWhiteSpace(saveDirectory)
@@ -277,6 +280,8 @@ public sealed class SaveService : IDisposable
         {
             data.WorldFlags.Add(flag);
         }
+
+        _shrines?.CopyCompletedShrineIds(data.CompletedShrineIds);
 
         foreach (KeyValuePair<string, string> branch in _quests.ResolvedBranches)
         {
@@ -770,6 +775,7 @@ public sealed class SaveService : IDisposable
         _quests.RestoreResolvedBranches(data.ResolvedBranches);
         _quests.RestoreCampUpgradeCostMultiplier(data.CampUpgradeCostMultiplier);
         _worldProps?.RestoreUnlockedShortcuts(data.UnlockedShortcuts);
+        _shrines?.RestoreCompletedShrineIds(data.CompletedShrineIds);
         _bestiary?.RestoreKnowledge(data.BestiaryKnowledge);
         _ecology?.RestoreStates(data.ZoneEcologyStates, data.EcologyRunSeed);
 

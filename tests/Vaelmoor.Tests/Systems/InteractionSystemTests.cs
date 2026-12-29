@@ -1,8 +1,12 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 
 using Vaelmoor;
 using Vaelmoor.Components;
+using Vaelmoor.Models;
 using Vaelmoor.Services;
 using Vaelmoor.Systems;
 using Vaelmoor.UI;
@@ -453,6 +457,192 @@ public sealed class InteractionSystemTests : IDisposable
 
         Assert.Equal(QuestState.Completed, _quests.GetState("Hunt"));
         Assert.Equal(QuestXp, GetStats(player).CurrentXP);
+    }
+
+    [Fact]
+    public void ShrineOpensAuthoredDialogueAndTitheRefillsLanternOncePerRun()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        ref StatsComponent stats = ref _entities.GetPool<StatsComponent>().Get(player);
+        stats.LanternFuel = 20f;
+        GetInventory(player).Gold = 50;
+
+        ShrineService shrines = new(_entities, _events, ZoneLoaderService.LoadZones(), _progression, ItemLoader.LoadItems());
+        InteractionSystem system = new(_entities, _events, _input, _quests, _progression, shrines: shrines);
+        CreateShrineProp("ash_swamp_shrine", new Vector2(30f, 0f));
+
+        PressInteract(system);
+
+        Assert.True(system.Dialogue.IsVisible);
+        Assert.True(system.IsShrineDialogueOpen);
+        Assert.Equal("shrine.ashSwamp.title", system.Dialogue.NpcNameKey);
+        Assert.Equal("shrine.ashSwamp.flavor", system.Dialogue.TextKey);
+        Assert.Equal(4, system.Dialogue.Options.Count);
+
+        Assert.True(system.ConfirmDialogue());
+        Assert.Equal(20, GetInventory(player).Gold);
+        Assert.Equal(65f, _entities.GetPool<StatsComponent>().Get(player).LanternFuel, 3);
+        Assert.True(shrines.IsCompleted("ash_swamp_shrine"));
+        Assert.Equal("emberTithe", shrines.LastUsedOptionId);
+        Assert.False(system.Dialogue.IsVisible);
+
+        PressInteract(system);
+        Assert.True(system.IsShrineDialogueOpen);
+        Assert.Equal(ShrineService.ExhaustedFlavorKey, system.Dialogue.TextKey);
+        Assert.Single(system.Dialogue.Options);
+        Assert.False(system.ConfirmDialogue());
+        Assert.False(shrines.TryUse(player, "ash_swamp_shrine", "emberTithe"));
+    }
+
+    [Fact]
+    public void ShrineBargainsPayCostsAndApplyCurseForBoon()
+    {
+        ShrineService shrines = new(_entities, _events, ZoneLoaderService.LoadZones(), _progression, ItemLoader.LoadItems());
+
+        int cursed = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        Assert.True(shrines.TryUse(cursed, "cursed_woods_shrine", "rootsWhispers"));
+        Assert.Equal(80, _entities.GetPool<StatsComponent>().Get(cursed).CurrentXP);
+        Assert.Equal(20f, _entities.GetPool<StatsComponent>().Get(cursed).CurrentDread, 3);
+        Assert.False(shrines.TryUse(cursed, "cursed_woods_shrine", "feedTheRoot"));
+
+        ShrineService secondRun = new(_entities, _events, ZoneLoaderService.LoadZones(), _progression, ItemLoader.LoadItems());
+        int wick = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        ref StatsComponent wickStats = ref _entities.GetPool<StatsComponent>().Get(wick);
+        wickStats.LanternFuel = 80f;
+        wickStats.CurrentDread = 50f;
+        Assert.True(secondRun.TryUse(wick, "cursed_woods_shrine", "warmTheWick"));
+        Assert.Equal(40f, _entities.GetPool<StatsComponent>().Get(wick).LanternFuel, 3);
+        Assert.Equal(25f, _entities.GetPool<StatsComponent>().Get(wick).CurrentDread, 3);
+
+        int blood = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        Assert.True(secondRun.TryUse(blood, "ash_swamp_shrine", "bloodForEmber"));
+        Assert.Equal(80f, _entities.GetPool<StatsComponent>().Get(blood).CurrentHealth, 3);
+        Assert.Equal(70, _entities.GetPool<StatsComponent>().Get(blood).CurrentXP);
+    }
+
+    [Fact]
+    public void DryPurseBlocksShrineBargainAndKeepsPromptOpen()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        ShrineService shrines = new(_entities, _events, ZoneLoaderService.LoadZones(), _progression, ItemLoader.LoadItems());
+        InteractionSystem system = new(_entities, _events, _input, _quests, _progression, shrines: shrines);
+        CreateShrineProp("sunken_catacombs_shrine", new Vector2(30f, 0f));
+
+        shrines.TryUse(player, "cursed_woods_shrine", "warmTheWick");
+        int goldBefore = GetInventory(player).Gold;
+        PressInteract(system);
+        Assert.Equal("shrine.sunkenCatacombs.flavor", system.Dialogue.TextKey);
+
+        // Option 0 pays 40 gold; the dry purse rejects it without spending or completing the shrine.
+        Assert.False(system.ConfirmDialogue());
+        Assert.True(system.Dialogue.IsVisible);
+        Assert.True(system.IsShrineDialogueOpen);
+        Assert.Equal(goldBefore, GetInventory(player).Gold);
+        Assert.False(shrines.IsCompleted("sunken_catacombs_shrine"));
+
+        Assert.True(system.Dialogue.Select(system.Dialogue.Options.Count - 1));
+        Assert.False(system.ConfirmDialogue());
+        Assert.False(system.Dialogue.IsVisible);
+        Assert.False(shrines.IsCompleted("sunken_catacombs_shrine"));
+    }
+
+    [Fact]
+    public void ShrineCompletionSurvivesSaveRoundTripAndResetsOnNewRun()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "vaelmoor_t26_4_" + Guid.NewGuid().ToString("N"));
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        _entities.AddComponent(player, new EquipmentComponent());
+        GetInventory(player).Gold = 50;
+
+        ShrineService shrines = new(_entities, _events, ZoneLoaderService.LoadZones(), _progression, ItemLoader.LoadItems());
+        Assert.True(shrines.TryUse(player, "ash_swamp_shrine", "emberTithe"));
+
+        InventoryService inventoryService = new(_entities, ItemLoader.LoadItems());
+        SaveService save = new(_entities, _quests, inventoryService, directory, shrines: shrines);
+
+        try
+        {
+            SaveData? data = save.Capture(player);
+            Assert.NotNull(data);
+            Assert.Contains("ash_swamp_shrine", data!.CompletedShrineIds);
+
+            shrines.ResetRun();
+            Assert.False(shrines.IsCompleted("ash_swamp_shrine"));
+
+            Assert.True(save.Apply(player, data));
+            Assert.True(shrines.IsCompleted("ash_swamp_shrine"));
+
+            SaveData? newCycle = save.CreateNewGamePlusSave(data, "VaelmoorCamp");
+            Assert.NotNull(newCycle);
+            Assert.Empty(newCycle!.CompletedShrineIds);
+            Assert.True(save.Apply(player, newCycle));
+            Assert.False(shrines.IsCompleted("ash_swamp_shrine"));
+        }
+        finally
+        {
+            save.Dispose();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ShrineLocalizationAndAuthorshipExistInBothLocales()
+    {
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, DataLoader.DataDirectoryName, "Localization");
+        Dictionary<string, string> english = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(localizationDirectory, "en.json")))!;
+        Dictionary<string, string> polish = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(localizationDirectory, "pl.json")))!;
+        IReadOnlyDictionary<string, ZoneDefinition> zones = ZoneLoaderService.LoadZones();
+        List<ShrineDefinition> shrines = new();
+
+        foreach (ZoneDefinition zone in zones.Values)
+        {
+            shrines.AddRange(zone.Shrines);
+        }
+
+        Assert.Equal(3, shrines.Count);
+        Assert.Contains(shrines, s => s.ZoneId == "AshSwamp");
+        Assert.Contains(shrines, s => s.ZoneId == "CursedWoods");
+        Assert.Contains(shrines, s => s.ZoneId == "SunkenCatacombs");
+
+        foreach (ShrineDefinition shrine in shrines)
+        {
+            Assert.True(english.ContainsKey(shrine.TitleKey), $"Missing English title '{shrine.TitleKey}'.");
+            Assert.True(polish.ContainsKey(shrine.TitleKey), $"Missing Polish title '{shrine.TitleKey}'.");
+            Assert.True(english.ContainsKey(shrine.FlavorKey), $"Missing English flavor '{shrine.FlavorKey}'.");
+            Assert.True(polish.ContainsKey(shrine.FlavorKey), $"Missing Polish flavor '{shrine.FlavorKey}'.");
+            Assert.True(Regex.Count(english[shrine.FlavorKey], @"[.!?]") >= 2, $"English flavor '{shrine.FlavorKey}' needs at least two sentences.");
+            Assert.True(Regex.Count(polish[shrine.FlavorKey], @"[.!?]") >= 2, $"Polish flavor '{shrine.FlavorKey}' needs at least two sentences.");
+            Assert.NotEqual(english[shrine.FlavorKey], polish[shrine.FlavorKey]);
+            Assert.NotEqual(english[shrine.TitleKey], polish[shrine.TitleKey]);
+
+            foreach (ShrineOptionDefinition option in shrine.Options)
+            {
+                Assert.True(english.ContainsKey(option.LabelKey), $"Missing English option '{option.LabelKey}'.");
+                Assert.True(polish.ContainsKey(option.LabelKey), $"Missing Polish option '{option.LabelKey}'.");
+            }
+        }
+
+        Assert.True(english.ContainsKey(ShrineService.ExhaustedFlavorKey));
+        Assert.True(polish.ContainsKey(ShrineService.ExhaustedFlavorKey));
+        Assert.True(english.ContainsKey("shop.quartermaster.line.rotation"));
+        Assert.True(polish.ContainsKey("shop.quartermaster.line.rotation"));
+    }
+
+    private int CreateShrineProp(string shrineId, Vector2 position)
+    {
+        int prop = _entities.CreateEntity();
+        _entities.AddComponent(prop, new TransformComponent(position));
+        _entities.AddComponent(prop, new WorldPropComponent
+        {
+            Kind = WorldPropKind.Shrine,
+            EffectRadius = 72f,
+            PropId = shrineId,
+        });
+
+        return prop;
     }
 
     private int CreatePlayer(Vector2 position, Vector2 facing, float health = 100f, int maxInventorySlots = InventoryComponent.DefaultMaxSlots)

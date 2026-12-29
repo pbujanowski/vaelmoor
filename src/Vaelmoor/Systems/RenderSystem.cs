@@ -2209,7 +2209,8 @@ public sealed class RenderSystem : IDisposable
                 || prop.Kind == WorldPropKind.LoreAltar
                 || prop.Kind == WorldPropKind.CorpseClue
                 || prop.Kind == WorldPropKind.OneWayGate
-                || prop.Kind == WorldPropKind.TrialBrazier;
+                || prop.Kind == WorldPropKind.TrialBrazier
+                || prop.Kind == WorldPropKind.Shrine;
             if (!interactable)
             {
                 continue;
@@ -2288,7 +2289,7 @@ public sealed class RenderSystem : IDisposable
         if (_worldProps.Contains(entity))
         {
             WorldPropComponent prop = _worldProps.Get(entity);
-            if (prop.Kind == WorldPropKind.LoreTablet || prop.Kind == WorldPropKind.LoreAltar || prop.Kind == WorldPropKind.CorpseClue)
+            if (prop.Kind == WorldPropKind.LoreTablet || prop.Kind == WorldPropKind.LoreAltar || prop.Kind == WorldPropKind.CorpseClue || prop.Kind == WorldPropKind.Shrine)
             {
                 return _promptStrings[3];
             }

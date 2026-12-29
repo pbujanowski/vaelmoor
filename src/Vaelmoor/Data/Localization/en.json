@@ -618,5 +618,22 @@
   "hallucination.mimicShade.name": "Mimic Shade",
   "hallucination.mimicShade.flavor": "A shadow keeps your stride at the edge of the lantern's reach, matching every turn of your shoulder. It has no blade and no breath; it only wants you to believe it is counting your steps. When the light finds it, it is gone — and you are left wondering who taught it to walk like you.",
   "hallucination.whisperHint.name": "Whisper Hint",
-  "hallucination.whisperHint.flavor": "A whisper leans toward the road that matters and points your lantern where your map has gone quiet. For a breath the dark is a servant, and the dread it carries feels almost like mercy. Then the voice trails off without an answer, leaving you to walk the last step alone."
+  "hallucination.whisperHint.flavor": "A whisper leans toward the road that matters and points your lantern where your map has gone quiet. For a breath the dark is a servant, and the dread it carries feels almost like mercy. Then the voice trails off without an answer, leaving you to walk the last step alone.",
+  "shrine.ashSwamp.title": "The Drowned Tithe Altar",
+  "shrine.ashSwamp.flavor": "A peat-black altar leans out of the mire with a chipped bowl still wet from the last offering. The mire remembers every coin dropped here and every flame carried past it, and it asks you to choose which one sustains you tonight. Whatever you give, the lantern and the dark will both notice.",
+  "shrine.ashSwamp.option.emberTithe": "Tithe 30 gold: refill 45 lantern oil",
+  "shrine.ashSwamp.option.bloodForEmber": "Pay 20 health: gain 70 experience",
+  "shrine.ashSwamp.option.mireBargain": "Curse: take 25 Dread for 2 Silver Bolts",
+  "shrine.cursedWoods.title": "The Hollow Root Altar",
+  "shrine.cursedWoods.flavor": "Roots coil around a mossy altar where the wood comes to drink lantern oil and old fear. It offers warmth for blood, calm for oil, and knowledge for the whispers you still carry. The forest does not ask twice.",
+  "shrine.cursedWoods.option.feedTheRoot": "Pay 15 health: refill 50 lantern oil",
+  "shrine.cursedWoods.option.warmTheWick": "Spend 40 lantern oil: shed 25 Dread",
+  "shrine.cursedWoods.option.rootsWhispers": "Curse: take 20 Dread for 80 experience",
+  "shrine.sunkenCatacombs.title": "The Bone Ledger Altar",
+  "shrine.sunkenCatacombs.flavor": "A bone-pale altar stands where the dead keep their accounts, its ledger pressed into the stone. It sells insight for coin, mercy for lantern flame, and silver bolts for a name spoken into the dark. The crypt waits to see which debt you will carry deeper.",
+  "shrine.sunkenCatacombs.option.payTheLedger": "Pay 40 gold: gain 90 experience",
+  "shrine.sunkenCatacombs.option.spendTheFlame": "Spend 35 lantern oil: restore 45 health",
+  "shrine.sunkenCatacombs.option.readTheNames": "Curse: take 30 Dread for 2 Silver Bolts",
+  "shrine.exhausted.flavor": "The bowl is dry and the roots have gone quiet. Whatever was owed here has already been paid, and the dark asks nothing more of you tonight.",
+  "shop.quartermaster.line.rotation": "Fresh from the road, and only one crate made it through the dark this rest. I'll rotate a single special onto the shelf until the next campfire, so spend your coin before the lantern burns down."
 }

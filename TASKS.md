@@ -177,7 +177,7 @@
 - [x] **T26.1:** Elite Affixes (3 Handcrafted Afflicted Elites with Distinct Counterplay)
 - [x] **T26.2:** Weapon Archetypes (Per-Weapon Attack Timing, Reach & Arc)
 - [x] **T26.3:** Hallucination Variants (3 Handcrafted False Signals: False Loot, Mimic Shade, Whisper Hint)
-- [ ] **T26.4:** Three Wayside Shrines & Merchant Rotation (Authored Bargains, One Offer per Rest)
+- [x] **T26.4:** Three Wayside Shrines & Merchant Rotation (Authored Bargains, One Offer per Rest)
 - [ ] **T26.5:** Run Summary & Personal Records (From `RunTelemetry`, per Class/Slot)
 - [ ] **T26.6:** Camp Training Ground (Reward-Suppressed Training Waves at Camp)
 - [ ] **T26.7:** Zone Entry Cards & Boss Intro Stingers (Localized, Skippable, No New Art)

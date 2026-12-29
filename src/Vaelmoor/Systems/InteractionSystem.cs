@@ -81,10 +81,13 @@ public sealed class InteractionSystem : ISystem
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly DialogueOverlay _dialogue;
     private readonly TrialOfAshService? _trial;
+    private readonly ShrineService? _shrines;
     private int _dialoguePlayer = EntityManager.InvalidEntity;
     private int _dialogueNpc = EntityManager.InvalidEntity;
     private bool _dialogueBrazier;
     private bool _dialogueSkillBranch;
+    private bool _dialogueShrine;
+    private string _dialogueShrineId = string.Empty;
 
     public InteractionSystem(
         EntityManager entities,
@@ -94,7 +97,8 @@ public sealed class InteractionSystem : ISystem
         ProgressionSystem progression,
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         DialogueOverlay? dialogue = null,
-        TrialOfAshService? trial = null)
+        TrialOfAshService? trial = null,
+        ShrineService? shrines = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -109,6 +113,7 @@ public sealed class InteractionSystem : ISystem
         _items = items;
         _dialogue = dialogue ?? new DialogueOverlay();
         _trial = trial;
+        _shrines = shrines;
 
         _transforms = entities.GetPool<TransformComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
@@ -136,6 +141,9 @@ public sealed class InteractionSystem : ISystem
     /// <summary>True when the open conversation is the tier-5 either/or capstone choice prompt (T22.3).</summary>
     public bool IsSkillBranchDialogueOpen => _dialogueSkillBranch;
 
+    /// <summary>True when the open conversation belongs to a wayside shrine (T26.4).</summary>
+    public bool IsShrineDialogueOpen => _dialogueShrine;
+
     /// <summary>Dialogue overlay currently driven by the interaction system (T10.8).</summary>
     public DialogueOverlay Dialogue => _dialogue;
 
@@ -155,6 +163,8 @@ public sealed class InteractionSystem : ISystem
                 _dialogueNpc = EntityManager.InvalidEntity;
                 _dialogueBrazier = false;
                 _dialogueSkillBranch = false;
+                _dialogueShrine = false;
+                _dialogueShrineId = string.Empty;
                 return;
             }
 
@@ -189,6 +199,12 @@ public sealed class InteractionSystem : ISystem
             if (TryFindNpc(transform.Position, transform.FacingDirection, out int npc))
             {
                 OpenDialogue(player, npc);
+                return;
+            }
+
+            if (_shrines is not null && TryFindShrine(transform.Position, out int shrineProp))
+            {
+                OpenShrineDialogue(player, shrineProp);
                 return;
             }
 
@@ -248,6 +264,27 @@ public sealed class InteractionSystem : ISystem
             _dialogueNpc = EntityManager.InvalidEntity;
             _dialogueBrazier = false;
             return started;
+        }
+
+        if (_dialogueShrine)
+        {
+            // Leave always closes; a bargain that cannot be paid keeps the shrine prompt open for another choice.
+            if (string.Equals(optionId, DialogueOverlay.LeaveOptionId, StringComparison.OrdinalIgnoreCase))
+            {
+                HideShrineDialogue();
+                return false;
+            }
+
+            bool used = _shrines is not null && _shrines.TryUse(player, _dialogueShrineId, optionId);
+
+            if (!used)
+            {
+                ShowShrineDialogue();
+                return false;
+            }
+
+            HideShrineDialogue();
+            return true;
         }
 
         if (string.Equals(optionId, DialogueOverlay.TradeOptionId, StringComparison.OrdinalIgnoreCase)
@@ -382,6 +419,102 @@ public sealed class InteractionSystem : ISystem
             string.Empty,
             unlocked ? TrialOfAshService.BrazierFlavourKey : TrialOfAshService.BrazierLockedKey,
             unlocked ? _trialOptions : _leaveOptions);
+    }
+
+    /// <summary>Nearest wayside shrine inside its own interaction radius (T26.4).</summary>
+    private bool TryFindShrine(Vector2 playerPosition, out int nearestProp)
+    {
+        nearestProp = EntityManager.InvalidEntity;
+        float nearestDistanceSquared = float.MaxValue;
+        ReadOnlySpan<int> props = _props.Entities;
+
+        for (int i = 0; i < props.Length; i++)
+        {
+            int prop = props[i];
+
+            if (!_transforms.Contains(prop) || _props.Get(prop).Kind != WorldPropKind.Shrine)
+            {
+                continue;
+            }
+
+            float distanceSquared = (_transforms.Get(prop).Position - playerPosition).LengthSquared();
+            float range = MathF.Max(_props.Get(prop).EffectRadius, 0f);
+
+            if (distanceSquared > range * range || distanceSquared >= nearestDistanceSquared)
+            {
+                continue;
+            }
+
+            nearestDistanceSquared = distanceSquared;
+            nearestProp = prop;
+        }
+
+        return nearestProp != EntityManager.InvalidEntity;
+    }
+
+    /// <summary>Opens the conversation of a wayside shrine, or its exhausted line when already used (T26.4).</summary>
+    private void OpenShrineDialogue(int player, int propEntity)
+    {
+        string shrineId = _props.Get(propEntity).PropId;
+
+        if (_shrines is null || !_shrines.TryGetShrine(shrineId, out ShrineDefinition shrine))
+        {
+            return;
+        }
+
+        LastInteractedNpc = EntityManager.InvalidEntity;
+        LastTransitionedQuestId = string.Empty;
+        LastRequestedShopId = string.Empty;
+        _dialoguePlayer = player;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
+        _dialogueSkillBranch = false;
+        _dialogueShrine = true;
+        _dialogueShrineId = shrine.Id;
+        ShowShrineDialogue();
+    }
+
+    private void ShowShrineDialogue()
+    {
+        if (_shrines is null || !_shrines.TryGetShrine(_dialogueShrineId, out ShrineDefinition shrine))
+        {
+            HideShrineDialogue();
+            return;
+        }
+
+        bool completed = _shrines.IsCompleted(shrine.Id);
+        IReadOnlyList<ShrineOptionDefinition> offers = shrine.Options;
+        DialogueOption[] options = new DialogueOption[completed ? 1 : offers.Count + 1];
+        int index = 0;
+
+        if (!completed)
+        {
+            for (int i = 0; i < offers.Count; i++)
+            {
+                options[index++] = new DialogueOption(offers[i].Id, offers[i].LabelKey);
+            }
+        }
+
+        options[index] = new DialogueOption(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey);
+        _dialogue.ShowDialogue(
+            DialogueKind.IdleChatter,
+            shrine.Id,
+            shrine.TitleKey,
+            ShrineService.PortraitKey,
+            string.Empty,
+            completed ? ShrineService.ExhaustedFlavorKey : shrine.FlavorKey,
+            options);
+    }
+
+    private void HideShrineDialogue()
+    {
+        _dialogue.Hide();
+        _dialoguePlayer = EntityManager.InvalidEntity;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
+        _dialogueSkillBranch = false;
+        _dialogueShrine = false;
+        _dialogueShrineId = string.Empty;
     }
 
     /// <summary>Nearest Ashen Brazier inside its own interaction radius.</summary>

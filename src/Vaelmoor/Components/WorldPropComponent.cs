@@ -34,6 +34,9 @@ public enum WorldPropKind
 
     /// <summary>Ashen brazier that starts the Trial of Ash boss rush in camp (T21.3).</summary>
     TrialBrazier,
+
+    /// <summary>Wayside shrine with one-shot authored bargains, drawn with the lore altar prop (T26.4).</summary>
+    Shrine,
 }
 
 /// <summary>
