@@ -347,7 +347,13 @@ public sealed class ActionStateSystem : ISystem
             return false;
         }
 
-        return _items.TryGetValue(equipment.MainHandItemId, out weapon);
+        if (_items.TryGetValue(equipment.MainHandItemId, out ItemDefinition? found) && found is not null)
+        {
+            weapon = found;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Attack windup of an entity, using the baseline windup from combat tuning.</summary>
