@@ -836,6 +836,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         Vector2 spawnPosition = _zoneTransitions.SpawnPoint;
         int player = CreatePlayer(_world.Entities, spawnPosition, selected);
         _spawnedClass = selected;
+        _hud.ResetEntryCards();
 
         if (_pendingSave is not null)
         {
