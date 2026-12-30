@@ -64,6 +64,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
     private DialogueRenderer _dialogueRenderer = null!;
     private InteractionSystem _interaction = null!;
     private TrialOfAshService _trialOfAsh = null!;
+    private CampTrainingService _campTraining = null!;
     private BestiaryOverlay _bestiaryOverlay = null!;
     private JournalOverlay _journalOverlay = null!;
     private SaveService _save = null!;
@@ -249,6 +250,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _campfire = new CampfireSystem(_world.Entities, _world.Events, _input);
         _death = new PlayerDeathSystem(_world.Entities, _world.Events, _input);
         _trialOfAsh = new TrialOfAshService(_world.Entities, _world.Events, _enemies, _zoneTransitions, _quests);
+        _campTraining = new CampTrainingService(_world.Entities, _world.Events, _enemies, _zoneTransitions);
         _save = new SaveService(
             _world.Entities,
             _quests,
@@ -289,7 +291,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
             _trialOfAsh,
             setPieces: _setPieces,
             assist: _assistRuntime,
-            shrines: _shrines);
+            shrines: _shrines,
+            campTraining: _campTraining);
         _floatingText = pipeline.FloatingText;
         _cleanup = pipeline.Cleanup;
         _interaction = pipeline.Interaction;
@@ -414,6 +417,8 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _bestiaryOverlay.Dispose();
         _journalOverlay.Dispose();
         _death.Dispose();
+        _trialOfAsh.Dispose();
+        _campTraining.Dispose();
         _audio.Dispose();
         _assets.Dispose();
         _loot.Dispose();
@@ -942,6 +947,7 @@ public sealed class VaelmoorGame : Game, IGameStateRouter
         _save.ResetOnboarding();
         _quests.ResetProgress();
         _trialOfAsh.Reset();
+        _campTraining.Reset();
         _shrines.ResetRun();
         _shopService.ResetRotation();
         _worldProps.RestoreUnlockedShortcuts(null);

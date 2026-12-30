@@ -788,6 +788,12 @@ public static class ZoneLoaderService
     /// <summary>Default interaction range of the Ashen Brazier in pixels (T21.3).</summary>
     public const float DefaultTrialBrazierRadius = 72f;
 
+    /// <summary>Sprite key of the Sparring Post of the camp training ground (T26.6); reuses the gnarled-tree prop.</summary>
+    public const string TrainingPostTextureKey = "prop_gnarled_tree";
+
+    /// <summary>Default interaction range of the Sparring Post in pixels (T26.6).</summary>
+    public const float DefaultTrainingPostRadius = 72f;
+
     /// <summary>Sprite key of the camp cobble and straw ground scatter (T15.5).</summary>
     public const string DecorCampCobblesTextureKey = "decor_camp_cobbles";
 
@@ -2262,6 +2268,15 @@ public static class ZoneLoaderService
                 textureKey = TrialBrazierTextureKey;
                 radius = DefaultTrialBrazierRadius;
                 tint = new Color(238, 120, 60);
+                break;
+
+            case WorldPropKind.TrainingPost:
+                width = 32;
+                height = 32;
+                solid = true;
+                textureKey = TrainingPostTextureKey;
+                radius = DefaultTrainingPostRadius;
+                tint = new Color(176, 140, 96);
                 break;
 
             default:

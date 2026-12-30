@@ -73,7 +73,8 @@ public static class GameplaySystemPipeline
         TrialOfAshService? trialOfAsh = null,
         ZoneSetPieceService? setPieces = null,
         AssistRuntime? assist = null,
-        ShrineService? shrines = null)
+        ShrineService? shrines = null,
+        CampTrainingService? campTraining = null)
     {
         ArgumentNullException.ThrowIfNull(world);
         ArgumentNullException.ThrowIfNull(input);
@@ -142,7 +143,7 @@ public static class GameplaySystemPipeline
         world.AddSystem(progression);
         world.AddSystem(telemetry);
         world.AddSystem(campfire);
-        InteractionSystem interaction = new(entities, events, input, quests, progression, items, dialogue, trialOfAsh, shrines);
+        InteractionSystem interaction = new(entities, events, input, quests, progression, items, dialogue, trialOfAsh, shrines, campTraining);
         world.AddSystem(interaction);
         world.AddSystem(new ZoneTransitionSystem(entities, zoneTransitions, input, camera, events, quests));
         world.AddSystem(death);

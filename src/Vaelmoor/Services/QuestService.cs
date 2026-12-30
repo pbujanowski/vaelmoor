@@ -255,6 +255,7 @@ public sealed class QuestService : IDisposable
     private readonly ComponentPool<QuestSpareTrackedComponent> _spareTracked;
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly ComponentPool<SkillComponent> _skills;
+    private readonly ComponentPool<TrainingEnemyComponent> _trainingEnemies;
 
     // Archetype names are built once, so counting a death never calls the allocating Enum.ToString().
     private static readonly Dictionary<EnemyArchetype, string> _archetypeNames = CreateArchetypeNames();
@@ -291,6 +292,7 @@ public sealed class QuestService : IDisposable
         _spareTracked = entities.GetPool<QuestSpareTrackedComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _skills = entities.GetPool<SkillComponent>();
+        _trainingEnemies = entities.GetPool<TrainingEnemyComponent>();
 
         // Chain indexes are built once here. The quest book is loaded before construction and never changes after it.
         List<QuestDefinition> campaignQuests = new();
@@ -1156,6 +1158,7 @@ public sealed class QuestService : IDisposable
             || !_entities.IsAlive(dead)
             || !_entities.IsAlive(killer)
             || !_players.Contains(killer)
+            || _trainingEnemies.Contains(dead)
             || _killTracked.Contains(dead))
         {
             return;

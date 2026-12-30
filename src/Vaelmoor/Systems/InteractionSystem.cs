@@ -63,6 +63,13 @@ public sealed class InteractionSystem : ISystem
         new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
     };
 
+    private static readonly DialogueOption[] _trainingOptions =
+    {
+        new(CampTrainingService.DuelOptionId, CampTrainingService.DuelLabelKey),
+        new(CampTrainingService.SwarmOptionId, CampTrainingService.SwarmLabelKey),
+        new(DialogueOverlay.LeaveOptionId, DialogueOverlay.LeaveLabelKey),
+    };
+
     private static readonly DialogueOption[] _tradeOnlyOptions =
     {
         new(DialogueOverlay.TradeOptionId, DialogueOverlay.TradeLabelKey),
@@ -81,10 +88,12 @@ public sealed class InteractionSystem : ISystem
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
     private readonly DialogueOverlay _dialogue;
     private readonly TrialOfAshService? _trial;
+    private readonly CampTrainingService? _training;
     private readonly ShrineService? _shrines;
     private int _dialoguePlayer = EntityManager.InvalidEntity;
     private int _dialogueNpc = EntityManager.InvalidEntity;
     private bool _dialogueBrazier;
+    private bool _dialogueTraining;
     private bool _dialogueSkillBranch;
     private bool _dialogueShrine;
     private string _dialogueShrineId = string.Empty;
@@ -98,7 +107,8 @@ public sealed class InteractionSystem : ISystem
         IReadOnlyDictionary<string, ItemDefinition>? items = null,
         DialogueOverlay? dialogue = null,
         TrialOfAshService? trial = null,
-        ShrineService? shrines = null)
+        ShrineService? shrines = null,
+        CampTrainingService? training = null)
     {
         ArgumentNullException.ThrowIfNull(entities);
         ArgumentNullException.ThrowIfNull(events);
@@ -113,6 +123,7 @@ public sealed class InteractionSystem : ISystem
         _items = items;
         _dialogue = dialogue ?? new DialogueOverlay();
         _trial = trial;
+        _training = training;
         _shrines = shrines;
 
         _transforms = entities.GetPool<TransformComponent>();
@@ -138,6 +149,9 @@ public sealed class InteractionSystem : ISystem
     /// <summary>True when the open conversation belongs to a Trial of Ash brazier (T21.3).</summary>
     public bool IsTrialDialogueOpen => _dialogueBrazier;
 
+    /// <summary>True when the open conversation belongs to the camp training Sparring Post (T26.6).</summary>
+    public bool IsTrainingDialogueOpen => _dialogueTraining;
+
     /// <summary>True when the open conversation is the tier-5 either/or capstone choice prompt (T22.3).</summary>
     public bool IsSkillBranchDialogueOpen => _dialogueSkillBranch;
 
@@ -162,6 +176,7 @@ public sealed class InteractionSystem : ISystem
                 _dialoguePlayer = EntityManager.InvalidEntity;
                 _dialogueNpc = EntityManager.InvalidEntity;
                 _dialogueBrazier = false;
+                _dialogueTraining = false;
                 _dialogueSkillBranch = false;
                 _dialogueShrine = false;
                 _dialogueShrineId = string.Empty;
@@ -213,6 +228,12 @@ public sealed class InteractionSystem : ISystem
                 OpenTrialDialogue(player);
                 return;
             }
+
+            if (_training is not null && TryFindTrainingPost(transform.Position, out _))
+            {
+                OpenTrainingDialogue(player);
+                return;
+            }
         }
     }
 
@@ -249,8 +270,17 @@ public sealed class InteractionSystem : ISystem
             _dialoguePlayer = EntityManager.InvalidEntity;
             _dialogueNpc = EntityManager.InvalidEntity;
             _dialogueBrazier = false;
+            _dialogueTraining = false;
             _dialogueSkillBranch = false;
             return chosen;
+        }
+
+        if (_dialogueTraining)
+        {
+            // Training only starts a reward-suppressed practice wave; the quest book stays untouched (T26.6).
+            bool started = _training is not null && _training.TryStart(player, optionId);
+            HideTrainingDialogue();
+            return started;
         }
 
         if (_dialogueBrazier)
@@ -345,6 +375,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = EntityManager.InvalidEntity;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = false;
+        _dialogueTraining = false;
         _dialogueSkillBranch = false;
         return changed;
     }
@@ -367,6 +398,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = player;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = false;
+        _dialogueTraining = false;
         _dialogueSkillBranch = true;
 
         QuestBranchDefinition[] choices =
@@ -409,6 +441,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = player;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = true;
+        _dialogueTraining = false;
         _dialogueSkillBranch = false;
 
         _dialogue.ShowDialogue(
@@ -468,6 +501,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = player;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = false;
+        _dialogueTraining = false;
         _dialogueSkillBranch = false;
         _dialogueShrine = true;
         _dialogueShrineId = shrine.Id;
@@ -512,6 +546,77 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = EntityManager.InvalidEntity;
         _dialogueNpc = EntityManager.InvalidEntity;
         _dialogueBrazier = false;
+        _dialogueTraining = false;
+        _dialogueSkillBranch = false;
+        _dialogueShrine = false;
+        _dialogueShrineId = string.Empty;
+    }
+
+    /// <summary>Nearest Sparring Post inside its own interaction radius (T26.6).</summary>
+    private bool TryFindTrainingPost(Vector2 playerPosition, out int nearestProp)
+    {
+        nearestProp = EntityManager.InvalidEntity;
+        float nearestDistanceSquared = float.MaxValue;
+        ReadOnlySpan<int> props = _props.Entities;
+
+        for (int i = 0; i < props.Length; i++)
+        {
+            int prop = props[i];
+
+            if (!_transforms.Contains(prop) || _props.Get(prop).Kind != WorldPropKind.TrainingPost)
+            {
+                continue;
+            }
+
+            float distanceSquared = (_transforms.Get(prop).Position - playerPosition).LengthSquared();
+            float range = MathF.Max(_props.Get(prop).EffectRadius, 0f);
+
+            if (distanceSquared > range * range || distanceSquared >= nearestDistanceSquared)
+            {
+                continue;
+            }
+
+            nearestDistanceSquared = distanceSquared;
+            nearestProp = prop;
+        }
+
+        return nearestProp != EntityManager.InvalidEntity;
+    }
+
+    /// <summary>
+    /// Opens the Sparring Post conversation (T26.6): title, authored flavor line and the two wave choices plus
+    /// leave. Confirming a wave starts reward-suppressed training; leave closes without spawning anything.
+    /// </summary>
+    private void OpenTrainingDialogue(int player)
+    {
+        LastInteractedNpc = EntityManager.InvalidEntity;
+        LastTransitionedQuestId = string.Empty;
+        LastRequestedShopId = string.Empty;
+        _dialoguePlayer = player;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
+        _dialogueTraining = true;
+        _dialogueSkillBranch = false;
+        _dialogueShrine = false;
+        _dialogueShrineId = string.Empty;
+
+        _dialogue.ShowDialogue(
+            DialogueKind.IdleChatter,
+            CampTrainingService.PropId,
+            CampTrainingService.TitleKey,
+            CampTrainingService.PortraitKey,
+            string.Empty,
+            CampTrainingService.FlavourKey,
+            _trainingOptions);
+    }
+
+    private void HideTrainingDialogue()
+    {
+        _dialogue.Hide();
+        _dialoguePlayer = EntityManager.InvalidEntity;
+        _dialogueNpc = EntityManager.InvalidEntity;
+        _dialogueBrazier = false;
+        _dialogueTraining = false;
         _dialogueSkillBranch = false;
         _dialogueShrine = false;
         _dialogueShrineId = string.Empty;
@@ -571,6 +676,7 @@ public sealed class InteractionSystem : ISystem
         _dialoguePlayer = player;
         _dialogueNpc = npcEntity;
         _dialogueBrazier = false;
+        _dialogueTraining = false;
         _dialogueSkillBranch = false;
 
         // The game listens for this event to open the shop overlay of a merchant NPC (T7.5).

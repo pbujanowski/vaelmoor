@@ -645,6 +645,239 @@ public sealed class InteractionSystemTests : IDisposable
         return prop;
     }
 
+    [Fact]
+    public void TrainingPostOpensAuthoredDialogueWithTwoWavesAndCancelSpawnsNothing()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        CampTrainingService training = CreateTraining(out _);
+        InteractionSystem system = new(_entities, _events, _input, _quests, _progression, training: training);
+
+        int post = _entities.CreateEntity();
+        _entities.AddComponent(post, new TransformComponent(new Vector2(30f, 0f)));
+        _entities.AddComponent(post, new WorldPropComponent
+        {
+            Kind = WorldPropKind.TrainingPost,
+            EffectRadius = 72f,
+        });
+
+        PressInteract(system);
+
+        Assert.True(system.Dialogue.IsVisible);
+        Assert.True(system.IsTrainingDialogueOpen);
+        Assert.Equal(CampTrainingService.TitleKey, system.Dialogue.NpcNameKey);
+        Assert.Equal(CampTrainingService.FlavourKey, system.Dialogue.TextKey);
+        Assert.Equal(3, system.Dialogue.Options.Count);
+        Assert.Contains(system.Dialogue.Options, option => option.OptionId == CampTrainingService.DuelOptionId);
+        Assert.Contains(system.Dialogue.Options, option => option.OptionId == CampTrainingService.SwarmOptionId);
+        Assert.Contains(system.Dialogue.Options, option => option.OptionId == DialogueOverlay.LeaveOptionId);
+
+        Assert.True(system.Dialogue.Select(2));
+        Assert.False(system.ConfirmDialogue());
+
+        Assert.False(system.Dialogue.IsVisible);
+        Assert.False(training.IsActive);
+        Assert.Equal(EntityManager.InvalidEntity, training.PlayerId);
+        Assert.True(_entities.IsAlive(player));
+        training.Dispose();
+    }
+
+    [Fact]
+    public void ConfirmingTrainingWaveSpawnsMarkedEnemiesAndAdvancesOnDeaths()
+    {
+        CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        CampTrainingService training = CreateTraining(out _);
+        InteractionSystem system = new(_entities, _events, _input, _quests, _progression, training: training);
+
+        int post = _entities.CreateEntity();
+        _entities.AddComponent(post, new TransformComponent(new Vector2(30f, 0f)));
+        _entities.AddComponent(post, new WorldPropComponent
+        {
+            Kind = WorldPropKind.TrainingPost,
+            EffectRadius = 72f,
+        });
+
+        PressInteract(system);
+        Assert.True(system.Dialogue.Select(0));
+        Assert.True(system.ConfirmDialogue());
+
+        Assert.True(training.IsActive);
+        Assert.Equal(2, training.WaveCount);
+        Assert.Equal(0, training.WaveIndex);
+        Assert.Single(training.ActiveEnemyIds);
+        Assert.True(_entities.HasComponent<TrainingEnemyComponent>(training.ActiveEnemyIds[0]));
+
+        _events.Publish(new EntityDiedEvent(training.ActiveEnemyIds[0], training.PlayerId));
+
+        Assert.True(training.IsActive);
+        Assert.Equal(1, training.WaveIndex);
+        Assert.Equal(3, training.ActiveEnemyIds.Count);
+
+        int[] swarm = new int[training.ActiveEnemyIds.Count];
+
+        for (int i = 0; i < swarm.Length; i++)
+        {
+            swarm[i] = training.ActiveEnemyIds[i];
+        }
+
+        foreach (int wolf in swarm)
+        {
+            _events.Publish(new EntityDiedEvent(wolf, training.PlayerId));
+        }
+
+        Assert.False(training.IsActive);
+        Assert.Empty(training.ActiveEnemyIds);
+
+        foreach (int entity in swarm)
+        {
+            Assert.False(_entities.IsAlive(entity));
+        }
+
+        training.Dispose();
+    }
+
+    [Fact]
+    public void TrainingEnemiesGrantNoXpLootQuestOrBestiaryCredit()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        int enemy = _entities.CreateEntity();
+        _entities.AddComponent(enemy, new TransformComponent(new Vector2(20f, 0f)));
+        _entities.AddComponent(enemy, new StatsComponent("DireWolf", DefensiveStyle.ParryBlock)
+        {
+            XPReward = 25,
+            CurrentHealth = 0f,
+            MaxHealth = 60f,
+        });
+        _entities.AddComponent(enemy, new TrainingEnemyComponent());
+
+        QuestService quests = new(_entities, _events, new Dictionary<string, QuestDefinition>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Hunt"] = Quest("Hunt", QuestObjectiveType.KillArchetype, "Beast", 1),
+        }, DataLoader.LoadEnemies());
+        quests.AcceptQuest("Hunt");
+        BestiaryService bestiary = new(_entities, _events);
+
+        _events.Publish(new EntityDiedEvent(enemy, player));
+
+        Assert.Equal(0, GetStats(player).CurrentXP);
+        Assert.Equal(QuestState.InProgress, quests.GetState("Hunt"));
+        Assert.Equal(0, bestiary.GetKnowledgePoints("DireWolf"));
+        Assert.Equal(0, _entities.GetPool<WorldDropComponent>().Count);
+
+        bestiary.Dispose();
+        quests.Dispose();
+    }
+
+    [Fact]
+    public void DeathDuringTrainingKeepsExperienceAndClearsTraining()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        ref StatsComponent stats = ref _entities.GetPool<StatsComponent>().Get(player);
+        stats.CurrentXP = 200;
+        stats.CurrentHealth = 0f;
+        PlayerDeathSystem death = new(_entities, _events, _input);
+        CampTrainingService training = CreateTraining(out _);
+
+        Assert.True(training.TryStart(player, CampTrainingService.SwarmOptionId));
+        Assert.True(death.IsXpPenaltySuppressed);
+        int wolf = training.ActiveEnemyIds[0];
+
+        _events.Publish(new EntityDiedEvent(player, EntityManager.InvalidEntity));
+
+        Assert.Equal(200, GetStats(player).CurrentXP);
+        Assert.Equal(0, death.LastLostXp);
+        Assert.False(training.IsActive);
+        Assert.Empty(training.ActiveEnemyIds);
+        Assert.False(_entities.IsAlive(wolf));
+
+        Assert.True(death.Respawn());
+        Assert.False(death.IsXpPenaltySuppressed);
+
+        training.Dispose();
+        death.Dispose();
+    }
+
+    [Fact]
+    public void LeavingCampEndsTrainingAndRemovesEnemies()
+    {
+        int player = CreatePlayer(Vector2.Zero, Vector2.UnitX);
+        CampTrainingService training = CreateTraining(out _);
+
+        Assert.True(training.TryStart(player, CampTrainingService.DuelOptionId));
+        int enemy = training.ActiveEnemyIds[0];
+
+        _events.Publish(new ZoneChangedEvent("CursedWoods", "ambient_woods"));
+
+        Assert.False(training.IsActive);
+        Assert.Empty(training.ActiveEnemyIds);
+        Assert.False(_entities.IsAlive(enemy));
+        training.Dispose();
+    }
+
+    [Fact]
+    public void TrainingWavesReferenceValidEnemiesAndLocalizationParity()
+    {
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+
+        Assert.Equal(2, CampTrainingService.Waves.Length);
+        Assert.NotEqual(CampTrainingService.Waves[0].OptionId, CampTrainingService.Waves[1].OptionId);
+
+        foreach (TrainingWaveDefinition wave in CampTrainingService.Waves)
+        {
+            Assert.NotEmpty(wave.EnemyIds);
+
+            foreach (string enemyId in wave.EnemyIds)
+            {
+                Assert.True(enemies.ContainsKey(enemyId), $"Training wave references unknown enemy '{enemyId}'.");
+            }
+        }
+
+        string localizationDirectory = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+        Dictionary<string, string> english = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(localizationDirectory, "en.json")))!;
+        Dictionary<string, string> polish = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(localizationDirectory, "pl.json")))!;
+        List<string> keys = new()
+        {
+            CampTrainingService.TitleKey,
+            CampTrainingService.FlavourKey,
+            CampTrainingService.DuelLabelKey,
+            CampTrainingService.SwarmLabelKey,
+        };
+
+        foreach (string key in keys)
+        {
+            Assert.True(english.ContainsKey(key), $"Missing English key '{key}'.");
+            Assert.True(polish.ContainsKey(key), $"Missing Polish key '{key}'.");
+            Assert.NotEqual(english[key], polish[key]);
+        }
+
+        Assert.True(Regex.Count(english[CampTrainingService.FlavourKey], @"[.!?]") >= 2);
+        Assert.True(Regex.Count(polish[CampTrainingService.FlavourKey], @"[.!?]") >= 2);
+    }
+
+    private CampTrainingService CreateTraining(out ZoneTransitionService zoneTransitions)
+    {
+        IReadOnlyDictionary<string, EnemyDefinition> enemies = DataLoader.LoadEnemies();
+        Dictionary<string, ZoneDefinition> zones = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [CampTrainingService.CampZoneId] = new ZoneDefinition
+            {
+                Id = CampTrainingService.CampZoneId,
+                Kind = ZoneKind.Safe,
+                MapPath = "Maps/vaelmoor_camp.png",
+                GroundTextureKey = "zone_camp_ground",
+                WallTextureKey = "wall_camp",
+                AmbientAudioKey = "ambient_camp",
+                BiomeTags = new[] { "Camp" },
+            },
+        };
+        zoneTransitions = new ZoneTransitionService(
+            _entities,
+            _events,
+            zones,
+            enemies,
+            _ => ZoneLoaderService.ParseLayout(CreateFloorPixels(24, 18), 24, 18));
+        return new CampTrainingService(_entities, _events, enemies, zoneTransitions);
+    }
+
     private int CreatePlayer(Vector2 position, Vector2 facing, float health = 100f, int maxInventorySlots = InventoryComponent.DefaultMaxSlots)
     {
         int player = _entities.CreateEntity();
