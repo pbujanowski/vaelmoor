@@ -309,6 +309,70 @@ public sealed class BossEncounterTests
         Assert.Equal(1, normals);
     }
 
+    [Fact]
+    public void BossEncounterStartEventFiresOnceWithoutChangingTiming()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        BossSystem system = new(entities, events);
+        int started = 0;
+        int startedBossId = -1;
+        string startedKey = string.Empty;
+        events.Subscribe<BossEncounterStartedEvent>(evt =>
+        {
+            started++;
+            startedBossId = evt.BossEntityId;
+            startedKey = evt.BossNameKey;
+        });
+
+        int boss = entities.CreateEntity();
+        entities.AddComponent(boss, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(boss, new StatsComponent("TheMireSovereign", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 200f,
+            MaxHealth = 450f,
+        });
+        entities.AddComponent(boss, new BossComponent("boss.mire_sovereign.name", 1, 0.5f));
+
+        system.Update(FrameTime);
+
+        Assert.Equal(1, started);
+        Assert.Equal(boss, startedBossId);
+        Assert.Equal("boss.mire_sovereign.name", startedKey);
+        BossComponent bossData = entities.GetPool<BossComponent>().Get(boss);
+        Assert.Equal(2, bossData.CurrentPhase);
+        Assert.Equal(BossSystem.SnuffingRoarWindup - FrameTime, bossData.RoarTimer, 3);
+        Assert.Equal(BossSystem.AbilityInterval - FrameTime, bossData.AbilityCooldown, 3);
+
+        system.Update(FrameTime);
+
+        Assert.Equal(1, started);
+        Assert.Equal(BossSystem.SnuffingRoarWindup - (2f * FrameTime), entities.GetPool<BossComponent>().Get(boss).RoarTimer, 3);
+    }
+
+    [Fact]
+    public void DeadBossDoesNotPublishEncounterStart()
+    {
+        EntityManager entities = new();
+        EventBus events = new();
+        BossSystem system = new(entities, events);
+        int started = 0;
+        events.Subscribe<BossEncounterStartedEvent>(_ => started++);
+
+        int boss = entities.CreateEntity();
+        entities.AddComponent(boss, new TransformComponent(Vector2.Zero));
+        entities.AddComponent(boss, new StatsComponent("TheMireSovereign", DefensiveStyle.ParryBlock)
+        {
+            CurrentHealth = 0f,
+            MaxHealth = 450f,
+        });
+        entities.AddComponent(boss, new BossComponent("boss.mire_sovereign.name", 1, 0.5f));
+
+        system.Update(FrameTime);
+
+        Assert.Equal(0, started);
+    }
+
     private sealed class FakeInputSource : IInputSource
     {
         public KeyboardState Keyboard { get; set; }

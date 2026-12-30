@@ -515,6 +515,171 @@ public sealed class HudRendererTests
         }
     }
 
+    [Fact]
+    public void ZoneCardShowsOncePerRunAndResetsOnNewRun()
+    {
+        IntroCardDirector cards = new();
+
+        Assert.True(cards.TryShowZone("AshSwamp", "Ash Swamp", "subtitle"));
+        Assert.Equal(IntroCardKind.Zone, cards.Kind);
+        Assert.True(cards.HasSeenZone("AshSwamp"));
+        Assert.False(cards.TryShowZone("AshSwamp", "Ash Swamp", "subtitle"));
+        Assert.False(cards.TryShowZone("", "x", "y"));
+
+        cards.ResetRun();
+        Assert.False(cards.HasSeenZone("AshSwamp"));
+        Assert.False(cards.IsVisible);
+        Assert.True(cards.TryShowZone("AshSwamp", "Ash Swamp", "subtitle"));
+    }
+
+    [Fact]
+    public void BossCardShowsOncePerRunAndResetsOnNewRun()
+    {
+        IntroCardDirector cards = new();
+
+        Assert.True(cards.TryShowBoss("boss.mire_sovereign.name", "The Mire Sovereign", "epithet"));
+        Assert.Equal(IntroCardKind.Boss, cards.Kind);
+        Assert.True(cards.IsBossCard);
+        Assert.False(cards.TryShowBoss("boss.mire_sovereign.name", "The Mire Sovereign", "epithet"));
+
+        cards.ResetRun();
+        Assert.True(cards.TryShowBoss("boss.mire_sovereign.name", "The Mire Sovereign", "epithet"));
+    }
+
+    [Fact]
+    public void ConfirmSkipsCardImmediatelyWithoutLockingInput()
+    {
+        IntroCardDirector cards = new();
+        cards.TryShowZone("CursedWoods", "Cursed Woods", "subtitle");
+
+        cards.Update(0.1f, skipPressed: false);
+        Assert.True(cards.IsVisible);
+
+        cards.Update(0.1f, skipPressed: true);
+        Assert.False(cards.IsVisible);
+        Assert.Equal(IntroCardKind.None, cards.Kind);
+
+        // The same confirm press never re-opens the card and the seen flag still holds.
+        cards.Update(0.1f, skipPressed: false);
+        Assert.False(cards.IsVisible);
+        Assert.False(cards.TryShowZone("CursedWoods", "Cursed Woods", "subtitle"));
+    }
+
+    [Fact]
+    public void CardFadesInAndOutAndDismissesAtTheEnd()
+    {
+        IntroCardDirector cards = new();
+        cards.TryShowBoss("boss.crypt_warden.name", "Crypt Warden", "epithet");
+
+        Assert.Equal(0f, cards.Alpha, 3);
+        cards.Update(IntroCardDirector.FadeInDuration, skipPressed: false);
+        Assert.Equal(1f, cards.Alpha, 3);
+
+        cards.Update(IntroCardDirector.BossCardDuration, skipPressed: false);
+        Assert.False(cards.IsVisible);
+        Assert.Equal(0f, cards.Alpha, 3);
+        Assert.Equal(0f, IntroCardDirector.ComputeAlpha(1f, 1f, 0.2f, 0.2f), 3);
+    }
+
+    [Fact]
+    public void WithAlphaScalesAndClampsOpacity()
+    {
+        Color baseColor = new(226, 222, 232, 200);
+
+        Assert.Equal(100, HudRenderer.WithAlpha(baseColor, 0.5f).A);
+        Assert.Equal(0, HudRenderer.WithAlpha(baseColor, -1f).A);
+        Assert.Equal(200, HudRenderer.WithAlpha(baseColor, 2f).A);
+        Assert.Equal(baseColor.R, HudRenderer.WithAlpha(baseColor, 0.5f).R);
+    }
+
+    [Fact]
+    public void BossEpithetKeyDerivesFromNameKey()
+    {
+        Assert.Equal("boss.mire_sovereign.epithet", IntroCardDirector.GetBossEpithetKey("boss.mire_sovereign.name"));
+        Assert.Equal("boss.custom.epithet", IntroCardDirector.GetBossEpithetKey("boss.custom"));
+        Assert.Equal(string.Empty, IntroCardDirector.GetBossEpithetKey(string.Empty));
+    }
+
+    [Fact]
+    public void IntroCardFramePathDoesNotAllocate()
+    {
+        IntroCardDirector cards = new();
+        cards.TryShowZone("AshSwamp", "Ash Swamp", "subtitle");
+        float elapsed = 0f;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (int pass = 0; pass < 200; pass++)
+        {
+            elapsed += cards.Alpha;
+            cards.Update(1f / 60f, skipPressed: false);
+        }
+
+        Assert.True(cards.IsVisible);
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.True(elapsed >= 0f);
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("pl")]
+    public void ZoneAndBossCardTextsAreAuthoredInBothLanguages(string language)
+    {
+        LocalizationService localization = LocalizationService.Load(
+            Path.Combine(AppContext.BaseDirectory, "Data", "Localization"),
+            language,
+            _ => { });
+        string[] zoneIds =
+        [
+            "VaelmoorCamp", "CursedWoods", "AshSwamp", "SunkenCatacombs",
+            "CharredAbbey", "BlackmireBastion", "TrialArena",
+        ];
+        string[] bossNameKeys =
+        [
+            "boss.mire_sovereign.name", "boss.crypt_warden.name",
+            "boss.ashen_inquisitor.name", "boss.void_shepherd.name",
+        ];
+
+        foreach (string zoneId in zoneIds)
+        {
+            string title = localization.Get(IntroCardDirector.GetZoneTitleKey(zoneId));
+            string subtitle = localization.Get(IntroCardDirector.GetZoneSubtitleKey(zoneId));
+            Assert.NotEqual(IntroCardDirector.GetZoneTitleKey(zoneId), title);
+            Assert.NotEqual(IntroCardDirector.GetZoneSubtitleKey(zoneId), subtitle);
+            Assert.True(subtitle.Length >= 24, zoneId);
+        }
+
+        foreach (string nameKey in bossNameKeys)
+        {
+            string epithetKey = IntroCardDirector.GetBossEpithetKey(nameKey);
+            string epithet = localization.Get(epithetKey);
+            Assert.NotEqual(epithetKey, epithet);
+            Assert.True(epithet.Length >= 24, nameKey);
+        }
+    }
+
+    [Fact]
+    public void ZoneAndBossCardTextsDifferBetweenLanguages()
+    {
+        string root = Path.Combine(AppContext.BaseDirectory, "Data", "Localization");
+        LocalizationService en = LocalizationService.Load(root, "en", _ => { });
+        LocalizationService pl = LocalizationService.Load(root, "pl", _ => { });
+        string[] keys =
+        [
+            "zone.VaelmoorCamp.subtitle", "zone.CursedWoods.subtitle", "zone.AshSwamp.subtitle",
+            "zone.SunkenCatacombs.subtitle", "zone.CharredAbbey.subtitle", "zone.BlackmireBastion.subtitle",
+            "zone.TrialArena.subtitle", "boss.mire_sovereign.epithet", "boss.crypt_warden.epithet",
+            "boss.ashen_inquisitor.epithet", "boss.void_shepherd.epithet",
+        ];
+
+        foreach (string key in keys)
+        {
+            Assert.NotEqual(en.Get(key), pl.Get(key));
+        }
+    }
+
     private static int CreateInventoryPlayer(EntityManager entities, InventorySlot slot)
     {
         int player = entities.CreateEntity();

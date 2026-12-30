@@ -108,6 +108,13 @@ public sealed class BossSystem : ISystem
             ref BossComponent bossData = ref _bosses.Get(boss);
             StatsComponent bossStats = _stats.Get(boss);
 
+            // Encounter start hook (T26.7): publish once per boss, without touching timing or combat state.
+            if (!bossData.IntroAnnounced)
+            {
+                bossData.IntroAnnounced = true;
+                _events.Publish(new BossEncounterStartedEvent(boss, bossData.BossNameKey));
+            }
+
             // Phase transition.
             if (bossData.CurrentPhase == 1
                 && bossStats.MaxHealth > 0f

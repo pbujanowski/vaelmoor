@@ -180,6 +180,6 @@
 - [x] **T26.4:** Three Wayside Shrines & Merchant Rotation (Authored Bargains, One Offer per Rest)
 - [x] **T26.5:** Run Summary & Personal Records (From `RunTelemetry`, per Class/Slot)
 - [x] **T26.6:** Camp Training Ground (Reward-Suppressed Training Waves at Camp)
-- [ ] **T26.7:** Zone Entry Cards & Boss Intro Stingers (Localized, Skippable, No New Art)
+- [x] **T26.7:** Zone Entry Cards & Boss Intro Stingers (Localized, Skippable, No New Art)
 - [ ] **T26.8:** Performance & Steam Deck Verification Pass (`docs/PERFORMANCE_NOTES.md`)
 - [ ] **V7:** Phase 22–26 Depth, Reactivity, Feel, Combat Texture & Demo Audit

@@ -181,6 +181,8 @@ public sealed class HudRenderer : IDisposable
     private readonly Action<ParrySuccessEvent> _parryHandler;
     private readonly Action<NpcInteractedEvent> _npcInteractedHandler;
     private readonly Action<CampfireRestedEvent> _campfireRestedHandler;
+    private readonly Action<BossEncounterStartedEvent> _bossEncounterHandler;
+    private readonly IntroCardDirector _introCards = new();
     private bool _guidanceSuppressed;
     private readonly GraphicsDevice _graphicsDevice;
     private readonly ViewportManager? _viewportManager;
@@ -348,6 +350,7 @@ public sealed class HudRenderer : IDisposable
         _parryHandler = OnParrySuccess;
         _npcInteractedHandler = OnNpcInteracted;
         _campfireRestedHandler = OnCampfireRested;
+        _bossEncounterHandler = OnBossEncounterStarted;
         events.Subscribe(_inputDeviceHandler);
         events.Subscribe(_zoneHandler);
         events.Subscribe(_victoryHandler);
@@ -355,6 +358,7 @@ public sealed class HudRenderer : IDisposable
         events.Subscribe(_parryHandler);
         events.Subscribe(_npcInteractedHandler);
         events.Subscribe(_campfireRestedHandler);
+        events.Subscribe(_bossEncounterHandler);
 
         _graphicsDevice = graphicsDevice;
         _viewportManager = viewportManager;
@@ -381,6 +385,12 @@ public sealed class HudRenderer : IDisposable
 
     /// <summary>First-run contextual hint director (T11.4).</summary>
     public OnboardingDirector Onboarding => _onboarding;
+
+    /// <summary>Zone entry and boss intro card state (T26.7).</summary>
+    public IntroCardDirector IntroCards => _introCards;
+
+    /// <summary>Clears the per-run intro card flags for a new run or NG+ cycle (T26.7).</summary>
+    public void ResetEntryCards() => _introCards.ResetRun();
 
     /// <summary>Pre-cached campfire rest summary banner text (T16.3).</summary>
     public string CampfireRestedBannerLabel => _campfireRestedBannerLabel;
@@ -832,6 +842,7 @@ public sealed class HudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(input);
 
         _elapsedSeconds += MathF.Max(dt, 0f);
+        _introCards.Update(MathF.Max(dt, 0f), input.IsConfirmPressed);
         if (_campfireRestedBannerTimer > 0f)
         {
             _campfireRestedBannerTimer = MathF.Max(_campfireRestedBannerTimer - MathF.Max(dt, 0f), 0f);
@@ -1139,6 +1150,7 @@ public sealed class HudRenderer : IDisposable
 
         DrawQuestTracker(viewport.X);
         DrawBossBar(viewport);
+        DrawIntroCard(viewport);
         DrawControlLegend(viewport);
         DrawOnboardingPrompt(viewport);
 
@@ -1688,6 +1700,7 @@ public sealed class HudRenderer : IDisposable
         _events?.Unsubscribe(_parryHandler);
         _events?.Unsubscribe(_npcInteractedHandler);
         _events?.Unsubscribe(_campfireRestedHandler);
+        _events?.Unsubscribe(_bossEncounterHandler);
         _spriteBatch.Dispose();
         _pixel.Dispose();
     }
@@ -1869,6 +1882,13 @@ public sealed class HudRenderer : IDisposable
         _gearLabelsCached = false;
         RefreshGearLabelsIfNeeded();
         _legend.Refresh();
+
+        if (_introCards.IsVisible && _introCards.TitleKey.Length > 0)
+        {
+            _introCards.RefreshText(
+                _localization.Get(_introCards.TitleKey),
+                _localization.Get(_introCards.SubtitleKey));
+        }
     }
 
     /// <summary>
@@ -2098,6 +2118,78 @@ public sealed class HudRenderer : IDisposable
     {
         // The zone id only changes the dimming, which UpdateLegendState applies; a refresh keeps the cached strings in step.
         _legend.Refresh();
+
+        if (!string.IsNullOrWhiteSpace(evt.ZoneId))
+        {
+            _introCards.TryShowZone(
+                evt.ZoneId,
+                _localization.Get(IntroCardDirector.GetZoneTitleKey(evt.ZoneId)),
+                _localization.Get(IntroCardDirector.GetZoneSubtitleKey(evt.ZoneId)));
+        }
+    }
+
+    private void OnBossEncounterStarted(BossEncounterStartedEvent evt)
+    {
+        if (string.IsNullOrWhiteSpace(evt.BossNameKey))
+        {
+            return;
+        }
+
+        _introCards.TryShowBoss(
+            evt.BossNameKey,
+            _localization.Get(evt.BossNameKey),
+            _localization.Get(IntroCardDirector.GetBossEpithetKey(evt.BossNameKey)));
+    }
+
+    /// <summary>Multiplies a cached color's opacity by a 0..1 card fade, without allocating (T26.7).</summary>
+    public static Color WithAlpha(Color color, float alpha)
+    {
+        float clamped = alpha < 0f ? 0f : (alpha > 1f ? 1f : alpha);
+        return new Color(color.R, color.G, color.B, (byte)MathF.Round(color.A * clamped));
+    }
+
+    /// <summary>
+    /// Draws the active zone or boss intro card into the already-begun HUD batch (T26.7). Zone cards sit near the
+    /// bottom edge, boss cards near the top; both use only the cached strings and built-in font, so the path allocates nothing.
+    /// </summary>
+    private void DrawIntroCard(Point viewport)
+    {
+        if (!_introCards.IsVisible)
+        {
+            return;
+        }
+
+        float alpha = _introCards.Alpha;
+
+        if (alpha <= 0f)
+        {
+            return;
+        }
+
+        string title = _introCards.Title;
+        string subtitle = _introCards.Subtitle;
+        int contentWidth = Math.Max(MeasureTextWidth(title), MeasureTextWidth(subtitle));
+        int width = contentWidth + (PanelPadding * 2);
+        int height = (LineHeight * 2) + PanelPadding;
+        Rectangle panel = _introCards.IsBossCard
+            ? AnchorTopCenter(viewport.X, width, height, ScaleUi(96))
+            : AnchorBottomCenter(viewport.X, viewport.Y, width, height, ScaleUi(132));
+
+        _spriteBatch.Draw(_pixel, panel, WithAlpha(_panelColor, alpha));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X, panel.Y, panel.Width, BorderThickness),
+            WithAlpha(_panelBorderColor, alpha));
+        _spriteBatch.Draw(
+            _pixel,
+            new Rectangle(panel.X, panel.Bottom - BorderThickness, panel.Width, BorderThickness),
+            WithAlpha(_panelBorderColor, alpha));
+
+        int titleX = panel.X + ((panel.Width - MeasureTextWidth(title)) / 2);
+        int subtitleX = panel.X + ((panel.Width - MeasureTextWidth(subtitle)) / 2);
+        int textY = panel.Y + (PanelPadding / 2);
+        DrawText(title, titleX, textY, WithAlpha(_labelColor, alpha));
+        DrawText(subtitle, subtitleX, textY + LineHeight, WithAlpha(_hintColor, alpha));
     }
 
     /// <summary>

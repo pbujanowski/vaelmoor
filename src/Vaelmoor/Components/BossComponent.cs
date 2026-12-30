@@ -34,6 +34,9 @@ public struct BossComponent
     /// <summary>True when the next ability in the phase 1 rotation is the Snuffing Roar instead of a claw sweep.</summary>
     public bool NextAbilityIsRoar;
 
+    /// <summary>True once the boss encounter start event has been published for this boss (T26.7).</summary>
+    public bool IntroAnnounced;
+
     public BossComponent(
         string bossNameKey = "boss.mire_sovereign.name",
         int currentPhase = 1,
@@ -43,7 +46,8 @@ public struct BossComponent
         bool isWeakPointExposed = false,
         float weakPointTimer = 0f,
         float roarTimer = 0f,
-        bool nextAbilityIsRoar = false)
+        bool nextAbilityIsRoar = false,
+        bool introAnnounced = false)
     {
         BossNameKey = bossNameKey ?? string.Empty;
         CurrentPhase = currentPhase <= 0 ? 1 : currentPhase;
@@ -54,5 +58,6 @@ public struct BossComponent
         WeakPointTimer = MathF.Max(weakPointTimer, 0f);
         RoarTimer = MathF.Max(roarTimer, 0f);
         NextAbilityIsRoar = nextAbilityIsRoar;
+        IntroAnnounced = introAnnounced;
     }
 }
