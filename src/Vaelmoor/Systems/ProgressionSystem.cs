@@ -33,6 +33,7 @@ public sealed class ProgressionSystem : ISystem, IDisposable
     private readonly ComponentPool<SkillComponent> _skills;
     private readonly ComponentPool<PlayerTagComponent> _players;
     private readonly ComponentPool<VelocityComponent> _velocities;
+    private readonly ComponentPool<TrainingEnemyComponent> _trainingEnemies;
     private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
     private readonly SkillCatalog _catalog;
     private readonly EventBus _events;
@@ -60,6 +61,7 @@ public sealed class ProgressionSystem : ISystem, IDisposable
         _skills = entities.GetPool<SkillComponent>();
         _players = entities.GetPool<PlayerTagComponent>();
         _velocities = entities.GetPool<VelocityComponent>();
+        _trainingEnemies = entities.GetPool<TrainingEnemyComponent>();
 
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
         _events.Subscribe<ExperienceRequestedEvent>(OnExperienceRequested);
@@ -364,7 +366,8 @@ public sealed class ProgressionSystem : ISystem, IDisposable
             return;
         }
 
-        if (_rewardedDeaths.Contains(dead)
+        if (_trainingEnemies.Contains(dead)
+            || _rewardedDeaths.Contains(dead)
             || !_stats.TryGet(dead, out StatsComponent deadStats)
             || !_enemies.TryGetValue(deadStats.ClassId, out EnemyDefinition? definition))
         {

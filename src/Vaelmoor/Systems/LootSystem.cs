@@ -41,6 +41,7 @@ public sealed class LootSystem : ISystem, IDisposable
     private readonly ComponentPool<InventoryComponent> _inventories;
     private readonly string[] _relicIds;
     private readonly ComponentPool<StatsComponent> _stats;
+    private readonly ComponentPool<TrainingEnemyComponent> _trainingEnemies;
     private readonly IReadOnlyDictionary<string, EnemyDefinition> _enemies;
     private readonly IReadOnlyDictionary<string, DropTableDefinition> _dropTables;
     private readonly IReadOnlyDictionary<string, ItemDefinition>? _items;
@@ -84,6 +85,7 @@ public sealed class LootSystem : ISystem, IDisposable
         _players = entities.GetPool<PlayerTagComponent>();
         _inventories = entities.GetPool<InventoryComponent>();
         _stats = entities.GetPool<StatsComponent>();
+        _trainingEnemies = entities.GetPool<TrainingEnemyComponent>();
 
         _events.Subscribe<EntityDiedEvent>(OnEntityDied);
     }
@@ -181,7 +183,8 @@ public sealed class LootSystem : ISystem, IDisposable
             return;
         }
 
-        if (!_enemies.TryGetValue(stats.ClassId, out EnemyDefinition? definition)
+        if (_trainingEnemies.Contains(dead)
+            || !_enemies.TryGetValue(stats.ClassId, out EnemyDefinition? definition)
             || !_dropTables.TryGetValue(definition.DropTableId, out DropTableDefinition? table)
             || _rolledDeaths.Contains(dead))
         {

@@ -101,6 +101,17 @@ public sealed class LootSystemTests : IDisposable
     }
 
     [Fact]
+    public void TrainingEnemyNeverDropsLootEvenWithGuaranteedTable()
+    {
+        int enemy = CreateEnemy("DireWolf", Vector2.Zero);
+        _entities.AddComponent(enemy, new TrainingEnemyComponent());
+
+        _events.Publish(new EntityDiedEvent(enemy, EntityManager.InvalidEntity));
+
+        Assert.Equal(0, Drops.Count);
+    }
+
+    [Fact]
     public void RolledQuantityStaysInsideTheEntryRange()
     {
         int enemy = CreateEnemy("Archer", Vector2.Zero);

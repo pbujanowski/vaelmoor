@@ -295,7 +295,9 @@ public sealed class BestiaryService : IDisposable
     /// <summary>Records one kill of the entity when it carries an enemy <see cref="StatsComponent.ClassId"/>.</summary>
     public void RecordKill(int entityId)
     {
-        if (!_entities.IsAlive(entityId) || _entities.GetPool<PlayerTagComponent>().Contains(entityId))
+        if (!_entities.IsAlive(entityId)
+            || _entities.GetPool<PlayerTagComponent>().Contains(entityId)
+            || _entities.GetPool<TrainingEnemyComponent>().Contains(entityId))
         {
             return;
         }

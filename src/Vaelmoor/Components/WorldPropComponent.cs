@@ -37,6 +37,9 @@ public enum WorldPropKind
 
     /// <summary>Wayside shrine with one-shot authored bargains, drawn with the lore altar prop (T26.4).</summary>
     Shrine,
+
+    /// <summary>Sparring post that opens the reward-suppressed camp training waves (T26.6).</summary>
+    TrainingPost,
 }
 
 /// <summary>

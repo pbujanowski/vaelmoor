@@ -28,6 +28,7 @@
         { "kind": "AlchemyTable", "x": 15, "y": 12 },
         { "kind": "LoreTablet", "x": 6, "y": 10, "loreKey": "lore.camp.ledgerScrap" },
         { "kind": "TrialBrazier", "x": 11, "y": 4 },
+        { "kind": "TrainingPost", "x": 8, "y": 4 },
         { "kind": "OneWayGate", "x": 5, "y": 8, "shortcutId": "SunkenCatacombsGate", "side": "right" }
       ],
       "decor": [

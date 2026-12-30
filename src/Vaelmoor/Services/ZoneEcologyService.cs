@@ -254,7 +254,8 @@ public sealed class ZoneEcologyService : IDisposable
             return;
         }
 
-        if (_entities.GetPool<PlayerTagComponent>().Contains(evt.EntityId))
+        if (_entities.GetPool<PlayerTagComponent>().Contains(evt.EntityId)
+            || _entities.GetPool<TrainingEnemyComponent>().Contains(evt.EntityId))
         {
             return;
         }
